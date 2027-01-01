@@ -1,4 +1,4 @@
-import type { users as Employee } from '@prisma/client';
+import type { employee_performance as Performance, users as Employee } from '@prisma/client';
 import { context } from '../../common/context';
 import { round, sum } from '../../common/numbers';
 import type { TenantPrisma } from '../../prisma/databases';
@@ -37,3 +37,12 @@ export async function monthPerformance(prisma: TenantPrisma, employee: Employee,
   if (!same) await db.employee_performance.upsert({ where: key, update: { ...values, updated_at: now }, create: { ...mine, year, month, tenant_id: employee.tenant_id, ...values, created_at: now, updated_at: now } });
   return { year, month, ...values, performance_score: score.toFixed(2) };
 }
+
+const GRADES: [from: number, grade: string][] = [[90, 'Excellent'], [80, 'Very Good'], [70, 'Good'], [60, 'Satisfactory']];
+export const gradeOf = (score: number) => GRADES.find(([from]) => score >= from)?.[1] ?? 'Needs Improvement';
+/** A month as the chart of the last months names it. */
+export const trendOf = (row: Performance) => ({
+  period: `${row.year}-${String(row.month).padStart(2, '0')}`, month_name: new Date(Date.UTC(row.year, row.month - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }), performance_score: row.performance_score.toFixed(2),
+  attendance_percentage: row.attendance_percentage, total_appreciations: row.total_appreciations, late_count: row.late_count, leave_days: row.leave_days,
+});
+export const summaryOf = (row: Performance) => ({ user_id: row.user_id, ...trendOf(row), grade: gradeOf(Number(row.performance_score)), manager_feedback: row.manager_feedback });

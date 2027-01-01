@@ -51,18 +51,18 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Support tickets: the list, a ticket, opening, editing, answering, status, who follows it, deleting | VERIFIED | Same test |
 | Indicators (KPIs): the list with a chosen time, an indicator, its report, periods, measurements, tasks and calculating, all ten kinds of rule | VERIFIED | Same test |
 | Custodies: the list, my own, one with its history, the form, both approvals, closing, settling with two signatures, renewing, editing and deciding on expenses, the file of an employee, with their entries and vouchers | VERIFIED | `test/parity/custodies.mjs`: 0 unexplained differences in 345 checks, 8 kinds of user, then every row both systems wrote, entries and vouchers included |
-| Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
+| Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. A partner gets the empty calendar that Laravel gives them |
 | Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets` |
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash` |
 | Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office` |
 | QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr` |
-| Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. Sending a trial browser notification stays in Laravel |
-| Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. The two dashboards of the checking programs and starting them stay in Laravel |
+| Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. |
+| Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. |
 | A client's journey with files or money: finishing a stage, the fields of a stage, money received for a visit, a 3D design and a stage, documents, the inspection card and its PDF; deleting, restoring and wiping clients, one or many | TESTED | `npm run test:parity:journey`: 0 unexplained differences in 224 checks, then every row both systems wrote. The PDFs were compared by headers and size only, not by eye |
 | Bringing back a deleted record, all 30 kinds, with its entries, balances, reservations and counters | TESTED | `npm run test:parity:trash`: 0 unexplained differences in 127 checks, then every row both systems wrote |
 | System settings: the hub, a page for each of the modules with its picture, how files are numbered, the stages of projects, the form of projects | TESTED | `npm run test:parity:settings`: 0 unexplained differences in 206 checks, then every row both systems wrote |
 | التقارير العامة `/reports` (الموظفين، المرتبات، الحضور، الإجازات، المشاريع، المهام، المخزون، الأصول، الفروع، العهد، الملخص المالي، والقوائم المالية) | TESTED | `npm run test:parity:reports` (doors 128، people 66، work 45، money 107، better 7) |
-| لوحة المتابعة `/dashboard` بيومها الحالي وبأي يوم فات (`?date=`)، و`/dashboard/updates` | TESTED | `npm run test:parity:dashboard`: 24 kinds of user, today and earlier days. Clients of the portal still get Laravel's page. |
+| لوحة المتابعة `/dashboard` بيومها الحالي وبأي يوم فات (`?date=`)، و`/dashboard/updates` | TESTED | `npm run test:parity:dashboard`: 24 kinds of user, today and earlier days. |
 | Forgot and reset password, invites | VERIFIED | `test/parity/passwords.mjs`, 46 checks |
 | Page layout: name, colours, scripts, safety headers, `route()` names | VERIFIED | `test/parity/web.mjs` compares the whole page. Built here, no longer read from Laravel |
 | Token API: `/api/auth/*`, `/api/v1/*`, `/api/tasks/*`, sync, health | VERIFIED | `test/parity/api.mjs` |
@@ -80,7 +80,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Operator's panel, subscriptions, closed addresses, making a new company | VERIFIED | `test/parity/panel.mjs`, 203 checks: a company made by each side has the same tables and rows |
 | Everything together | VERIFIED | 1 January 2027: every comparison suite in `test/parity` was run after the gateway and the page layout had moved. Suites that differed were corrected (rules of the comparison, and test data made before new permissions or before midnight) and run again: no difference is left that is not listed here |
 | Security review | TESTED | By reading: a route without a permission is refused, names put into SQL come from fixed lists, programs are started without a shell. No outside test was made. `npm audit`: 4 high findings, all inside Prisma's own tools |
-| Unused addresses under `/hr`, see "Still in Laravel" | NOT STARTED | No screen calls them |
+| Addresses under `/hr` that no screen calls: balances, calendars and statistics, pending lists, files, bulk actions, shift assignments, people's access | TESTED | `npm run test:parity:hr-answers`: 612 checks by nine kinds of user, then every row both systems wrote |
+| The API from our own pages by session, old addresses with other verbs than GET | TESTED | Same test. Another site's page is refused |
+| Salaries of a month and balances of a year by hand | TESTED | `npm run test:parity:jobs`. `npm run job -- salaries --year=2026 --month=12 --dry-run`, `npm run job -- leave-balances --year=2027` |
+| NestJS without Laravel | TESTED | `npm run guard:alone`: every page without an id opens without a fault, unknown addresses are not found |
 | Companies kept apart | TESTED | `npm run guard:isolation` on six databases: 635 pairs of requests answered as for a row that does not exist, 286 lists without the other company's rows, about 1,375 forms that could not name them. About 65 of 160 tables are empty in the trial data, so their rows were not tried |
 | Many people at once | TESTED | `npm run guard:races`, 9 checks: numbers, payments, cash, stock, posting |
 | Money against exact decimals | TESTED | `backend/test/access.test.ts`; see "Money" in `ARCHITECTURE_NESTJS.md` |
@@ -120,6 +123,8 @@ The comparison with Laravel was run again after these changes, 240 parts. 218 we
 
 Run apart from those 240, and equal as well: the operator's panel with new companies (203 tests), signing in with roles (320), the timed jobs (15), several companies behind one server (91). In one of three runs of the sign-in suite Laravel once sent a signed-in visitor to `/login`; NestJS answered properly, the cause in Laravel was not looked for, and the other two runs were equal throughout.
 
+After the last addresses moved, everything was compared again: 240 parts and the HR answers above, equal once rows that Laravel sends without a fixed order are matched by their id. Apart from those: sign-in 320, operator's panel 203, companies 91, timed jobs and hand-run commands 17, races 9. Keeping companies apart passed on two databases; on the HR data nothing leaked, but only 48 of its 161 addresses hold a row, under the 50 the check asks for, so it counts as not proven there.
+
 ## Different from Laravel on purpose
 
 - The roles and access screens show and change only the people of one's own company.
@@ -145,7 +150,15 @@ Run apart from those 240, and equal as well: the operator's panel with new compa
 - The client form no longer sends the client's branch, status and people a second time with every column. No screen reads them.
 - The numbers above the client list are counted on every visit. Laravel keeps them for two minutes.
 - Dates are accepted as year-month-day, with or without a time. Laravel also takes English phrases such as "tomorrow".
-- `/api/v1/branches/{not a number}` still goes to Laravel, which answers 500.
+- `/api/v1/branches/{not a number}` is not found. Laravel answers 500.
+- The attendance calendar holds the day's record. Laravel always leaves it empty, as it looks the day up in another form. The day's total of overtime is the real one; Laravel gives 0.
+- Closing several open attendance records counts the hours. In Laravel they stay 0.
+- `hr/user/{id}/data`, `hr/shifts/{id}/assignments`, `hr/shifts/{id}/available-employees`, choosing a language, and calculating a salary that was approved already get a proper answer. Laravel answers 500 or 403 with a database error.
+- People in these HR answers carry their id, name, code, department and designation only. Laravel sends every column.
+- `hr/files` reaches the HR folders of one's own company only, and cleaning up keeps files that a record still uses. Laravel deletes those too.
+- New leave balances carry their company. `salaries --force` leaves approved and paid salaries alone; Laravel turns them back to waiting.
+- An assignment is changed only through its own shift.
+- The API takes the session of a signed-in person from our own pages only, and signing out that way works. Laravel answers 500 to the second.
 - Items of the stock, and all that is done with them, belong to one company. Laravel keeps no company on an item and does not look at it. NestJS saves it on new items. Older items without one are placed by their warehouse; those without a warehouse either are seen by every company in the same database.
 - An item or warehouse that was deleted or belongs to another company gives a message on the field. Laravel accepts some and answers 500 for others.
 - A new item and its first quantity are saved together or not at all. Laravel can leave the item without its quantity.
@@ -408,11 +421,15 @@ Tickets and indicators:
 
 ## Still in Laravel
 
-- About 55 addresses under `/hr` that no screen calls: balances, calendars and statistics of leaves, pending lists, `hr/files/*`, bulk actions on attendance and salaries, `hr/user-access`. They work through the gateway. The owner has to say whether they go with Laravel.
-- Calls to `/api/...` that are signed in by the session cookie and carry no token, the calendar of a partner, and a list address asked with `?format=` where no file was moved.
-- Redirects of other verbs than GET from old addresses (`/roles/dashboard`, `/permissions/matrix`), `login-as-admin` and `dev/clear-storage` (development only), the last "not found" page.
-- Commands run by hand: `hr:generate-monthly-salaries`, `erp-brain:run`, the self-healing agent.
+No address is left that only Laravel answers. What it keeps:
+
 - The migrations of the database.
+- The self-healing agent. It is off by default and looks after Laravel's own queue, views and circuit breaker.
+- The extended cycle of `erp-brain:run`. It writes `ErpBrainAuditRun` rows that nothing reads.
+- Tools for developers and the server in `artisan` (`db:*`, `login:*`, load tests, SEO checks), `login-as-admin` and `dev/clear-storage`.
+- Temporary and signed addresses of `/storage`. Nothing in the program makes one.
+
+`LEGACY_URL` may be left empty. NestJS then answers every address itself, and an unknown one is not found (`npm run guard:alone`).
 
 ## Checks after each step
 

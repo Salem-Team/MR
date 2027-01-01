@@ -23,7 +23,7 @@ const MODULES = [['calendar', 'التقويم', '#7C3AED'], ['hr', 'الموار
 const whole = (name: string, otherwise: number, min: number, max: number) => { const { [name]: sent } = web().req.query; return Math.max(min, Math.min(max, sent === undefined ? otherwise : parseInt(asked(name), 10) || 0)); };
 const endOf = (day: Date) => new Date(day.getTime() + DAY - 1000);
 
-/** The calendar of the staff. Partners and clients see another one, which stays in Laravel with the client portal. */
+/** The calendar of the staff. Clients are kept out of it by their portal. */
 @Controller('calendar')
 @Screen('signed-in')
 export class CalendarController {
@@ -42,12 +42,17 @@ export class CalendarController {
       if (view === 'week') return week(cursor, cursor);
       return view === 'year' ? { from: new Date(Date.UTC(year, 0, 1)), to: endOf(new Date(Date.UTC(year, 11, 31))) } : week(first, new Date(Date.UTC(year, month, 0)));
     })();
+    const filters = { year, month, view, cursor: dayText(cursor), range_start: dayText(range.from), range_end: dayText(range.to) };
+    // Laravel looks for the client behind a partner's account, and never finds one: only accounts of clients have it.
+    if (user.role === 'partner') return this.web.page('Calendar', {
+      events: [], users: [], clients: [], filters, isReadOnly: true, canCreate: false, canEdit: false, canDelete: false, message: 'لم يتم العثور على سجل العميل. يرجى التواصل مع الدعم لربط حسابك.', calendarInsights: { suggestions: [], stats: { event_count: 0, conflict_count: 0 } },
+    });
     const { db } = context();
     const { events, insights } = await this.calendar.rank([...(await this.calendar.describe(await this.calendar.own(range))), ...(await this.calendar.others(range))], range);
     return this.web.page('Calendar', {
       events, users: await db.$queryRaw<object[]>`select u.id, u.name, u.email, u.role from users u where u.deleted_at is null and ${this.scope.own('u')} and u.status = 'active' and u.role in ('superadmin', 'admin', 'staff', 'employee') order by u.name, u.id`,
       clients: await db.$queryRaw<object[]>`select clients.id, clients.name, clients.email, clients.company, clients.sort_order from clients where ${await this.scope.base()} and clients.status = 'active' order by clients.sort_order, clients.id`, meetingTypes: await optionNames(this.prisma, 'meeting_type'),
-      filters: { year, month, view, cursor: dayText(cursor), range_start: dayText(range.from), range_end: dayText(range.to) }, moduleFilterOptions: MODULES, isReadOnly: !user.can(EDIT) && !user.can(CREATE), canCreate: user.can(CREATE), canEdit: user.can(EDIT), canDelete: user.can(DELETE),
+      filters, moduleFilterOptions: MODULES, isReadOnly: !user.can(EDIT) && !user.can(CREATE), canCreate: user.can(CREATE), canEdit: user.can(EDIT), canDelete: user.can(DELETE),
       broadcastTenantKey: String(user.tenantId ?? 0), calendarInsights: insights,
     });
   }

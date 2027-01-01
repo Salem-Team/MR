@@ -1,35 +1,25 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Patch, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
+import { WebService } from '../../web/web.service';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto, ListBranchesDto, UpdateBranchDto } from './dto/branch.dto';
 
 @Controller('api/v1/branches')
 export class BranchesController {
-  constructor(private readonly branches: BranchesService) {}
+  constructor(private readonly web: WebService, private readonly branches: BranchesService) {}
 
   @Get() @RequirePermission('branches.view')
-  list(@Req() req: Request, @Query() filters: ListBranchesDto) {
-    return this.branches.list(req, filters);
-  }
+  async list(@Res() _res: Response, @Req() req: Request, @Query() filters: ListBranchesDto) { return this.web.json(await this.branches.list(req, filters)); }
 
   @Post() @RequirePermission('branches.create')
-  create(@Body() dto: CreateBranchDto) {
-    return this.branches.create(dto);
-  }
+  async create(@Res() _res: Response, @Body() dto: CreateBranchDto) { return this.web.json(await this.branches.create(dto), 201); }
 
   @Put(':id') @RequirePermission('branches.edit')
-  replace(@Param('id') id: string, @Body() dto: UpdateBranchDto) {
-    return this.branches.update(BigInt(id), dto);
-  }
-
+  async replace(@Res() _res: Response, @Param('id') id: string, @Body() dto: UpdateBranchDto) { return this.web.json(await this.branches.update(BigInt(id), dto)); }
   @Patch(':id') @RequirePermission('branches.edit')
-  update(@Param('id') id: string, @Body() dto: UpdateBranchDto) {
-    return this.branches.update(BigInt(id), dto);
-  }
+  update(@Res() res: Response, @Param('id') id: string, @Body() dto: UpdateBranchDto) { return this.replace(res, id, dto); }
 
-  @Delete(':id') @HttpCode(204) @RequirePermission('branches.delete')
-  remove(@Param('id') id: string) {
-    return this.branches.remove(BigInt(id));
-  }
+  @Delete(':id') @RequirePermission('branches.delete')
+  async remove(@Res() _res: Response, @Param('id') id: string) { await this.branches.remove(BigInt(id)); return this.web.json(null, 204); }
 }

@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { leaves as Leave, Prisma } from '@prisma/client';
 import type { Response } from 'express';
@@ -5,12 +6,13 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { date, exists, integer, nullable, parseDay, required, sometimes, string, text, validForm } from '../../common/fields';
+import { between, date, every, exists, integer, nullable, parseDay, required, sometimes, string, text, validForm } from '../../common/fields';
 import { NotificationsService } from '../../common/notifications.service';
+import { round, sum } from '../../common/numbers';
 import { collected, filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
-import { NotFound, Refused } from '../../web/web-errors';
+import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { fromOn, mustBeAllowed } from '../finance/paper-form';
@@ -120,6 +122,84 @@ export class LeavesController {
       mustBeAllowed('hr.leaves.approve');
       return this.approve(leave.id);
     });
+  }
+
+  // Answers without a screen
+
+  /** Whose figures were asked for. Anyone else's are only for those who see all leaves. */
+  private asksFor(id: bigint | null) { if (id !== null && id !== currentUser().id && !this.seesAll()) throw new Denied(); return id; }
+
+  @Get('balance')
+  async balance(@Res() _res: Response) {
+    const person = this.asksFor(askedId('user_id')) ?? currentUser().id;
+    const year = asked('year') ? Number(askedId('year') ?? 0) : this.hr.now().getUTCFullYear();
+    const rows = await context().db.leave_balances.findMany({ where: { user_id: person, year: Math.min(year, 9999), users: this.hr.company() }, orderBy: { id: 'asc' }, include: { leave_types: true } });
+    return this.web.json({ success: true, data: rows.map(({ leave_types: type, ...row }) => ({ ...row, leave_type: type })) });
+  }
+
+  /** Approved leaves for a calendar, which counts the day after the last one as the end. */
+  @Get('calendar')
+  async calendar(@Res() _res: Response) {
+    const now = this.hr.now();
+    const [from, to] = [parseDay(asked('start_date')) ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), parseDay(asked('end_date')) ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0))];
+    const rows = await this.leaves.rows(await this.prisma.db.leaves.findMany({ where: { status: 'approved', start_date: { lte: to }, end_date: { gte: from }, ...(this.seesAll() ? {} : { user_id: currentUser().id }) }, orderBy: { id: 'asc' } }));
+    return this.web.json({ success: true, data: rows.map(({ user, leaveType: type, ...row }) => ({
+      id: row.id, title: `${user?.name ?? ''} - ${type?.name ?? ''}`, start: row.start_date, end: dayText(new Date(parseDay(row.end_date)!.getTime() + 86_400_000)), color: type?.color ?? '#3788d8', user: user?.name ?? null, leave_type: type?.name ?? null, total_days: row.total_days, reason: row.reason,
+    })) });
+  }
+
+  @Get('statistics')
+  async statistics(@Res() _res: Response) {
+    const person = this.asksFor(askedId('user_id')) ?? (this.seesAll() ? null : currentUser().id);
+    const year = asked('year') ? Math.min(Number(askedId('year') ?? 0), 9999) : this.hr.now().getUTCFullYear();
+    const groups = await this.prisma.db.leaves.groupBy({ by: ['status'], where: { start_date: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) }, ...(person === null ? {} : { user_id: person }) }, _count: true, _sum: { total_days: true } });
+    const of = (status: string) => groups.find((group) => group.status === status);
+    const [total, approved] = [sum(groups.map((group) => group._count)), of('approved')?._count ?? 0];
+    return this.web.json({ success: true, data: {
+      year: asked('year') || year, total_requests: total, approved_requests: approved, pending_requests: of(PENDING)?._count ?? 0, rejected_requests: of('rejected')?._count ?? 0, total_days_taken: of('approved')?._sum.total_days ?? 0, approval_rate: total ? round((approved / total) * 100, 1) : 0,
+    } });
+  }
+
+  /** The form of an answer without a screen says what is wrong in its own way. */
+  private async answer(rules: () => Promise<Record<string, unknown>>, work: (body: Record<string, unknown>) => Promise<unknown>) {
+    let body: Record<string, unknown>;
+    try { body = await rules(); } catch (error) {
+      if (!(error instanceof ValidationError)) throw error;
+      return this.web.json({ success: false, message: 'Validation failed', errors: (error.getResponse() as { errors: unknown }).errors }, 422);
+    }
+    return this.web.json(await work(body));
+  }
+  private person = () => required(exists('users', { ...this.hr.company(), deleted_at: null }));
+
+  @Post('initialize-balances') @RequirePermission('hr.leaves.create', 'hr.leaves.edit')
+  openBalances(@Res() _res: Response) {
+    return this.answer(() => validForm({ user_id: this.person(), year: required(every(integer, between(2020, 2030))) }), async ({ user_id: user, year }) => {
+      const types = await this.prisma.db.leave_types.findMany({ where: { is_active: true }, orderBy: { id: 'asc' } });
+      await this.hr.transaction(async (tx) => { for (const type of types) await this.leaves.balance(tx, { user_id: BigInt(text(user)), leave_type_id: type.id, year: Number(text(year)) }); });
+      return { success: true, message: `Initialized ${types.length} leave balances`, data: { user_id: user, year, initialized_count: types.length } };
+    });
+  }
+
+  /** What is left goes to the year after `from_year`, whatever later year was named, as in Laravel. */
+  @Post('carry-forward') @RequirePermission('hr.leaves.create', 'hr.leaves.edit')
+  carryForward(@Res() _res: Response) {
+    return this.answer(() => validForm((sent) => ({
+      user_id: this.person(), from_year: required(every(integer, between(2020, 2029))),
+      to_year: required(every(integer, between(2021, 2030), (value) => (Number(text(value)) > Number(text(sent.from_year)) ? null : `يجب أن تكون قيمة to year أكبر من ${text(sent.from_year)}.`))),
+    })), async ({ user_id: user, from_year: from, to_year: to }) => {
+      const count = await this.hr.transaction((tx) => this.leaves.carryForward(tx, BigInt(text(user)), Number(text(from))));
+      return { success: true, message: `Carried forward ${count} leave balances`, data: { user_id: user, from_year: from, to_year: to, carried_forward_count: count } };
+    });
+  }
+
+  @Get(':id/download-attachment')
+  async download(@Res() _res: Response, @Param('id') id: string) {
+    const { user_id: owner, attachment: path } = await this.leaves.find(id);
+    const user = currentUser();
+    const no = (status: number, message: string) => this.web.json({ success: false, message }, status);
+    if (!this.hr.managesPeople() && owner !== user.id && (await this.hr.owner(owner))?.manager_id !== user.id) return no(403, 'Unauthorized access');
+    if (!path || !(await this.attachments.has(path))) return no(404, 'Attachment not found');
+    return this.attachments.download(path, basename(path));
   }
 
   @Get(':id')

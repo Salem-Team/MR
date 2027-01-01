@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
+import { All, Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { roles as Role } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
@@ -88,7 +88,7 @@ export class RolesController {
     }));
   }
 
-  @Get('dashboard')
+  @All('dashboard')
   dashboard(@Res() _res: Response) {
     return this.web.redirect('/roles');
   }

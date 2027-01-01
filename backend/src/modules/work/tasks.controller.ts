@@ -45,7 +45,7 @@ export const sentTask = (form: Record<string, unknown>) => {
   };
 };
 
-/** Tasks: the list, the board, the form and the page of each. Export stays in Laravel. */
+/** Tasks: the list, the board, the form and the page of each. */
 @Controller('work/tasks')
 @Screen('signed-in')
 @RequirePermission(VIEW)

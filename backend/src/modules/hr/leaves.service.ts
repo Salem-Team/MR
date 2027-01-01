@@ -79,19 +79,30 @@ export class LeavesService {
   ].filter((problem) => problem !== null);
 
   /** The first request of a new employee, or of a new year, opens the year's balance. */
-  private async balance(tx: Tx, { user_id, leave_type_id, start_date }: Asked) {
-    const where = { user_id, leave_type_id, year: start_date.getUTCFullYear() };
+  async balance(tx: Tx, { user_id, leave_type_id, year }: { user_id: bigint; leave_type_id: bigint; year: number }, tenantId = currentUser().tenantId) {
+    const where = { user_id, leave_type_id, year };
     const found = await tx.leave_balances.findFirst({ where });
     if (found) return found;
     const { max_days_per_year: days } = await tx.leave_types.findUniqueOrThrow({ where: { id: leave_type_id } });
     const now = this.hr.now();
-    await tx.leave_balances.createMany({ data: [{ ...where, total_allocated: days, used: 0, remaining: days, carried_forward: 0, created_at: now, updated_at: now }], skipDuplicates: true });
+    await tx.leave_balances.createMany({ data: [{ ...where, tenant_id: tenantId, total_allocated: days, used: 0, remaining: days, carried_forward: 0, created_at: now, updated_at: now }], skipDuplicates: true });
     return tx.leave_balances.findFirstOrThrow({ where });
+  }
+
+  /** What is left of a year is added to the next one. As in Laravel, asking twice adds it twice. */
+  async carryForward(tx: Tx, userId: bigint, year: number): Promise<number> {
+    await this.hr.hold(tx, 'users', userId);
+    const rows = await tx.leave_balances.findMany({ where: { user_id: userId, year, remaining: { gt: 0 }, leave_types: { is_carry_forward: true } }, include: { leave_types: true }, orderBy: { id: 'asc' } });
+    for (const { leave_type_id, remaining: left, leave_types: type } of rows) {
+      const next = await this.balance(tx, { user_id: userId, leave_type_id, year: year + 1 });
+      await tx.leave_balances.update({ where: { id: next.id }, data: { carried_forward: left, total_allocated: type.max_days_per_year + left, remaining: { increment: left }, updated_at: this.hr.now() } });
+    }
+    return rows.length;
   }
 
   async hasBalance(leave: Asked, tx: Tx = context().db): Promise<boolean> {
     if (!leave.total_days) return false;
-    const { remaining } = await this.balance(tx, leave);
+    const { remaining } = await this.balance(tx, { ...leave, year: leave.start_date.getUTCFullYear() });
     const original = leave.replaces_leave_id === null ? null : await this.prisma.within(tx).leaves.findFirst({ where: { id: leave.replaces_leave_id } });
     // The original's days come back when the change is approved.
     const back = original?.status === 'approved' && original.leave_type_id === leave.leave_type_id && original.start_date.getUTCFullYear() === leave.start_date.getUTCFullYear() ? original.total_days : 0;

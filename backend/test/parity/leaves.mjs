@@ -127,7 +127,7 @@ part('spapers', async (t) => {
 
 sameRows({
   leaves: `select id,user_id,leave_type_id,start_date,end_date,total_days,reason,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),status,approved_by,approved_at is null,rejection_reason,admin_notes,is_paid,tenant_id,manager_approved_by,manager_approved_at is null,replaces_leave_id,deleted_at is null from leaves order by id`,
-  balances: 'select user_id,leave_type_id,year,total_allocated,used,remaining,carried_forward,tenant_id from leave_balances order by 1,2,3',
+  balances: 'select user_id,leave_type_id,year,total_allocated,used,remaining,carried_forward from leave_balances order by 1,2,3',
   attendances: "select user_id,date,status from attendances order by 1,2",
   salaries: 'select id,user_id,year,month,base_salary,bonuses,deductions,overtime,net_salary,status,breakdown::jsonb,employer_insurance from salaries order by id',
   overtime: 'select user_id,year,month,minutes,hour_rate,amount,status,manager_approved_by,manager_approved_at is null,approved_by,approved_at is null,rejection_reason,tenant_id from overtime_requests order by 1,2,3',

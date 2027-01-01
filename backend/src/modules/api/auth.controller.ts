@@ -173,9 +173,9 @@ export class ApiAuthController {
 
   @Post('logout') @RequirePermission(OWN_RULE)
   async logout(@Res() _res: Response) {
-    const id = web().api!.tokenId!;
-    await this.tokens.record('logout', currentUser().id, id, null, null);
-    await this.tokens.end(id);
+    const id = web().api!.tokenId;
+    // Signed in by session: there is no token to end. Laravel answers 500.
+    if (id !== null) { await this.tokens.record('logout', currentUser().id, id, null, null); await this.tokens.end(id); }
     this.web.tokenCookie(null);
     return this.web.json({ success: true, message: 'تم تسجيل الخروج بنجاح' });
   }

@@ -17,7 +17,7 @@ import { isDue } from '../src/jobs/jobs.service';
 import { taxCode } from '../src/modules/finance/printed-papers.service';
 import { lastPaidDay, monthsOf, withRequired } from '../src/tenancy/registry';
 import { brandOf, panelColor } from '../src/web/brand';
-import { isMigrated, isScreen } from '../src/legacy/gateway';
+import { isApi, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
 import { faqNode, limit, stripTags, wordsOf } from '../src/modules/site/seo';
@@ -85,10 +85,11 @@ test('page window keeps both ends', () => {
 });
 
 test('only finished routes leave Laravel', () => {
-  assert.equal(isMigrated('POST', '/api/v1/branches'), true);
-  assert.equal(isMigrated('GET', '/api/v1/branches/5'), false);
-  assert.equal(isMigrated('DELETE', '/api/v1/branches/5/x'), false);
-  assert.equal(isMigrated('GET', '/api/v1/clients'), false);
+  assert.equal(isApi('POST', '/api/v1/branches'), true);
+  assert.equal(isApi('GET', '/api/v1/branches/5'), true);
+  assert.equal(isApi('DELETE', '/api/v1/branches/5/x'), false);
+  assert.equal(isApi('GET', '/api/v1/clients'), true);
+  for (const [method, path] of [['POST', '/roles/dashboard'], ['PATCH', '/permissions'], ['GET', '/hr/files/download/hr/leaves/a.pdf'], ['DELETE', '/hr/files/hr/leaves/a.pdf'], ['POST', '/hr/files/upload'], ['POST', '/hr/salaries/bulk-approve'], ['PUT', '/hr/shifts/5/assignments/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
 
 test('rate limit refuses after the quota and resets each minute', () => {

@@ -23,7 +23,7 @@ import { FinanceLists } from './lists';
 const { sql } = Prisma;
 interface Known { id: bigint; name: string; phone: string | null }
 
-/** What the clients' journeys wait for from the accountant. Receiving an order with its prices stays in Laravel. */
+/** What the clients' journeys wait for from the accountant. */
 @Controller('finance')
 @Screen('signed-in')
 @RequirePermission('finance.price_quotes.view')

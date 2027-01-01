@@ -191,6 +191,21 @@ export class SalaryBooksService {
     await this.vouchers.issue(work, ADVANCE, advance.id);
   }
 
+  /** Money an employee gives back by hand, outside the salary. */
+  async returned(work: Work, advance: Advance, amount: number, name: string) {
+    const { tx } = work;
+    const tenantId = advance.tenant_id ?? currentUser().tenantId;
+    await this.ledger.assertOpen(work, this.today(), 'error');
+    await this.vouchers.issue(work, ADVANCE, advance.id);
+    await this.ledger.guarded(work, tenantId, async () => {
+      const custody = await this.ledger.needAccount(tx, tenantId, 'assets', '1300', 'عهدة موظفين');
+      await this.ledger.book(work, { tenantId, date: this.today(), description: `استرداد سلفة راتب - ${name} (مبلغ ${amount})`, narration: 'قيد تلقائي من استرداد السلفة', reference: ['salary_advance_repayment', advance.id], type: 'Adjustment', source: { user_id: advance.user_id } }, [
+        { account: await this.ledger.payFrom(tx, tenantId, advance.payment_method, advance.bank_account_id, { user_id: advance.user_id }), description: `استرداد سلفة راتب - ${name} (طلب #${advance.id})`, debit: amount, credit: 0 },
+        { account: custody.id, description: `استرداد سلفة - ${name}`, debit: 0, credit: amount },
+      ]);
+    });
+  }
+
   /** The instalments expected from the month of paying out. None is stored: paid ones come from the salaries, the rest from what is still owed. */
   async schedule(tx: Tx, advance: Advance) {
     if (!['approved', 'disbursed', 'repaid'].includes(advance.status)) return [];

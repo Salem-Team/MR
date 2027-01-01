@@ -3,11 +3,11 @@ import { attendances as Attendance, attendance_requests as Correction, Prisma } 
 import type { Response } from 'express';
 import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { iso8601 } from '../../common/dates';
-import { ValidationError } from '../../common/errors';
-import { amount, between, clockTime, date, eachOf, exists, laterThan, list, maxItems, nullable, oneOf, parseDay, required, Rule, string, text, timeOfDay, validForm, wrongFields } from '../../common/fields';
+import { dayText, iso8601 } from '../../common/dates';
+import { amount, between, clockTime, date, eachOf, every, exists, integer, laterThan, list, maxItems, nullable, oneOf, parseDay, required, Rule, string, text, timeOfDay, validForm } from '../../common/fields';
+import { sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
-import { clean, labelOf } from '../../common/validation';
+import { labelOf } from '../../common/validation';
 import { ENV, Env } from '../../config/env';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
@@ -18,7 +18,8 @@ import { mustBeAllowed, wholeId } from '../finance/paper-form';
 import { asked, askedId, flagged } from '../inventory/lookups';
 import { AttendanceService, Place } from './attendance.service';
 import { timeText } from './employees.service';
-import { HrService, PENDING, Person, refuse, Tx } from './hr.service';
+import { askedForm, HrService, PENDING, Person, refuse, Tx } from './hr.service';
+import { shiftRow } from './shifts.controller';
 
 const FILTERS = ['user_id', 'department_id', 'date_from', 'date_to', 'status', 'is_late'] as const;
 const WORK_FROM = ['office', 'remote', 'hybrid', 'field', 'home'];
@@ -30,6 +31,11 @@ const untilToday = (today: Date) => (value: unknown, label: string) => ((parseDa
 const days = () => { const [from, to] = [parseDay(asked('date_from')), parseDay(asked('date_to'))]; return from || to ? { date: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}; };
 /** Whoever may check in, or write anyone's attendance. */
 function mayPunch() { if (!currentUser().can('hr.attendance.checkin') && !currentUser().can('hr.attendance.create')) throw new Refused('ليس لديك صلاحية تسجيل الحضور أو الانصراف.'); }
+/** Checked in and never out. */
+const OPEN_DAY = { status: 'incomplete', check_in: { not: null }, check_out: null };
+/** The day does not come before the other one of the address. */
+const notBefore = (start: unknown) => (value: unknown, label: string) => ((parseDay(value) ?? 0) >= (parseDay(start) ?? 0) ? null : `يجب أن يكون ${label} بعد أو يساوي ${labelOf('date_from')}.`);
+const hoursText = (total: number) => `${String(Math.trunc(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 const place = (text: string | null) => /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(text ?? '');
 
 @Controller('hr/attendance')
@@ -129,18 +135,114 @@ export class AttendanceController {
     })), no_permission: false, scope: all ? 'all' : 'self' });
   }
 
+  // ---- Figures for whoever asks without a screen ----
+
+  private whole = ({ deleted_at: _, tenant_id: __, ...row }: Attendance) => ({ ...row, check_in: timeText(row.check_in), check_out: timeText(row.check_out) });
+  private async withPeople(rows: Attendance[]) {
+    const card = await this.hr.cards(rows.map((row) => row.user_id));
+    return rows.map((row) => ({ ...this.whole(row), user: card(row.user_id) }));
+  }
+  private ofDepartment = (): Prisma.attendancesWhereInput => { const id = askedId('department_id'); return id === null ? {} : { users: { department_id: id, deleted_at: null } }; };
+
+  /** Laravel never finds the attendance of a day here, because it looks for it under another form of the date. */
+  @Get('calendar')
+  async calendar(@Res() _res: Response) {
+    const asks = await askedForm({ user_id: nullable(exists('users', this.hr.company())), year: nullable(every(integer, between(2020, 2030))), month: nullable(every(integer, between(1, 12))) });
+    const today = this.hr.today();
+    const [year, month] = [Number(text(asks.year)) || today.getUTCFullYear(), Number(text(asks.month)) || today.getUTCMonth() + 1];
+    const rows = await this.prisma.db.attendances.findMany({ where: { user_id: (this.seesAll() && askedId('user_id')) || currentUser().id, date: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) } }, orderBy: { date: 'asc' } });
+    const count = (is: (row: Attendance) => boolean) => rows.filter(is).length;
+    const total = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return this.web.json({
+      calendar: Array.from({ length: total }, (_, i) => {
+        const day = new Date(Date.UTC(year, month - 1, i + 1));
+        const row = rows.find((one) => one.date.getTime() === day.getTime());
+        return { date: dayText(day), day_name: day.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), attendance: row ? this.whole(row) : null, is_weekend: [0, 6].includes(day.getUTCDay()), is_today: day.getTime() === today.getTime() };
+      }),
+      summary: {
+        total_days: total, present_days: count((row) => row.status === 'present'), absent_days: count((row) => row.status === 'absent'), late_days: count((row) => row.is_late),
+        total_hours: sum(rows.map((row) => row.total_hours)), overtime_minutes: sum(rows.map((row) => row.overtime_minutes)),
+      },
+    });
+  }
+
+  @Get('statistics')
+  async statistics(@Res() _res: Response) {
+    await askedForm((query) => ({ user_id: nullable(exists('users', this.hr.company())), department_id: nullable(exists('departments', this.hr.company())), date_from: nullable(date), date_to: nullable(date, notBefore(query.date_from)) }));
+    const person = askedId('user_id');
+    const where: Prisma.attendancesWhereInput = { ...days(), ...(this.seesAll() ? { ...(person === null ? {} : { user_id: person }), ...this.ofDepartment() } : { user_id: currentUser().id }) };
+    const { attendances } = this.prisma.db;
+    const count = (more: Prisma.attendancesWhereInput) => attendances.count({ where: { ...where, ...more } });
+    const [all, present, absent, late, early, overtime] = await Promise.all([
+      attendances.aggregate({ where, _count: true, _sum: { total_hours: true, overtime_minutes: true }, _avg: { total_hours: true } }),
+      count({ status: 'present' }), count({ status: 'absent' }), count({ is_late: true }), count({ is_early_leave: true }), count({ overtime_minutes: { gt: 0 } }),
+    ]);
+    const [hours, extra] = [all._sum.total_hours ?? 0, all._sum.overtime_minutes ?? 0];
+    return this.web.json({
+      total_records: all._count, present_count: present, absent_count: absent, late_count: late, early_leave_count: early, overtime_records: overtime, total_hours: hours, total_overtime_minutes: extra,
+      average_hours_per_day: all._avg.total_hours, total_hours_formatted: hoursText(hours), total_overtime_formatted: hoursText(extra),
+    });
+  }
+
+  @Get('incomplete') @RequirePermission('hr.attendance.view', 'hr.attendance.view_all')
+  async incomplete(@Res() _res: Response) {
+    return this.web.json({ incomplete_attendances: await this.withPeople(await this.prisma.db.attendances.findMany({ where: { ...OPEN_DAY, ...this.ofDepartment() }, orderBy: [{ date: 'desc' }, { id: 'asc' }] })) });
+  }
+
+  @Get('today/status')
+  async todayStatus(@Res() _res: Response) {
+    const [mine, { db }] = [{ user_id: currentUser().id, date: this.hr.today() }, context()];
+    const [row, logs, shift] = await Promise.all([
+      this.prisma.db.attendances.findFirst({ where: mine }), db.attendance_logs.findMany({ where: mine, orderBy: [{ check_in_at: 'asc' }, { id: 'asc' }], select: { id: true, check_in_at: true, check_out_at: true, check_in_lat: true, check_in_lng: true } }),
+      this.attendance.shiftOn(db, mine.user_id, mine.date),
+    ]);
+    return this.web.json({
+      attendance: row && this.whole(row), shift: shift && shiftRow(shift), can_check_in: true, can_check_out: logs.some((log) => !log.check_out_at),
+      today_logs: logs.map((log) => ({ ...log, check_in_lat: log.check_in_lat?.toFixed(8) ?? null, check_in_lng: log.check_in_lng?.toFixed(8) ?? null })),
+    });
+  }
+
+  @Get('today/summary')
+  async todaySummary(@Res() _res: Response) {
+    const all = this.seesAll();
+    const where: Prisma.attendancesWhereInput = { date: this.hr.today(), ...(all ? this.ofDepartment() : { user_id: currentUser().id }) };
+    const { attendances, users } = this.prisma.db;
+    const count = (more: Prisma.attendancesWhereInput) => attendances.count({ where: { ...where, ...more } });
+    const came = { check_in: { not: null } };
+    const [people, present, late, open, arrived, last] = await Promise.all([
+      all ? users.count({ where: { status: 'active' } }) : 1, count({ status: 'present' }), count({ is_late: true }), count(OPEN_DAY), count(came),
+      // The latest of everyone, whatever department was asked for, as in Laravel.
+      attendances.findMany({ where: { date: this.hr.today(), ...came, ...(all ? {} : { user_id: currentUser().id }) }, orderBy: [{ check_in: 'desc' }, { id: 'asc' }], take: all ? 10 : 5 }),
+    ]);
+    return this.web.json({
+      summary: { total_employees: people, present_count: present, absent_count: people - arrived, late_count: late, incomplete_count: open, on_leave_count: 0 },
+      recent_check_ins: await this.withPeople(last), date: dayText(this.hr.today()), scope: all ? 'all' : 'self',
+    });
+  }
+
+  /** Ends several days that nobody checked out of, all at the same time of day. */
+  @Post('bulk-complete') @RequirePermission('hr.attendance.edit')
+  async completeMany(@Res() _res: Response) {
+    const body = await validForm((sent) => ({ attendance_ids: required(list), check_out_time: required(clockTime()), ...eachOf(sent, 'attendance_ids', { '': () => required(exists('attendances', { ...this.hr.company(), deleted_at: null })) }) }));
+    const ids = Object.values(body.attendance_ids as object).map((id) => BigInt(text(id)));
+    const done = await this.hr.transaction(async (tx) => {
+      await tx.$queryRaw`select id from attendances where id in (${Prisma.join(ids)}) order by id for update`;
+      const rows = await this.prisma.within(tx).attendances.findMany({ where: { id: { in: ids }, ...OPEN_DAY }, orderBy: { id: 'asc' } });
+      for (const row of rows) await this.attendance.closeSession(tx, await this.attendance.recalculate(tx, await tx.attendances.update({ where: { id: row.id }, data: { check_out: timeOfDay(body.check_out_time) } })));
+      return rows.length;
+    }, 60_000);
+    if (!done) return this.web.json({ error: 'No incomplete attendance records found' }, 422);
+    await this.hr.dashboardChanged();
+    return this.web.json({ message: 'Attendance records completed successfully', updated_count: done });
+  }
+
   // ---- Correction requests ----
 
   @Get('correction-requests') @RequirePermission('hr.attendance.edit')
   async corrections(@Res() _res: Response) {
     const { req } = web();
     const user = currentUser();
-    const query = clean(req.query) as Record<string, unknown>;
-    const errors = await wrongFields(query, {
-      status: nullable(oneOf(PENDING, 'approved', 'rejected')), user_id: nullable(exists('users', this.hr.company())), date_from: nullable(date),
-      date_to: nullable(date, (value, label) => ((parseDay(value) ?? 0) >= (parseDay(query.date_from) ?? 0) ? null : `يجب أن يكون ${label} بعد أو يساوي ${labelOf('date_from')}.`)),
-    });
-    if (Object.keys(errors).length) throw new ValidationError(errors);
+    await askedForm((query) => ({ status: nullable(oneOf(PENDING, 'approved', 'rejected')), user_id: nullable(exists('users', this.hr.company())), date_from: nullable(date), date_to: nullable(date, notBefore(query.date_from)) }));
     const all = this.seesAll();
     const chosen = askedId('user_id');
     // Laravel keeps no company on these requests, so the person's own is asked.

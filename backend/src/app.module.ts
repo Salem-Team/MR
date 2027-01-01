@@ -78,7 +78,7 @@ import { HrService } from './modules/hr/hr.service';
 import { LeavesController } from './modules/hr/leaves.controller';
 import { LeavesService } from './modules/hr/leaves.service';
 import { OvertimeController } from './modules/hr/overtime.controller';
-import { PermissionRequestsController } from './modules/hr/permission-requests.controller';
+import { PermissionRequestsController, PermissionRequestTypesController } from './modules/hr/permission-requests.controller';
 import { SalariesController } from './modules/hr/salaries.controller';
 import { SalaryAdjustmentsController } from './modules/hr/salary-adjustments.controller';
 import { AppreciationsController } from './modules/hr/appreciations.controller';
@@ -96,6 +96,8 @@ import { HrDashboardController } from './modules/hr/dashboard.controller';
 import { HrLists } from './modules/hr/hr-lists.service';
 import { SalaryAdvancesController } from './modules/hr/salary-advances.controller';
 import { SalaryBooksService } from './modules/hr/salary-books.service';
+import { HrFilesController } from './modules/hr/files.controller';
+import { HrLanguageController } from './modules/hr/language.controller';
 import { ShiftsController } from './modules/hr/shifts.controller';
 import { ShortLeavesController } from './modules/hr/short-leaves.controller';
 import { WorkSites, WorkSitesController } from './modules/hr/work-sites.controller';
@@ -153,7 +155,7 @@ import { WarehousesController } from './modules/inventory/warehouses.controller'
 import { PermissionsController } from './modules/roles/permissions.controller';
 import { RolesController } from './modules/roles/roles.controller';
 import { RolesService } from './modules/roles/roles.service';
-import { UserAccessController } from './modules/roles/user-access.controller';
+import { HrUserAccessController, UserAccessController } from './modules/roles/user-access.controller';
 import { Databases, TenantPrisma } from './prisma/databases';
 import { Tenancy } from './tenancy/tenancy';
 import { SharedProps } from './web/shared-props';
@@ -228,10 +230,11 @@ import { Backup } from './jobs/backup.service';
 import { Brain } from './jobs/brain.service';
 import { Jobs } from './jobs/jobs.service';
 import { Reminders } from './jobs/reminders.service';
+import { ByHand } from './jobs/by-hand.service';
 import { Upkeep } from './jobs/upkeep.service';
 
 @Module({
-  controllers: [PanelController, DoorsController, ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController, ApiAuthController, ApiSessionsController, BroadcastingController, ApiCrmController, ApiHealthController, ApiSyncController, ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [PanelController, DoorsController, ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController, ApiAuthController, ApiSessionsController, BroadcastingController, ApiCrmController, ApiHealthController, ApiSyncController, ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, HrUserAccessController, HrFilesController, HrLanguageController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, PermissionRequestTypesController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
@@ -241,7 +244,7 @@ import { Upkeep } from './jobs/upkeep.service';
     NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, DashboardController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
-  providers: [Tokens, ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, Jobs,
+  providers: [Tokens, ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, ByHand, Jobs,
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, ClientPapers, OfferSending, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
     Databases, Registry, ClosedPages, Provisioner, TenantPrisma, Attachments, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,

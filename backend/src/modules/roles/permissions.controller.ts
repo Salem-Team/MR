@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
+import { All, Body, Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { ActivityService } from '../../common/activity.service';
@@ -32,10 +32,14 @@ export class PermissionsController {
   constructor(private readonly web: WebService, private readonly roles: RolesService, private readonly activity: ActivityService) {}
 
   /** The old permission screens now live inside the roles screen. */
-  @Get(['', 'dashboard', 'matrix'])
+  @All(['dashboard', 'matrix'])
   index(@Res() _res: Response) {
     return this.web.redirect('/roles');
   }
+  @Get() first(@Res() res: Response) { return this.index(res); }
+  @Put() put(@Res() res: Response) { return this.index(res); }
+  @Patch() patch(@Res() res: Response) { return this.index(res); }
+  @Delete() remove(@Res() res: Response) { return this.index(res); }
 
   private async find(id: string) {
     const permission = await context().db.permissions.findFirst({ where: { id: BigInt(id), deleted_at: null } });

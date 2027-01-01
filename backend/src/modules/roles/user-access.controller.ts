@@ -150,3 +150,9 @@ export class UserAccessController {
     });
   }
 }
+
+/** The same under HR's own address, where looking needs the right to change. */
+@Controller('hr/user-access')
+@Screen('signed-in')
+@RequirePermission('settings.roles.edit')
+export class HrUserAccessController extends UserAccessController {}

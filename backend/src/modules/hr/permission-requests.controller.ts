@@ -3,21 +3,30 @@ import type { permission_requests as Request, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { clockTime, date, laterThan, nullable, oneOf, parseDay, required, string, text, timeOfDay, validForm } from '../../common/fields';
+import { dayText } from '../../common/dates';
+import { between, clockTime, date, every, exists, integer, laterThan, nullable, oneOf, parseDay, required, string, text, timeOfDay, validForm } from '../../common/fields';
+import { round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { fromOn } from '../finance/paper-form';
-import { asked, askedId } from '../inventory/lookups';
+import { asked, askedId, minutes } from '../inventory/lookups';
 import { attachment, Attachments, endingOf } from './attachments.service';
 import { timeText } from './employees.service';
-import { fromToday, HrService, PENDING, Person, refuse } from './hr.service';
+import { askedForm, fromToday, HrService, PENDING, Person, refuse } from './hr.service';
 
 export const TYPES: Record<string, string> = {
   early_leave: 'إذن انصراف مبكر', late_arrival: 'إذن تأخير', work_from_home: 'العمل من المنزل', overtime: 'ساعات إضافية', meeting_permission: 'إذن اجتماع', training: 'تدريب', personal: 'شخصي', medical: 'طبي', other: 'أخرى',
 };
 const isImage = (file: string | null) => /\.(jpe?g|png|gif|webp|svg)$/i.test(file ?? '');
+
+/** In days when there are several, else in hours. */
+function duration({ start_date: start, end_date: end, start_time: from, end_time: to }: Pick<Request, 'start_date' | 'end_date' | 'start_time' | 'end_time'>) {
+  const days = start && end ? Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1 : 0;
+  const hours = from && to ? Math.abs(to.getTime() - from.getTime()) / 3_600_000 : 0;
+  return days > 1 ? `${days} أيام` : hours ? `${hours} ساعات` : 'غير محدد';
+}
 
 const FOLDER = 'hr/permission-requests';
 
@@ -55,6 +64,34 @@ export class PermissionRequestsController {
       requests: paginate(req, rows.map((row) => this.row(row, people)), total, perPage), stats: { total: counts.reduce((sum, c) => sum + c._count, 0), pending: count(PENDING), approved: count('approved'), rejected: count('rejected') },
       requestTypes: TYPES, employees, filters: filtersOf(req, ['user_id', 'status', 'type', 'start_date', 'end_date']), canManageAll: all,
     });
+  }
+
+  @Get('statistics')
+  async statistics(@Res() _res: Response) {
+    const asks = await askedForm({ year: nullable(every(integer, between(2020, 2030))), month: nullable(every(integer, between(1, 12))), user_id: nullable(exists('users', this.hr.company())) });
+    const [year, month] = [Number(text(asks.year)) || this.hr.now().getUTCFullYear(), Number(text(asks.month)) || null];
+    const person = this.seesAll() ? askedId('user_id') : currentUser().id;
+    const months = (from: number, count: number) => ({ gte: new Date(Date.UTC(year, from, 1)), lt: new Date(Date.UTC(year, from + count, 1)) });
+    const groups = await context().db.permission_requests.groupBy({ by: ['type', 'status'], where: { ...this.own(), created_at: month === null ? months(0, 12) : months(month - 1, 1), ...(person === null ? {} : { user_id: person }) }, _count: true });
+    const count = (is: (group: (typeof groups)[number]) => boolean) => sum(groups.filter(is).map((group) => group._count));
+    const [total, approved] = [count(() => true), count((group) => group.status === 'approved')];
+    const types = [...new Set(groups.map((group) => group.type))].map((type) => [type, count((group) => group.type === type)] as const).sort((a, b) => b[1] - a[1]);
+    return this.web.json({ success: true, data: {
+      total_requests: total, pending_requests: count((group) => group.status === PENDING), approved_requests: approved, rejected_requests: count((group) => group.status === 'rejected'), approval_rate: total ? round((approved / total) * 100, 1) : 0,
+      // An empty list, as PHP writes it.
+      type_distribution: types.length ? Object.fromEntries(types) : [], year: asks.year ?? year, month: asks.month ?? null, user_id: this.seesAll() ? asks.user_id ?? null : person,
+    } });
+  }
+
+  @Get('pending') @RequirePermission('hr.permission_requests.approve')
+  async pending(@Res() _res: Response) {
+    const rows = await context().db.permission_requests.findMany({ where: { ...this.own(), status: PENDING }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }], take: /^\d{1,4}$/.test(asked('limit')) ? Number(asked('limit')) : 10 });
+    const person = await this.hr.people(rows.map((row) => row.user_id));
+    return this.web.json({ success: true, data: await Promise.all(rows.map(async (row) => ({
+      id: row.id, type: row.type, type_label: TYPES[row.type] ?? row.type, title: row.title, status: row.status, status_label: 'قيد الانتظار', user_name: person(row.user_id)?.name ?? null, employee_code: person(row.user_id)?.employee_code ?? null,
+      start_date: row.start_date && dayText(row.start_date), end_date: row.end_date && dayText(row.end_date), start_time: timeText(row.start_time), end_time: timeText(row.end_time), duration: duration(row), approved_by: null, approved_at: row.approved_at && minutes(row.approved_at),
+      has_attachment: row.attachment !== null && (await this.attachments.has(row.attachment)), attachment_url: row.attachment && `/storage/${row.attachment}`, is_image: isImage(row.attachment), created_at: minutes(row.created_at),
+    }))) });
   }
 
   @Get('create')
@@ -170,4 +207,14 @@ export class PermissionRequestsController {
   reject(@Res() _res: Response, @Param('id') id: string) {
     return this.hr.told(async () => { await this.answer(BigInt(id), 'rejected', 'لا يمكن رفض هذا الطلب'); return 'تم رفض الطلب بنجاح'; });
   }
+}
+
+@Controller('hr/permission-request-types')
+@Screen('signed-in')
+@RequirePermission('hr.permission_requests.view')
+export class PermissionRequestTypesController {
+  constructor(private readonly web: WebService) {}
+
+  @Get()
+  index(@Res() _res: Response) { return this.web.json({ success: true, data: TYPES }); }
 }

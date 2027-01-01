@@ -27,7 +27,7 @@ const hoursBetween = (start: Date | null, end: Date | null) => {
   return round((minutes < 0 ? minutes + 1440 : minutes) / 60);
 };
 
-/** Hours people worked on projects. Most come from the attendance at a project's site; these screens show them all and take the exceptions. The export stays in Laravel. */
+/** Hours people worked on projects. Most come from the attendance at a project's site; these screens show them all and take the exceptions. */
 @Controller('work/timesheet')
 @Screen('signed-in')
 @RequirePermission(VIEW)

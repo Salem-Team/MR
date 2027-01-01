@@ -11,11 +11,9 @@ import { PdfPrinter } from '../../common/pdf';
 import { PrintParts } from '../../common/print';
 import { PublicFiles } from '../../common/public-files';
 import { randomName } from '../../common/uploads';
-import { ValidationError } from '../../common/errors';
-import { amount, date, every, exists, flag, integer, nullable, parseDay, required, sometimes, string, text, validForm, wrongFields } from '../../common/fields';
+import { amount, between, date, eachOf, every, exists, flag, integer, list, nullable, parseDay, required, sometimes, string, text, validForm } from '../../common/fields';
 import { float, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate } from '../../common/paginate';
-import { clean } from '../../common/validation';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
@@ -24,8 +22,8 @@ import { all } from '../clients/client-scope';
 import { asked, askedId, flagged } from '../inventory/lookups';
 import { attachment, Attachments, endingOf } from './attachments.service';
 import { arabicFirst } from './hr-lists.service';
-import { HrService, upToToday } from './hr.service';
-import { monthPerformance } from './performance';
+import { askedForm, HrService, upToToday } from './hr.service';
+import { monthPerformance, summaryOf, trendOf } from './performance';
 
 const { sql } = Prisma;
 const [VIEW, CREATE, EDIT] = ['hr.appreciations.view', 'hr.appreciations.create', 'hr.appreciations.edit'];
@@ -104,9 +102,7 @@ export class AppreciationsController {
   /** What helps to decide on an award: earlier ones, tasks, leave days and this month's performance. */
   @Get('appreciations/employee-context') @RequirePermission(CREATE)
   async about(@Res() _res: Response) {
-    const query = clean(web().req.query) as Record<string, unknown>;
-    const errors = await wrongFields(query, { user_id: required(every(integer, exists('users', { ...RECIPIENTS, ...this.hr.company() }))) });
-    if (Object.keys(errors).length) throw new ValidationError(errors);
+    const query = await askedForm({ user_id: required(every(integer, exists('users', { ...RECIPIENTS, ...this.hr.company() }))) });
     const id = BigInt(text(query.user_id));
     const now = this.hr.now();
     const [year, month] = [now.getUTCFullYear(), now.getUTCMonth() + 1];
@@ -123,6 +119,73 @@ export class AppreciationsController {
       tasks_completed_ytd: done, tasks_open: open, leave_days_ytd: sum(days.map((row) => row.total_days)),
       performance_current_month: score && { performance_score: float(score.performance_score), attendance_percentage: score.attendance_percentage, total_appreciations: score.total_appreciations, late_count: score.late_count, leave_days: score.leave_days },
     } });
+  }
+
+  // Answers without a screen
+
+  /** The awards of a year, counted by month and by kind. */
+  @Get('appreciations/statistics')
+  async statistics(@Res() _res: Response) {
+    const year = asked('year') ? Math.min(Number(askedId('year') ?? 0), 9999) : this.hr.now().getUTCFullYear();
+    const person = askedId('user_id');
+    const rows = sql`from appreciations a join users u on u.id = a.user_id where ${all(this.own(), sql`a.deleted_at is null`, sql`extract(year from a.award_date) = ${year}`, person === null ? sql`true` : sql`a.user_id = ${person}`)}`;
+    const { db } = context();
+    type Group = { key: bigint | number; count: bigint; total: string };
+    const [[whole], months, kinds] = await Promise.all([
+      db.$queryRaw<{ count: bigint; total: string | null; shown: bigint; papers: bigint }[]>`select count(*) as count, sum(a.value)::text as total, count(*) filter (where a.is_public) as shown, count(a.certificate_path) as papers ${rows}`,
+      db.$queryRaw<Group[]>`select extract(month from a.award_date)::int as key, count(*) as count, sum(a.value)::text as total ${rows} group by 1`, db.$queryRaw<Group[]>`select a.award_type_id as key, count(*) as count, sum(a.value)::text as total ${rows} group by 1 order by 2 desc, 1`,
+    ]);
+    const types = await this.prisma.db.award_types.findMany({ where: { id: { in: kinds.map((kind) => kind.key as bigint) } }, select: { id: true, name: true, icon: true, color: true } });
+    return this.web.json({ success: true, data: {
+      year: asked('year') || year, total_appreciations: whole!.count, total_value: whole!.total ?? 0, public_appreciations: whole!.shown, with_certificates: whole!.papers,
+      monthly_distribution: Array.from({ length: 12 }, (_, i) => {
+        const found = months.find((month) => month.key === i + 1);
+        return { month: i + 1, month_name: new Date(Date.UTC(2000, i, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }), count: found?.count ?? 0, total_value: found?.total ?? 0 };
+      }),
+      award_type_distribution: kinds.map((kind) => ({ award_type_id: kind.key, count: kind.count, total_value: kind.total, award_type: types.find((type) => type.id === kind.key) ?? null })),
+    } });
+  }
+
+  /** One person's month, worked out now if it was not yet, with the months before it. Or everyone's together. */
+  @Get('appreciations/performance') @RequirePermission('hr.performance.view')
+  async performance(@Res() _res: Response) {
+    const asks = await askedForm({ user_id: nullable(exists('users', this.hr.company())), year: nullable(every(integer, between(2020, 2030))), month: nullable(every(integer, between(1, 12))) });
+    const now = this.hr.now();
+    const [id, year, month] = [askedId('user_id'), Number(text(asks.year)) || now.getUTCFullYear(), Number(text(asks.month)) || now.getUTCMonth() + 1];
+    const { employee_performance: kept } = this.prisma.db;
+    if (id !== null) {
+      const find = () => kept.findFirst({ where: { user_id: id, year, month } });
+      const row = (await find()) ?? (await this.worked([id], year, month), await find());
+      const months = await kept.findMany({ where: { user_id: id }, orderBy: [{ year: 'desc' }, { month: 'desc' }], take: 6 });
+      return this.web.json({ success: true, data: { performance: row && summaryOf(row), trend: months.reverse().map(trendOf) } });
+    }
+    const rows = await kept.findMany({ where: { year, month }, orderBy: { id: 'asc' } });
+    const average = (values: unknown[]) => (values.length ? sum(values) / values.length : null);
+    return this.web.json({ success: true, data: {
+      total_employees: rows.length, average_score: average(rows.map((row) => row.performance_score)), average_attendance: average(rows.map((row) => row.attendance_percentage)), total_appreciations: sum(rows.map((row) => row.total_appreciations)),
+      top_performers: rows.sort((a, b) => float(b.performance_score) - float(a.performance_score)).slice(0, 5).map(summaryOf),
+    } });
+  }
+
+  @Get('appreciations/top-performers') @RequirePermission(VIEW, 'hr.performance.view')
+  async best(@Res() _res: Response) {
+    const year = asked('year') ? Math.min(Number(askedId('year') ?? 0), 9999) : this.hr.now().getUTCFullYear();
+    return this.web.json({ success: true, data: await context().db.$queryRaw`select a.user_id, u.name, u.employee_code, count(*) as total_appreciations, sum(a.value)::text as total_value from appreciations a join users u on u.id = a.user_id
+      where ${this.own()} and a.deleted_at is null and u.deleted_at is null and extract(year from a.award_date) = ${year} group by a.user_id, u.name, u.employee_code order by count(*) desc, sum(a.value) desc, a.user_id limit ${/^\d{1,4}$/.test(asked('limit')) ? Number(asked('limit')) : 10}` });
+  }
+
+  private async worked(ids: bigint[], year: number, month: number) {
+    for (const person of await this.prisma.db.users.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } })) await monthPerformance(this.prisma, person, year, month, this.hr.now());
+  }
+
+  /** Works out a month for the people named, or for everyone at work. */
+  @Post('appreciations/calculate-performance') @RequirePermission('hr.performance.manage')
+  async calculate(@Res() _res: Response) {
+    const body = await validForm((sent) => ({ year: required(every(integer, between(2020, 2030))), month: required(every(integer, between(1, 12))), user_ids: nullable(list), ...eachOf(sent, 'user_ids', { '': () => required(exists('users', { ...this.hr.company(), deleted_at: null })) }) }));
+    const named = Object.values((body.user_ids ?? {})).map((id) => BigInt(text(id)));
+    const ids = named.length ? named : (await this.prisma.db.users.findMany({ where: { status: 'active' }, select: { id: true } })).map((row) => row.id);
+    await this.worked(ids, Number(text(body.year)), Number(text(body.month)));
+    return this.web.json({ message: `Performance metrics calculated for ${ids.length} employees`, period: `${text(body.year)}-${text(body.month).padStart(2, '0')}` });
   }
 
   private async find(id: string): Promise<Appreciation> {

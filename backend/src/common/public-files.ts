@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { access, copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { ENV, Env } from '../config/env';
@@ -21,6 +21,12 @@ export class PublicFiles {
     if (!path.startsWith(root + sep)) throw new Error('A file outside the storage folder');
     return path;
   }
+  /** What a folder holds itself, without the folders inside it. */
+  async inside(folder: string): Promise<string[]> {
+    const found = await readdir(this.path(folder), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
+    return found.filter((entry) => entry.isFile()).map((entry) => `${folder}/${entry.name}`);
+  }
+  facts = async (name: string) => { const { size, mtimeMs } = await stat(this.path(name)); return { size, changed: Math.floor(mtimeMs / 1000) }; };
   has = (name: string) => access(this.path(name)).then(() => true, () => false);
   read = (name: string) => readFile(this.path(name));
   /** Written beside its place first, so nobody is served half a file. */

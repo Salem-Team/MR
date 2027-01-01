@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const { LARAVEL_DB, NEST_DB, LARAVEL_STORE, NEST_STORE, DIST = 'dist' } = process.env;
 const sql = (db, text) => execFileSync('psql', [db, '-At', '-v', 'ON_ERROR_STOP=1', '-c', text], { encoding: 'utf8' }).trim();
 const laravel = (...command) => execFileSync('php', ['-d', 'variables_order=EGPCS', '../artisan', ...command], { env: { ...process.env, DB_DATABASE: new URL(LARAVEL_DB).pathname.slice(1), LARAVEL_STORAGE_PATH: LARAVEL_STORE }, encoding: 'utf8' });
-const nest = (name) => execFileSync('node', [`${DIST}/src/job.js`, name], { env: { ...process.env, DATABASE_URL: NEST_DB, LARAVEL_STORAGE_PATH: NEST_STORE }, encoding: 'utf8' });
+const nest = (...command) => execFileSync('node', [`${DIST}/src/job.js`, ...command], { env: { ...process.env, DATABASE_URL: NEST_DB, LARAVEL_STORAGE_PATH: NEST_STORE }, encoding: 'utf8' });
 const both = (text) => assert.deepEqual(sql(NEST_DB, text).split('\n'), sql(LARAVEL_DB, text).split('\n'));
 /** What people were told, oldest first. Ids and times are each system's own. */
 const told = (where = 'true') => `select notifiable_id, type, (data::jsonb)::text, read_at from notifications where created_at > now() at time zone 'Africa/Cairo' - interval '10 minutes' and notifiable_id <> 10 and ${where} order by notifiable_id, data::text`;
@@ -82,4 +82,24 @@ test('backup', () => {
   assert.match(made, /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);
   assert.match(readFileSync(`${folder}/${made}/database.sql`, 'utf8'), /PostgreSQL database dump complete/);
   assert.ok(existsSync(`${folder}/${made}/config/app.php`)); assert.ok(!existsSync(`${folder}/${made}/storage_app/backups`));
+});
+
+test('salaries of a month, asked for by hand', () => {
+  const rows = "select user_id, year, month, base_salary, bonuses, deductions, overtime, net_salary, status, notes, processed_by, tenant_id, breakdown::jsonb from salaries where user_id <> 10 order by 1, 2, 3";
+  const before = sql(NEST_DB, rows);
+  const seen = nest('salaries', '--year=2026', '--month=10', '--dry-run'); assert.match(seen, /معروض لإنشاء/); assert.equal(sql(NEST_DB, rows), before, 'a dry run writes nothing');
+  for (const force of [[], ['--force']]) {
+    // Laravel turns approved and paid salaries back to waiting with --force. Here they stay.
+    if (force.length) for (const db of [LARAVEL_DB, NEST_DB]) sql(db, "delete from salaries where year = 2026 and month = 10 and status <> 'pending'; update salaries set bonuses = 77 where year = 2026 and month = 10");
+    laravel('hr:generate-monthly-salaries', '--year=2026', '--month=10', ...force); nest('salaries', '--year=2026', '--month=10', ...force); both(rows);
+  }
+  sql(NEST_DB, "update salaries set status = 'paid' where year = 2026 and month = 10"); nest('salaries', '--year=2026', '--month=10', '--force');
+  assert.equal(sql(NEST_DB, "select count(*) from salaries where year = 2026 and month = 10 and status <> 'paid'"), '0');
+  assert.throws(() => nest('salaries', '--month=13')); assert.throws(() => nest('salaries', '--company=nobody'));
+});
+test('leave balances of a year, asked for by hand', () => {
+  laravel('leave:initialize-balances', '--year=2029', '--user_id=111'); laravel('leave:initialize-balances', '--year=2029'); nest('leave-balances', '--year=2029', '--user=111'); nest('leave-balances', '--year=2029');
+  // Laravel gives everyone the leave types of every company, and leaves what was allotted at nothing.
+  both('select b.user_id, b.leave_type_id, b.remaining, b.used from leave_balances b join leave_types t on t.id = b.leave_type_id join users u on u.id = b.user_id where b.year = 2029 and (t.tenant_id is null or t.tenant_id = u.tenant_id) order by 1, 2');
+  assert.equal(sql(NEST_DB, 'select count(*) from leave_balances b join leave_types t on t.id = b.leave_type_id join users u on u.id = b.user_id where b.year = 2029 and (t.tenant_id <> u.tenant_id or b.total_allocated <> b.remaining or b.tenant_id is distinct from u.tenant_id)'), '0');
 });

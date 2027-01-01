@@ -34,7 +34,7 @@ const endOf = (time: Date) => new Date(startOf(time).getTime() + DAY - 1);
 const monthOf = (time: Date, more = 0) => new Date(Date.UTC(time.getUTCFullYear(), time.getUTCMonth() + more, 1));
 const id = (value: unknown) => value as bigint | null;
 
-/** The stock's first page and its reports. Exports stay in Laravel. */
+/** The stock's first page and its reports. */
 @Controller('inventory')
 @Screen('signed-in')
 export class InventoryReportsController {

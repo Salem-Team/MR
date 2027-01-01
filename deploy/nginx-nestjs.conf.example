@@ -47,7 +47,7 @@ server {
     }
 }
 
-# Laravel, for NestJS only (LEGACY_URL=http://127.0.0.1:8000).
+# Laravel, for NestJS only (LEGACY_URL=http://127.0.0.1:8000). Not needed when LEGACY_URL is empty; kept as the way back.
 server {
     listen 127.0.0.1:8000;
     server_name _;

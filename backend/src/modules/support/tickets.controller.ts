@@ -34,7 +34,7 @@ const long = (what: string, most = LONGEST) => say(`${what} (الحد الأقص
 
 interface Row extends tickets { requester: string | null; requester_email: string | null; agent: string | null; client: string | null; company: string | null; answered_by: bigint | null; messages_count: bigint }
 
-/** Support tickets. The people of the client portal stay in Laravel. */
+/** Support tickets. */
 @Controller('tickets')
 @Screen('signed-in')
 @RequirePermission(VIEW)

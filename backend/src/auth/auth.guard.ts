@@ -135,6 +135,7 @@ export class AuthGuard implements CanActivate {
   private async authenticate(req: Request): Promise<CurrentUser | null> {
     const { db } = context();
     const api = context().web?.api;
+    if (api && !api.token) return web().account?.active ? web().account!.user : null;
     const [, id, secret] = /^(\d{1,18})\|(\S+)$/.exec(api ? api.token ?? '' : /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1] ?? '') ?? [];
     if (!id || !secret) return null;
 

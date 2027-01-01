@@ -92,12 +92,17 @@ export class WebService {
     };
   }
 
-  /** A call of the API. The browser may hold its token in a cookie that scripts cannot read. */
+  /** A call of the API. The browser may hold its token in a cookie that scripts cannot read, or be signed in on our own pages: another site's page does not get to use that. */
   async openApi(base: RequestContext, req: Request, res: Response): Promise<RequestContext | null> {
     if (!this.crypt) return null;
+    const from = req.get('origin') ?? req.get('referer') ?? '';
     const { cookie } = this.env.api;
     const kept = readCookies(req.headers.cookie).get(cookie.name);
     const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1] ?? (kept ? this.crypt.decryptCookie(cookie.name, kept) : null);
+    if (!token && URL.canParse(from) && new URL(from).host === req.get('host')) {
+      const opened = await this.open(base, req, res);
+      return opened && { ...base, web: { ...opened.web!, inertia: false, wantsJson: true, expectsJson: true, api: { token: null, tokenId: null } } };
+    }
     return { ...base, web: {
       req, res, session: await Session.open({ read: () => Promise.resolve(null), write: () => Promise.resolve(), destroy: () => Promise.resolve() }, null), cache: this.stores.cache(base.company), account: null, remembered: false,
       origin: `${req.protocol}://${req.get('host') ?? ''}`, ip: req.ip ?? '', agent: req.get('user-agent') ?? '', inertia: false, wantsJson: true, expectsJson: true, cookies: new Map(), api: { token, tokenId: null },

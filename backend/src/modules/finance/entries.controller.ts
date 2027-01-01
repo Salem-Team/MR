@@ -45,7 +45,7 @@ interface Manual { day: Date; description: string; narration: string | null; bra
 
 const SHEET = ['رقم القيد', 'التاريخ', 'البيان', 'رقم الحساب', 'مدين', 'دائن', 'مركز التكلفة', 'بيان السطر'];
 
-/** Entries written by hand or read from a sheet. Entries made from a paper stay in Laravel. */
+/** Entries written by hand or read from a sheet. */
 @Controller('finance/journal-entries')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)

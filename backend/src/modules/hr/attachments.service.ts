@@ -22,6 +22,7 @@ export class Attachments {
     return saved;
   }
 
+  has = (path: string) => this.files.has(path);
   remove = (path: string | null) => this.files.remove(path);
 
   async download(path: string | null, name: string, missing = NOT_FOUND_MESSAGE) {

@@ -57,10 +57,10 @@ export class ClientRecords {
   iso = (time: Date) => iso8601(this.env.timezone, time);
 
   /** Runs the changes together, then sends what they announced. */
-  async transaction<T>(work: (work: Work) => Promise<T>): Promise<T> {
+  async transaction<T>(work: (work: Work) => Promise<T>, timeout = 20_000): Promise<T> {
     const after: Work['after'] = [];
     const undo: NonNullable<Work['undo']> = [];
-    const result = await context().db.$transaction((tx) => work({ tx, after, undo }), { timeout: 20_000 }).catch(async (error: unknown) => { for (const task of undo) await task(); throw error; });
+    const result = await context().db.$transaction((tx) => work({ tx, after, undo }), { timeout }).catch(async (error: unknown) => { for (const task of undo) await task(); throw error; });
     const { after: waiting } = context();
     if (waiting) waiting.push(...after);
     else for (const task of after) await task();

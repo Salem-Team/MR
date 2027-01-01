@@ -54,6 +54,16 @@ export class ShortLeavesController {
     });
   }
 
+  private async waiting(status: string) {
+    const rows = await context().db.short_leave_requests.findMany({ where: { ...this.own(), status }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+    const people = await this.people(rows);
+    return this.web.json(rows.map((row) => this.row(row, people)));
+  }
+  @Get('pending/hr-review') @RequirePermission('hr.short_leave.approve')
+  waitingForHr(@Res() _res: Response) { return this.waiting(WAITS_HR); }
+  @Get('pending/admin-review') @RequirePermission('hr.short_leave.approve')
+  waitingForAdmin(@Res() _res: Response) { return this.waiting(WAITS_ADMIN); }
+
   @Get('create')
   create(@Res() _res: Response) { return this.web.page('HR/ShortLeaveRequests/Create', {}); }
 

@@ -146,6 +146,18 @@ export class SalaryAdvancesController {
     return this.web.redirect(HOME, { success: 'تم حذف طلب السلفة' });
   }
 
+  private async waiting(where: Prisma.salary_advance_requestsWhereInput, orderBy: Prisma.salary_advance_requestsOrderByWithRelationInput) {
+    const rows = await context().db.salary_advance_requests.findMany({ where: { ...this.own(), ...where }, orderBy: [orderBy, { id: 'asc' }] });
+    const people = await this.people(rows);
+    return this.web.json(rows.map((row) => this.row(row, people)));
+  }
+  @Get('pending/hr-review') @RequirePermission(APPROVE)
+  waitingForHr(@Res() _res: Response) { return this.waiting({ status: WAITS_HR }, { created_at: 'asc' }); }
+  @Get('pending/admin-review') @RequirePermission(APPROVE)
+  waitingForAdmin(@Res() _res: Response) { return this.waiting({ status: WAITS_ADMIN }, { created_at: 'asc' }); }
+  @Get('disbursed/tracking') @RequirePermission(APPROVE)
+  owed(@Res() _res: Response) { return this.waiting({ status: 'disbursed', remaining_balance: { gt: 0 } }, { disbursement_date: 'asc' }); }
+
   @Get(':id')
   async show(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(BigInt(id));
@@ -218,6 +230,23 @@ export class SalaryAdvancesController {
         await this.books.disbursed(work, paid, name);
       });
     });
+  }
+
+  /** Takes back part of it by hand, off what is owed and into the books, both or neither. */
+  @Post(':id/repayment') @RequirePermission(APPROVE)
+  async repay(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(BigInt(id));
+    const name = (await this.hr.people([row.user_id]))(row.user_id)?.name ?? 'موظف';
+    const saved = await this.records.transaction(async (work) => {
+      const advance = await this.held(work, row.id);
+      if (advance.status !== 'disbursed') return null;
+      const value = round(Number(text((await validForm({ amount: required(amount(0.01, Number(advance.remaining_balance))) })).amount)));
+      const left = round(Number(advance.remaining_balance) - value);
+      const kept = await work.tx.salary_advance_requests.update({ where: { id: row.id }, data: { remaining_balance: left, status: left <= 0 ? 'repaid' : 'disbursed', updated_at: this.hr.now() } });
+      await this.books.returned(work, kept, value, name);
+      return kept;
+    });
+    return saved ? this.web.json({ message: 'Repayment processed successfully.', remaining_balance: saved.remaining_balance.toFixed(2), status: saved.status }) : this.web.json({ error: 'Only disbursed requests can have repayments processed.' }, 400);
   }
 
   /** Leaves a month's instalment out, so that repaying takes a month longer, or puts it back. */

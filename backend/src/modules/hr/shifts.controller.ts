@@ -1,17 +1,20 @@
 import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
-import { Prisma, shifts as Shift } from '@prisma/client';
+import { employee_shifts as Assignment, Prisma, shifts as Shift } from '@prisma/client';
 import type { Response } from 'express';
 import { OpenedByHrSettings, RequirePermission } from '../../auth/auth.guard';
 import { context, web } from '../../common/context';
-import { clockTime, eachOf, flag, integer, list, nullable, oneOf, required, sometimes, string, text, timeOfDay, validForm } from '../../common/fields';
+import { ValidationError } from '../../common/errors';
+import { after, clockTime, date, eachOf, exists, flag, integer, list, nullable, oneOf, parseDay, required, sometimes, string, text, timeOfDay, validForm } from '../../common/fields';
+import { round } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
+import { fromOn } from '../finance/paper-form';
 import { asked, flagged, whole } from '../inventory/lookups';
 import { timeText } from './employees.service';
-import { HrService } from './hr.service';
+import { askedForm, HrService } from './hr.service';
 import { stay } from './stay';
 
 const OPENED = ['hr.shifts.view', 'hr.shifts.create', 'hr.shifts.edit'];
@@ -101,6 +104,87 @@ export class ShiftsController {
     const now = this.hr.now();
     await this.prisma.db.shifts.update({ where: { id: shift.id }, data: { deleted_at: now, updated_at: now } });
     return this.web.redirect(stay('/hr/shifts'), { success: 'تم حذف الوردية بنجاح' });
+  }
+
+  // Who works on a shift
+
+  private person = (id: unknown) => BigInt(text(id));
+  private employee = () => required(exists('users', { ...this.hr.company(), deleted_at: null }));
+  /** An assignment with its person and its shift. */
+  private async shown({ tenant_id: _, ...row }: Assignment, shift?: Shift) {
+    return { ...row, user: (await this.hr.people([row.user_id]))(row.user_id), ...(shift && { shift: shiftRow(shift) }) };
+  }
+  private taken = (): never => { throw new ValidationError({ effective_from: ['الموظف لديه وردية أخرى في هذه الفترة'] }); };
+  private period = (sent: Record<string, unknown>) => ({ effective_from: required(date), effective_to: nullable(date, after(sent.effective_from)) });
+
+  /** The shift someone is on ends the day before, so that days already worked keep it. One that starts on that day or later is in the way. */
+  @Post(':id/assign-employee') @RequirePermission('hr.shifts.edit')
+  async assign(@Res() _res: Response, @Param('id') id: string) {
+    const shift = await this.find(id);
+    const body = await validForm((sent) => ({ user_id: this.employee(), ...this.period(sent) }));
+    const [person, from, to, now] = [this.person(body.user_id), parseDay(body.effective_from)!, parseDay(body.effective_to), this.hr.now()];
+    const saved = await this.hr.transaction(async (tx) => {
+      await this.hr.hold(tx, 'users', person);
+      const active = { user_id: person, is_active: true };
+      if (await tx.employee_shifts.count({ where: { ...active, effective_from: { gte: from, ...(to && { lte: to }) } } })) this.taken();
+      await tx.employee_shifts.updateMany({ where: { ...active, effective_from: { lt: from }, OR: [{ effective_to: null }, { effective_to: { gte: from } }] }, data: { effective_to: new Date(from.getTime() - 86_400_000), updated_at: now } });
+      return tx.employee_shifts.create({ data: { ...active, shift_id: shift.id, tenant_id: shift.tenant_id, effective_from: from, effective_to: to, created_at: now, updated_at: now } });
+    });
+    return this.web.json({ message: 'تم تعيين الموظف للوردية بنجاح', assignment: await this.shown(saved, shift) });
+  }
+
+  @Post(':id/remove-employee') @RequirePermission('hr.shifts.edit')
+  async remove(@Res() _res: Response, @Param('id') id: string) {
+    const shift = await this.find(id);
+    const body = await validForm({ user_id: this.employee(), end_date: nullable(date) });
+    const row = await context().db.employee_shifts.findFirst({ where: { shift_id: shift.id, user_id: this.person(body.user_id), is_active: true }, orderBy: { id: 'asc' } });
+    if (!row) return this.web.json({ message: 'الموظف غير مُعين لهذه الوردية' }, 404);
+    await context().db.employee_shifts.update({ where: { id: row.id }, data: { effective_to: parseDay(body.end_date) ?? this.hr.today(), is_active: false, updated_at: this.hr.now() } });
+    return this.web.json({ message: 'تم إلغاء تعيين الموظف من الوردية بنجاح' });
+  }
+
+  @Get(':id/available-employees')
+  async available(@Res() _res: Response, @Param('id') id: string) {
+    await this.find(id);
+    return this.web.json(await this.prisma.db.users.findMany({
+      where: { role: { in: ['admin', 'employee', 'staff'] }, status: 'active', employee_shifts: { none: { is_active: true, shifts: { deleted_at: null } } } }, orderBy: { id: 'asc' }, select: { id: true, name: true, email: true, employee_code: true },
+    }));
+  }
+
+  @Get(':id/assignments')
+  async assignments(@Res() _res: Response, @Param('id') id: string) {
+    const shift = await this.find(id);
+    const asks = await askedForm((query) => ({ start_date: nullable(date), end_date: nullable(date, fromOn(query, 'end_date', 'start_date')) }));
+    const [from, to] = [parseDay(asks.start_date), parseDay(asks.end_date)];
+    const rows = await context().db.employee_shifts.findMany({ where: { shift_id: shift.id, ...(from && { effective_from: { lte: to ?? from }, OR: [{ effective_to: null }, { effective_to: { gte: from } }] }) }, orderBy: { id: 'asc' } });
+    return this.web.json(await Promise.all(rows.map((row) => this.shown(row))));
+  }
+
+  @Put(':id/assignments/:assignment') @RequirePermission('hr.shifts.edit')
+  async reassign(@Res() _res: Response, @Param('id') id: string, @Param('assignment') assignment: string) {
+    const shift = await this.find(id);
+    const row = await context().db.employee_shifts.findFirst({ where: { id: BigInt(/^\d{1,18}$/.test(assignment) ? assignment : 0), shift_id: shift.id } });
+    if (!row) throw new NotFound();
+    const body = await validForm((sent) => ({ ...this.period(sent), is_active: sometimes(flag) }));
+    const [from, to, active] = [parseDay(body.effective_from)!, parseDay(body.effective_to), body.is_active === undefined ? row.is_active : flagged(body.is_active)];
+    const saved = await this.hr.transaction(async (tx) => {
+      await this.hr.hold(tx, 'users', row.user_id);
+      const other = { user_id: row.user_id, id: { not: row.id }, is_active: true, effective_from: { lte: to ?? from }, OR: [{ effective_to: null }, { effective_to: { gte: from } }] };
+      if (active && (await tx.employee_shifts.count({ where: other }))) this.taken();
+      return tx.employee_shifts.update({ where: { id: row.id }, data: { effective_from: from, ...(body.effective_to === undefined ? {} : { effective_to: to }), is_active: active, updated_at: this.hr.now() } });
+    });
+    return this.web.json({ message: 'تم تحديث تعيين الوردية بنجاح', assignment: await this.shown(saved, shift) });
+  }
+
+  @Get(':id/statistics')
+  async statistics(@Res() _res: Response, @Param('id') id: string) {
+    const shift = await this.find(id);
+    const count = (active: object) => context().db.employee_shifts.count({ where: { shift_id: shift.id, users: { deleted_at: null, ...this.hr.company() }, ...active } });
+    const [all, active] = await Promise.all([count({}), count({ is_active: true })]);
+    return this.web.json({
+      total_employees: all, active_employees: active, total_working_hours: round((shift.duration_minutes - shift.break_duration_minutes) / 60), shift_type: shift.shift_type, is_overnight: shift.end_time < shift.start_time,
+      working_days_count: Array.isArray(shift.working_days) ? shift.working_days.length : 0,
+    });
   }
 
   private async find(id: string): Promise<Shift> {

@@ -13,16 +13,11 @@ import type { WebService } from '../web/web.service';
 /** Asked by whatever watches the server, without signing in. */
 const PROBES = /^\/(nest\/health(\/ready)?|health(\/(db|cache))?|ok|ping)$/;
 
-/** Routes NestJS owns. Everything else is still Laravel's. Add a route here only after its parity test passes. */
-const MIGRATED: [methods: string[], path: RegExp][] = [
-  [['GET', 'POST'], /^\/api\/v1\/branches$/],
-  [['PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/branches\/\d{1,18}$/],
-  [['GET'], PROBES],
-];
+// The lists below are what NestJS owns. Everything else goes to Laravel for as long as LEGACY_URL names one. Add a route only after its parity test passes.
+type Routes = [methods: string[], path: RegExp][];
 
-/** Screens, signed in by session cookie. */
-/** Lists as files. These take `format` themselves: anywhere else a request with it is Laravel's. */
-const FILES: [methods: string[], path: RegExp][] = [
+/** Lists as files. */
+const FILES: Routes = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
@@ -33,22 +28,24 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/(export|template)$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/hr\/reports\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
-/** The API. These take a visitor without a token; the rest need one, in the header or in the browser's cookie, and a call signed in by session stays with Laravel. */
-const OPEN_API: typeof MIGRATED = [
+/** The API. These take a visitor without a token; the rest need one, in the header or in the browser's cookie, or the session of someone on our own pages. */
+const OPEN_API: Routes = [
   [['POST'], /^\/api\/(v1\/)?auth\/(login|refresh|register|two-factor-challenge)$/], [['GET'], /^\/api\/(health|deployment\/manifest)$/], [['POST'], /^\/api\/internal\/sync$/],
 ];
-const API: typeof MIGRATED = [
+const API: Routes = [
+  [['GET', 'POST'], /^\/api\/v1\/branches$/], [['PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/branches\/\d{1,18}$/],
   [['POST'], /^\/api\/(v1\/)?auth\/logout$/], [['GET'], /^\/api\/(v1\/)?(auth\/user|crm\/(dashboard|statistics|recent-transactions|activity-timeline))$/], [['GET'], /^\/api\/health\/(detailed|metrics|system-status|api-health)$/],
   [['GET', 'POST'], /^\/api\/v1\/(clients|contracts|employees|projects|tasks)$/], [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/(clients|contracts|employees|projects|tasks)\/\d{1,18}$/],
   [['GET'], /^\/api\/v1\/(branches\/\d{1,18}|projects\/\d{1,18}\/attachments\/\d{1,18}\/download-url)$/], [['GET'], /^\/api\/v1\/auth\/sessions$/], [['DELETE'], /^\/api\/v1\/auth\/sessions\/\d{1,18}$/],
 ];
-const SCREENS: [methods: string[], path: RegExp][] = [
+/** Screens, signed in by session cookie. */
+const SCREENS: Routes = [
+  // Old addresses, sent on to the new ones.
+  [['POST', 'PUT', 'PATCH', 'DELETE'], /^\/(contact|roles\/dashboard|permissions\/(dashboard|matrix))$/], [['PUT', 'PATCH', 'DELETE'], /^\/permissions$/],
   [['GET'], /^\/signed\/project-attachments\/\d{1,18}$/], [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge|forgot-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/],
-  // Trying a browser notification stays in Laravel, with the sending itself.
   [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/((un)?subscribe|test)$/],
   [['PUT'], /^\/user\/password$/], [['GET', 'POST'], /^\/user\/(confirm-password|two-factor-recovery-codes)$/], [['GET'], /^\/user\/(confirmed-password-status|two-factor-(qr-code|secret-key))$/],
   [['POST', 'DELETE'], /^\/user\/two-factor-authentication$/], [['POST'], /^\/(user\/confirmed-two-factor-authentication|user-invites)$/],
-  // The two dashboards of the checking programs, and starting them, stay in Laravel.
   [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain(\/alerts)?|autonomous-system|broadcasting\/auth|unauthorized|errors\/(unified|offline))$/],
   [['POST'], /^\/(broadcasting\/auth|observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/(run|alerts\/\d{1,18}\/resolve)|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
   [['GET'], /^\/(branding\/manifest\.webmanifest|frontend-test|up|sanctum\/csrf-cookie)$/],
@@ -69,7 +66,6 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|hr\/departments|hr\/employees)\/\d{1,18}\/edit$/],
   [['POST'], /^\/hr\/employees\/\d{1,18}\/(terminate|reactivate)$/],
   [['GET'], /^\/hr\/employees\/\d{1,18}\/(statement|documents\/\d{1,18}\/(view|download))$/], [['DELETE'], /^\/hr\/employees\/\d{1,18}\/documents\/\d{1,18}$/],
-  // Sheets out, and the addresses no screen calls, stay in Laravel.
   [['GET', 'POST'], /^\/hr\/(attendance|shifts|work-sites)$/],
   [['GET'], /^\/hr\/(attendance|shifts)\/(create|\d{1,18}\/edit)$/],
   [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/hr\/(attendance|shifts)\/\d{1,18}$/],
@@ -86,6 +82,12 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/hr\/salaries\/\d{1,18}$/], [['GET'], /^\/hr\/salaries\/\d{1,18}\/edit$/], [['POST'], /^\/hr\/salaries\/(generate|calculate-preview|bulk-calculate|\d{1,18}\/(approve|mark-as-paid|cancel))$/],
   [['POST'], /^\/hr\/salary-adjustments\/(bulk-approve|\d{1,18}\/(approve|reject|manager-approve|manager-reject|postpone))$/],
   [['POST'], /^\/hr\/salary-advance-requests\/(bulk-approve|\d{1,18}\/(approve-hr|reject-hr|approve-admin|reject-admin|disburse|postpone))$/], [['DELETE'], /^\/hr\/salary-advance-requests\/\d{1,18}\/postpone$/],
+  // Answers that no screen of ours asks for.
+  [['GET'], /^\/hr\/(dashboard-data|statistics|recent-activities|top-performers|health-check|user\/\d{1,18}\/data|permission-request-types|language\/current|files\/(statistics|(download|info)\/.+)|user-access\/\d{1,18}\/edit)$/],
+  [['GET'], /^\/hr\/(attendance\/(calendar|statistics|incomplete|today\/(status|summary))|leaves\/(balance|calendar|statistics|\d{1,18}\/download-attachment)|permission-requests\/(statistics|pending)|shifts\/\d{1,18}\/(available-employees|assignments|statistics))$/],
+  [['GET'], /^\/hr\/(appreciations\/(statistics|performance|top-performers)|salaries\/(user\/\d{1,18}\/history|department\/\d{1,18}\/summary)|(short-leave|salary-advance)-requests\/pending\/(hr|admin)-review|salary-advance-requests\/disbursed\/tracking)$/],
+  [['POST'], /^\/hr\/(export-report|language\/set|files\/cleanup|attendance\/bulk-complete|leaves\/(initialize-balances|carry-forward)|shifts\/\d{1,18}\/(assign|remove)-employee|appreciations\/calculate-performance|salaries\/(calculate|bulk-approve|bulk-mark-as-paid)|salary-advance-requests\/\d{1,18}\/repayment)$/],
+  [['PUT'], /^\/hr\/(user-access\/\d{1,18}|shifts\/\d{1,18}\/assignments\/\d{1,18})$/], [['DELETE'], /^\/hr\/files\/.+$/],
   [['GET'], /^\/hr(\/(settings|insurance|reports|appreciations-board))?$/], [['GET', 'POST'], /^\/hr\/(designations|award-types|leave-types|insurance-plans|payroll-schema|training|penalties|recruitment\/openings)$/],
   [['GET'], /^\/hr\/(designations\/create|(designations|appreciations)\/\d{1,18}(\/edit)?|appreciations\/(create|employee-context)|(training|recruitment\/applicants)\/\d{1,18})$/],
   [['PUT'], /^\/hr\/((designations|award-types|appreciations|leave-types|insurance-plans|payroll-schema|training|penalties\/types|recruitment\/openings)\/\d{1,18}|recruitment\/applicants\/\d{1,18}\/status)$/], [['PATCH'], /^\/hr\/(designations|appreciations)\/\d{1,18}$/],
@@ -106,14 +108,12 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PUT', 'DELETE'], /^\/system\/settings\/stage-fields\/\w+$/],
   [['PUT'], /^\/system\/settings\/stage-fields\/\w+\/name$/],
   [['POST'], /^\/system\/settings\/stage-fields-order$/],
-  // Import, export and the other PDFs stay in Laravel.
   [['GET', 'POST'], /^\/leads$/],
   [['GET'], /^\/leads\/(create|\d{1,18}\/(edit|portal-password|inspection-card(\/pdf)?))$/],
   [['GET', 'PUT'], /^\/leads\/\d{1,18}(\/boq)?$/], [['DELETE'], /^\/leads\/(bulk|\d{1,18}(\/force-delete)?)$/],
   [['PUT'], /^\/leads\/\d{1,18}\/boq\/columns$/],
   [['PATCH'], /^\/leads\/(bulk\/assign|\d{1,18}\/(lead-status|assign|classification))$/],
   [['POST', 'DELETE'], /^\/leads\/\d{1,18}\/qualify$/],
-  // Sending offers stays in Laravel.
   [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|restore|inspection-card|documents|workflow\/(complete|offer-sent|fields|price3d-paid|visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
   [['PATCH', 'DELETE'], /^\/leads\/\d{1,18}\/documents\/\d{1,18}$/],
   [['PUT', 'DELETE'], /^\/leads\/\d{1,18}\/workflow\/stages\/\w+$/],
@@ -121,7 +121,6 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/crm\/(dashboard|deals\/create|deals\/\d{1,18}\/edit)$/],
   [['GET', 'POST'], /^\/crm\/deals$/],
   [['GET', 'PUT', 'DELETE'], /^\/crm\/deals\/\d{1,18}$/],
-  // Receiving an order stays in Laravel. So does an item form with its picture, as every form sent as files.
   [['GET'], /^\/inventory(\/(reports|shortages|supply))?$/],
   // Its Excel files and finishing the stage are Laravel's.
   [['GET'], /^\/technical-office(\/(overview|shortages|\d{1,18}))?$/], [['POST'], /^\/technical-office(\/shortages|\/\d{1,18}\/(materials|supply-order|complete))?$/], [['PATCH'], /^\/technical-office\/\d{1,18}\/materials\/\d{1,18}$/], [['PATCH', 'PUT'], /^\/technical-office\/supply-orders\/\d{1,18}$/],
@@ -137,9 +136,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['DELETE'], /^\/inventory\/supply\/suppliers\/\d{1,18}\/payments\/\d{1,18}$/],
   [['GET'], /^\/dashboard(\/updates)?$/],
   [['GET'], /^\/reports(\/(hr\/(employee-summary|salary|attendance|leaves)|projects\/(performance|tasks)|inventory\/(summary|asset-utilization)|branches\/performance|custodies\/report|finance\/(financial-summary|trial-balance|balance-sheet|income-statement|cash-flow|accounts-receivable|accounts-payable|expense-report|project-profitability)))?$/],
-  // Reports as files stay in Laravel.
   [['GET'], /^\/finance(\/reports(\/(trial-balance|general-ledger|balance-sheet|income-statement|cash-flow|client-statement|accounts-receivable|accounts-payable|expense-report|project-profitability|custom|branches|revenue|cost-centers|analyses))?)?$/],
-  // Sheets in and out, entries made from a paper and the accounts of the bill of quantities stay in Laravel.
   [['GET', 'POST'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)$/],
   [['GET'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)\/(create|\d{1,18}\/edit)$/],
   [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(chart-of-accounts|journal-entries|fiscal-periods|cost-centers|budgets)\/\d{1,18}$/],
@@ -168,7 +165,6 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PUT'], /^\/finance\/(price-quote-sections|client-files\/\d{1,18}\/invoices\/\d{1,18})$/], [['PATCH'], /^\/finance\/supply-orders\/\d{1,18}\/(order|receive)$/],
   [['POST'], /^\/finance\/(credit-notes\/\d{1,18}\/(apply|notify-client)|price-quotes\/\d{1,18}\/accept|petty-cash\/\d{1,18}\/(approve|reject|reimburse)|reconciliations\/\d{1,18}\/(reconcile|lines|auto-match|lines\/\d{1,18}\/(match|unmatch))|ai-cfo\/clear-cache)$/],
   [['GET'], /^\/finance\/client-files\/(create|\d{1,18}(\/edit)?|\d{1,18}\/invoices(\/create)?)$/], [['POST'], /^\/finance\/client-files\/\d{1,18}\/(entries|renewal|honorarium|invoices|invoices\/\d{1,18}\/payments)$/],
-  // The form of a project carries files: saving it stays in Laravel, as do its files, its chat, export and import.
   [['GET'], /^\/projects(\/(create|overview|phases|execution|costs|reports|\d{1,18}(\/edit)?))?$/], [['DELETE', 'PUT', 'PATCH'], /^\/projects\/\d{1,18}$/], [['POST'], /^\/projects$/], [['GET'], /^\/projects\/\d{1,18}\/(attachments\/\d{1,18}\/(view|download)|chat\/messages)$/], [['DELETE'], /^\/projects\/\d{1,18}\/attachments\/\d{1,18}$/],
   [['POST'], /^\/projects\/\d{1,18}\/chat\/(messages|state|typing)$/], [['PATCH', 'DELETE'], /^\/projects\/\d{1,18}\/chat\/messages\/\d{1,18}$/], [['PATCH'], /^\/projects\/\d{1,18}\/(status|stages|boq\/estimated-cost)$/],
   [['POST'], /^\/projects\/\d{1,18}\/boq\/freeze$/], [['PUT'], /^\/projects\/\d{1,18}\/design\/(design_2d|design_3d|technical_drawings|measurements)$/],
@@ -178,12 +174,10 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/api\/tasks\/\d{1,18}\/((subtasks|comments)\/\d{1,18}\/)?attachments\/\d{1,18}\/(download|view)$/],
   [['GET'], /^\/(user\/\d{1,18}|contact|clients(\/.*)?|work\/(pm|projects)(\/.*)?)$/], [['PATCH'], /^\/work\/timesheet\/\d{1,18}$/], [['POST'], /^\/work\/roadmap\/\d{1,18}\/tasks\/\d{1,18}\/assign$/], [['DELETE'], /^\/work\/roadmap\/\d{1,18}\/tasks\/\d{1,18}\/unassign\/\d{1,18}$/],
   [['POST'], /^\/(site\/resource-articles|landing\/trust\/partners)$/], [['PUT', 'DELETE'], /^\/(site\/resource-articles|landing\/trust\/partners)\/\d{1,18}$/],
-  // The form of a contract carries files: saving it stays in Laravel, as do attachments, printing, the preview of its text, mail and export.
   [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|print|boq-document(\/(preview|pdf))?))?))?$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['POST'], /^\/work\/contracts$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}$/], [['GET'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}\/(view|download)$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
   [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project|send-email|boq-document\/(render|client-document))|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
   [['GET', 'POST'], /^\/work\/(timesheet|roadmap)$/], [['GET'], /^\/work\/(timesheet|roadmap)\/(create|\d{1,18}(\/edit)?)$/], [['PUT', 'DELETE'], /^\/work\/(timesheet\/\d{1,18}|roadmap\/\d{1,18}(\/(phases|tasks)\/\d{1,18})?)$/],
   [['POST'], /^\/work\/(timesheet\/\d{1,18}\/(approve|reject)|roadmap\/\d{1,18}\/(phases|tasks))$/],
-  // The website: what visitors see, and saving an article or a partner with its picture, stay in Laravel.
   [['GET', 'POST'], /^\/site\/(contact-infos|services)$/], [['GET'], /^\/site\/(contact-infos|services|resource-articles)\/(create|\d{1,18}\/edit)$/], [['PUT', 'DELETE'], /^\/site\/(contact-infos|services)\/\d{1,18}$/],
   [['GET'], /^\/site\/(resource-articles|article-leads)$/], [['GET', 'PUT'], /^\/(site\/blog-settings|landing\/footer)$/], [['DELETE'], /^\/site\/article-leads\/\d{1,18}$/],
   [['GET'], /^\/landing\/(content|contacts|trust|stats|about)$/], [['GET'], /^\/landing\/contacts\/\d{1,18}(\/edit)?$/], [['PUT', 'DELETE'], /^\/landing\/(contacts|stats\/items|about\/(features|process))\/\d{1,18}$/],
@@ -203,11 +197,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
 ];
 
 
-const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
-/** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
-const TAKES_FILES: typeof SCREENS = [
+const listed = (list: Routes, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
+/** Forms that may come with files, sent as POST whatever they mean. */
+const TAKES_FILES: Routes = [
   [['POST'], /^\/(custodies\/\d{1,18}\/add-expense|qr|inventory\/items(\/\d{1,18})?)$/],
-  [['POST'], /^\/hr\/((leaves|permission-requests|short-leave-requests|salary-advance-requests|appreciations)(\/\d{1,18})?|employees\/\d{1,18}\/documents|recruitment\/applicants(\/parse-cv)?)$/],
+  [['POST'], /^\/hr\/((leaves|permission-requests|short-leave-requests|salary-advance-requests|appreciations)(\/\d{1,18})?|files\/upload|employees\/\d{1,18}\/documents|recruitment\/applicants(\/parse-cv)?)$/],
   [['POST'], /^\/finance\/((invoices|vouchers)\/\d{1,18}\/attachments|(expenses|petty-cash)(\/\d{1,18})?)$/],
   [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
@@ -216,7 +210,7 @@ const TAKES_FILES: typeof SCREENS = [
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],
 ];
 export const isScreen = (method: string, path: string) => [SCREENS, FILES, TAKES_FILES].some((list) => listed(list, method, path));
-export const isMigrated = (method: string, path: string) => listed(MIGRATED, method, path);
+export const isApi = (method: string, path: string) => [OPEN_API, API].some((list) => listed(list, method, path));
 
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
 
@@ -230,7 +224,7 @@ const hostOf = (req: Request) => (req.get('host') ?? '').replace(/:\d+$/, '');
 
 /**
  * First middleware, before the body is read: opens the company's context for a migrated route, or streams the request to Laravel.
- * An API call without a bearer token is signed in by session cookie, and those stay with Laravel.
+ * Without LEGACY_URL nothing is Laravel's, and an address nobody owns is not found.
  */
 export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: ClosedPages) {
   const log = new Logger('Gateway');
@@ -253,20 +247,12 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
         return enter({ ...(await web.open({ ...found, panel: { admin: null, remembered: false } }, req, res))!, routeId: idIn(req.path) }, next);
       }
       const place: RequestContext = { company: found.company, db: found.db };
-      const health = PROBES.test(req.path);
-      if (isMigrated(method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) return enter({ ...place, routeId: idIn(req.path) }, next);
-      if (listed(OPEN_API, method, req.path) || (listed(API, method, req.path) && (/^Bearer /i.test(req.get('authorization') ?? '') || (req.headers.cookie ?? '').includes(`${env.api.cookie.name}=`)))) {
-        const opened = await web.openApi(place, req, res);
+      if (method === 'GET' && PROBES.test(req.path)) return enter(place, next);
+      const screen = isScreen(method, req.path);
+      if (screen || isApi(method, req.path) || !env.legacyUrl) {
+        const opened = screen || !req.path.startsWith('/api/') ? await web.open(place, req, res) : await web.openApi(place, req, res);
         if (opened) return enter({ ...opened, routeId: idIn(req.path) }, next);
-      }
-      // The same address asked for as a file is Laravel's.
-      const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
-      if ((listed(TAKES_FILES, method, req.path) || (!withFiles && isScreen(method, req.path))) && (!('format' in req.query) || listed(FILES, method, req.path))) {
-        const opened = await web.open(place, req, res);
-        // A partner's calendar is that of the client portal.
-        if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path))) {
-          return enter({ ...opened, routeId: idIn(req.path) }, next);
-        }
+        if (!env.legacyUrl) throw new Error('This request cannot be read here, and there is no Laravel to pass it to');
       }
     } catch (error) {
       next(error);
@@ -287,7 +273,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
 
   function forward(req: Request, res: Response) {
     const own = trail(); if (own) own.laravel = true;
-    const target = new URL(env.legacyUrl);
+    const target = new URL(env.legacyUrl!);
     const headers = { ...req.headers };
     for (const name of HOP_BY_HOP) delete headers[name];
     // Not appended to what the client sent: it could claim any address.

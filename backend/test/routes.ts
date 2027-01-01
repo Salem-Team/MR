@@ -12,8 +12,11 @@ export function routes(): Route[] {
   const controllers = Reflect.getMetadata('controllers', AppModule) as (new () => unknown)[];
   return controllers.flatMap((controller) => {
     const proto = controller.prototype as Record<string, unknown>;
-    return Object.getOwnPropertyNames(proto).flatMap((name) => {
-      const handler = Object.getOwnPropertyDescriptor(proto, name)?.value as object | undefined;
+    // A second address for the same work inherits its handlers.
+    const own = Object.getOwnPropertyDescriptors(proto); const shared = Object.getPrototypeOf(proto) as object;
+    const members = shared === Object.prototype ? own : { ...Object.getOwnPropertyDescriptors(shared), ...own };
+    return Object.entries(members).flatMap(([name, member]) => {
+      const handler = member.value as object | undefined;
       if (name === 'constructor' || typeof handler !== 'function' || !Reflect.hasMetadata('path', handler)) return [];
       const read = (key: string): unknown => Reflect.getMetadata(key, handler) ?? Reflect.getMetadata(key, controller);
       return list(Reflect.getMetadata('path', controller)).flatMap((start) => list(Reflect.getMetadata('path', handler)).map((rest) => ({

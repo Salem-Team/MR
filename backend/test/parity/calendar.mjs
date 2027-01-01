@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { part, sameRows, visits } from './steps.mjs';
-import { NEST_DB, pair, same, sql } from './visitors.mjs';
+import { NEST_DB, pair, sql } from './visitors.mjs';
 
 // Laravel offers the people and options of every company to choose from.
 const ours = new Set(sql(NEST_DB, 'select id from users where tenant_id=1').split('\n').map(Number));
@@ -60,7 +60,7 @@ sameRows({
 });
 part('better', async (t) => {
   await t.test('days that are not dates give an empty answer', async () => assert.deepEqual((await people.planner[1].send('GET', '/calendar/events?end=%3F&start=%3F', { mode: 'json' })).body, []));
-  await t.test('a partner keeps their own calendar in Laravel', () => assert.rejects(same(people.partner1, 'GET', HOME), /must answer/));
+  await view(t, 'partner1', HOME);
   await t.test('a client has no calendar of the staff', async () => { for (const visitor of people.client) assert.equal((await visitor.send('GET', HOME)).status, 403); });
   await t.test('an event may lose its guests and its color', async () => {
     const answer = await people.planner[1].send('PUT', '/calendar/501', { body: { title: 'x', type: 'other', start_date: good.start_date, end_date: good.end_date, attendees: null, color: null } });

@@ -42,7 +42,7 @@ Run **one** NestJS process. Requests a minute and the page layout are counted in
 
 ## Going back
 
-- **One screen is wrong:** remove its line in `backend/src/legacy/gateway.ts`, build, restart. Laravel answers it again, on the same data.
+- **One screen is wrong:** with `LEGACY_URL` set, remove its line in `backend/src/legacy/gateway.ts`, build, restart. Laravel answers it again, on the same data.
 - **The release is wrong:** `deployment/rollback-release.sh <commit>`, then `sudo systemctl restart mr-nest`. Migrations that only add can stay. The balance guard of posted entries can be taken off with `php artisan migrate:rollback --step=1`.
 - **NestJS is wrong:** in nginx pass `@nestjs` to `http://127.0.0.1:8000`, reload, turn Laravel's cron on and `SCHEDULER` off.
 - **Back to MySQL after the switch:** what was entered since is lost. See `DATABASE_MIGRATION.md`.
@@ -77,4 +77,10 @@ npm run guard:races
 
 ```bash
 npm run guard:speed
+```
+
+With a server started without `LEGACY_URL`:
+
+```bash
+npm run guard:alone
 ```

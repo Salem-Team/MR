@@ -217,7 +217,8 @@ export function loadEnv() {
       branchTypes: words('SEO_LOCAL_BUSINESS_SCHEMA_TYPES', 'LocalBusiness,Organization').split(',').map((type) => type.trim()).filter(Boolean),
     },
     port: Number(process.env.PORT ?? 3001),
-    legacyUrl: required('LEGACY_URL'),
+    /** Empty once nothing is left in Laravel. */
+    legacyUrl: process.env.LEGACY_URL || null,
     databaseUrl: required('DATABASE_URL'),
     platform: set === 3 ? { ...platform, serverIp: process.env.PLATFORM_SERVER_IP ?? '', prefix: process.env.PLATFORM_TENANT_DB_PREFIX || `${new URL(required('DATABASE_URL')).pathname.slice(1)}_t_` } : null,
     defaultHosts: ['localhost', '127.0.0.1', '[::1]', new URL(process.env.APP_URL || 'http://localhost').hostname, ...list(process.env.PLATFORM_DEFAULT_HOSTS)],

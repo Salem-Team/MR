@@ -4,9 +4,10 @@ import { context, currentUser, web } from '../../common/context';
 import { dashboardStale } from '../../common/dashboard';
 import { dayText, wallClockNow } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
-import { Check, eachOf, every, integer, list, maxItems, parseDay, plainForm, required, text } from '../../common/fields';
+import { Check, eachOf, every, integer, list, maxItems, parseDay, plainForm, required, Rule, text, wrongFields } from '../../common/fields';
 import { ENV, Env } from '../../config/env';
 import { NotificationsService } from '../../common/notifications.service';
+import { clean } from '../../common/validation';
 import { TenantPrisma } from '../../prisma/databases';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
@@ -31,6 +32,13 @@ export const hrMayAct = (row: TwoStage, owner: Owner | null) => row.status === P
 export const refuse = (message: string): never => { throw new ValidationError({ error: [message] }); };
 /** The reason given to `refuse`, or null for any other error. */
 export const refusalIn = (error: unknown): string | null => (error instanceof ValidationError ? (error.getResponse() as { errors: Record<string, string[]> }).errors.error?.[0] ?? null : null);
+/** What the address asks for, checked as a form is. */
+export async function askedForm(rules: Record<string, Rule> | ((asked: Record<string, unknown>) => Record<string, Rule>)): Promise<Record<string, unknown>> {
+  const query = clean(web().req.query) as Record<string, unknown>;
+  const errors = await wrongFields(query, typeof rules === 'function' ? rules(query) : rules);
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+  return query;
+}
 /** A whole number between two others. Laravel measures what is not a number by its letters. */
 export const inRange = (min: number, max: number): Check => every(integer, (value, label) => {
   const size = /^-?\d+$/.test(text(value)) ? Number(text(value)) : text(value).length;
@@ -63,6 +71,15 @@ export class HrService {
     const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids.filter((id) => id !== null))] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true } });
     const found = new Map(rows.map((row) => [row.id, row]));
     return (id) => (id === null ? null : found.get(id) ?? null);
+  }
+
+  /** The same people with the names of their title and department. */
+  async cards(ids: bigint[]) {
+    const names = { select: { id: true, name: true } };
+    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids)] }, ...this.company(), deleted_at: null }, select: { id: true, name: true, employee_code: true, department_id: true, designation_id: true } });
+    const [units, titles] = await Promise.all([this.prisma.db.departments.findMany({ ...names, where: { id: { in: rows.flatMap((row) => row.department_id ?? []) } } }), this.prisma.db.designations.findMany({ ...names, where: { id: { in: rows.flatMap((row) => row.designation_id ?? []) } } })]);
+    const found = new Map(rows.map(({ department_id: unit, designation_id: title, ...row }) => [row.id, { ...row, department: units.find((one) => one.id === unit) ?? null, designation: titles.find((one) => one.id === title) ?? null }]));
+    return (id: bigint) => found.get(id) ?? null;
   }
 
   /** The same people with their managers. */

@@ -19,7 +19,7 @@ import { idOf } from '../clients/checks';
 import { ClientRecords, Work } from '../clients/records.service';
 import { LedgerService } from '../finance/ledger.service';
 import { asked, askedId } from '../inventory/lookups';
-import { HrService, PENDING, refusalIn, refuse, Tx, upToToday } from './hr.service';
+import { askedForm, HrService, PENDING, refusalIn, refuse, Tx, upToToday } from './hr.service';
 import { employerShare, Item, LINE_KEYS, linesOf, netOf, PayrollService, Typed } from './payroll.service';
 import { LOCKED, SalaryBooksService } from './salary-books.service';
 import { bankRule, method } from './salary-money';
@@ -54,7 +54,6 @@ export function partsOf(salary: Pick<Salary, 'base_salary' | 'bonuses' | 'overti
   return { ...parts, _totals: { total_income: income, total_deductions: deductions, net_salary: income - deductions } } as typeof parts & { _totals: Record<'total_income' | 'total_deductions' | 'net_salary', number> };
 }
 
-/** Exports, and the answers no screen asks for, stay in Laravel. */
 @Controller('hr/salaries')
 @Screen('signed-in')
 @RequirePermission(VIEW)
@@ -184,6 +183,34 @@ export class SalariesController {
   private missing = (year: number, month: number, tx: Tx = context().db) => this.prisma.within(tx).users.findMany({
     where: { status: WORKING, ...this.inBranch(), OR: [{ salary: { gt: 0 } }, { payroll_schema_id: { not: null } }, { payroll_mode: 'custom' }], salaries_salaries_user_idTousers: { none: { year, month } } }, orderBy: { id: 'asc' },
   });
+
+  // Answers without a screen
+
+  @Get('user/:id/history')
+  async history(@Res() _res: Response, @Param('id') id: string) {
+    const person = (await this.hr.people([BigInt(id)]))(BigInt(id));
+    if (!person) throw new NotFound();
+    await this.mustBeInBranch('لا يمكنك الوصول إلى موظف خارج فرعك.', person.id);
+    if (!currentUser().seesSalaryOf(person.id)) throw new Refused();
+    const now = this.hr.now();
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (/^\d{1,4}$/.test(asked('months')) ? Number(asked('months')) : 12), now.getUTCDate()));
+    const [year, month] = [first.getUTCFullYear(), first.getUTCMonth() + 1];
+    const rows = await this.prisma.db.salaries.findMany({ where: { user_id: person.id, OR: [{ year: { gt: year } }, { year, month: { gte: month } }] }, orderBy: [{ year: 'desc' }, { month: 'desc' }] });
+    return this.web.json({ success: true, data: { user: person, history: rows.map((row) => ({
+      id: row.id, year: row.year, month: row.month, base_salary: float(row.base_salary), net_salary: float(row.net_salary), status: row.status, status_label: labelOf(row.status), payment_date: row.payment_date && dayText(row.payment_date),
+    })) } });
+  }
+
+  @Get('department/:id/summary') @RequirePermission(VIEW, 'hr.salaries.view_all')
+  async summary(@Res() _res: Response, @Param('id') id: string) {
+    const unit = await this.prisma.db.departments.findFirst({ where: { id: BigInt(id) } });
+    if (!unit) throw new NotFound();
+    const asks = await askedForm(period);
+    const rows = await this.prisma.db.salaries.findMany({ where: { year: Number(text(asks.year)), month: Number(text(asks.month)), users_salaries_user_idTousers: { department_id: unit.id, deleted_at: null, ...this.inBranch() } } });
+    const paid = rows.filter((row) => row.status === 'paid');
+    const total = round(sum(paid.map((row) => row.net_salary)));
+    return this.web.json({ success: true, data: { department_name: unit.name, total_employees: rows.length, total_amount: total, pending_count: rows.filter((row) => row.status === PENDING).length, paid_count: paid.length, average_salary: paid.length ? total / paid.length : 0 } });
+  }
 
   @Get(':id')
   async show(@Res() _res: Response, @Param('id') id: string) {
@@ -324,6 +351,28 @@ export class SalariesController {
     return this.web.json({ message: 'تم الحساب بنجاح', breakdown_details: this.payroll.details(result), breakdown: result.breakdown, net_salary, base_salary, pay_basis, bonuses, overtime, total_deductions });
   }
 
+  /** Works out one person's month and keeps it. */
+  @Post('calculate') @RequirePermission(CREATE)
+  async calculate(@Res() _res: Response) {
+    this.mustSeeAll();
+    const body = await validForm({ user_id: required(every(integer, this.employee())), ...period });
+    const at = { user_id: BigInt(text(body.user_id)), year: Number(text(body.year)), month: Number(text(body.month)) };
+    await this.mustBeInBranch('لا يمكنك الوصول إلى موظف خارج فرعك.', at.user_id);
+    const [salary, isNew] = await this.hr.transaction(async (tx) => {
+      await this.oneAtATime(tx, at.year, at.month);
+      const row = await this.payroll.locked(tx, at.user_id, at.year, at.month);
+      if (row && LOCKED.includes(row.status)) refuse('لا يمكن إعادة حساب راتب معتمد أو مصروف');
+      const employee = (await this.prisma.within(tx).users.findFirst({ where: { id: at.user_id } }))!;
+      const data = { ...this.payroll.columns(await this.payroll.calculate(employee, at.year, at.month, {}, tx)), updated_at: this.hr.now() };
+      return [row ? await tx.salaries.update({ where: { id: row.id }, data }) : await this.prisma.within(tx).salaries.create({ data: { ...data, ...at, status: PENDING, processed_by: currentUser().id, created_at: data.updated_at } }), !row] as const;
+    });
+    await this.tellReady(at.year, at.month, Number(isNew));
+    const person = await this.hr.people([salary.user_id, salary.processed_by]);
+    const { tenant_id: _, ...row } = salary;
+    const fixed = Object.fromEntries([...MONEY, 'employer_insurance' as const].map((key) => [key, salary[key].toFixed(2)]));
+    return this.web.json({ message: 'تم حساب الراتب بنجاح', salary: { ...row, ...fixed, user: person(salary.user_id), processor: person(salary.processed_by) }, breakdown: partsOf(salary) });
+  }
+
   @Post('bulk-calculate') @RequirePermission(CREATE)
   async calculateMany(@Res() _res: Response) {
     this.mustSeeAll();
@@ -388,22 +437,27 @@ export class SalariesController {
 
   @Post(':id/approve') @RequirePermission(APPROVE)
   async approve(@Res() _res: Response, @Param('id') id: string) {
-    await this.tellApproved(await this.move(id, (status) => (status === PENDING ? null : 'يمكن الموافقة على الرواتب قيد الانتظار فقط'), () => ({ status: 'approved' })));
+    await this.tellApproved([await this.move(id, (status) => (status === PENDING ? null : 'يمكن الموافقة على الرواتب قيد الانتظار فقط'), () => ({ status: 'approved' }))]);
     return this.web.redirect(`${HOME}/${id}`, { success: 'تم الموافقة على الراتب بنجاح' });
   }
 
   /** Those who pay salaries see the total. Accountants who may not open salaries hear of it without amounts. */
-  private async tellApproved({ year, month, net_salary: net }: Salary) {
-    const base = { type: 'activity', meta: { status: 'approved', year, month }, path: `${HOME}?status=approved&year=${year}&month=${month}`, label: 'فتح الرواتب' } satisfies Partial<Message>;
+  private async tellApproved(rows: Salary[]) {
+    const [first] = rows;
+    if (!first) return;
+    const months = [...new Set(rows.map((row) => `${row.month}/${row.year}`))];
+    const one = months.length === 1;
+    const base = { type: 'activity', meta: { status: 'approved', ...(one && { year: first.year, month: first.month }) }, path: `${HOME}?status=approved${one ? `&year=${first.year}&month=${first.month}` : ''}`, label: 'فتح الرواتب' } satisfies Partial<Message>;
+    const words = `تم اعتماد ${rows.length} راتب لشهر ${months.join('، ')}`;
     const [payers, spenders, accountants] = await Promise.all([
       this.notifications.holders(APPROVE, null), this.notifications.holders('finance.expenses.approve', null),
       this.prisma.db.users.findMany({ where: { status: 'active', OR: [{ role: 'accountant' }, { user_role_user_role_user_idTousers: { some: { roles: { slug: 'accountant', deleted_at: null } } } }] }, select: { id: true } }),
     ]);
     const others = (ids: bigint[]) => [...new Set(ids)].filter((id) => id !== currentUser().id);
-    await this.notifications.send(others(payers.filter((id) => spenders.includes(id))), { ...base, title: 'رواتب معتمدة بانتظار الصرف', message: `تم اعتماد 1 راتب لشهر ${month}/${year} بإجمالي ${money(float(net))}` });
+    await this.notifications.send(others(payers.filter((id) => spenders.includes(id))), { ...base, title: 'رواتب معتمدة بانتظار الصرف', message: `${words} بإجمالي ${money(sum(rows.map((row) => row.net_salary)))}` });
     for (const id of others([...accountants.map((row) => row.id), ...spenders]).filter((person) => !payers.includes(person))) {
       const opens = (await this.users.find(id))?.user.can('hr.salaries.view_all');
-      await this.notifications.send([id], { ...base, title: 'رواتب معتمدة للإجراء المالي', message: `تم اعتماد 1 راتب لشهر ${month}/${year}`, ...(opens ? {} : { path: null, label: null }) });
+      await this.notifications.send([id], { ...base, title: 'رواتب معتمدة للإجراء المالي', message: words, ...(opens ? {} : { path: null, label: null }) });
     }
   }
 
@@ -418,12 +472,61 @@ export class SalariesController {
       if (!paying) throw new ValidationError({ payment_method: ['طريقة الدفع مطلوبة عند صرف الراتب'] });
       return { status: 'paid', payment_date: day, payment_method: paying, fiscal_period_id: (await this.ledger.periodOf(tx, day))?.id ?? null, ...(bank === null ? {} : { bank_account_id: bank }) };
     }, (row, work) => this.books.paid(work, row));
-    return this.web.redirect(`${HOME}/${id}`, { success: `تم تحديث حالة الراتب بنجاح${(await this.hasOpenHours(salary)) ? ' — تنبيه: 1 موظف لديه ساعات مشاريع غير معتمدة في شهر الراتب، فلن تدخل في توزيع تكلفته على المشاريع' : ''}` });
+    return this.web.redirect(`${HOME}/${id}`, { success: `تم تحديث حالة الراتب بنجاح${await this.openHoursNote([salary])}` });
   }
   /** Project hours nobody approved are left out of what the salary costs each project. */
   private hasOpenHours = async ({ user_id: userId, year, month }: Salary) => (await context().db.timesheets.count({ where: {
     user_id: userId, deleted_at: null, status: { notIn: ['approved', 'rejected'] }, project_id: { not: null }, hours: { gt: 0 }, date: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) },
   } })) > 0;
+
+  private async openHoursNote(rows: Salary[]) {
+    let count = 0;
+    for (const row of rows) if (await this.hasOpenHours(row)) count++;
+    return count ? ` — تنبيه: ${count} موظف لديه ساعات مشاريع غير معتمدة في شهر الراتب، فلن تدخل في توزيع تكلفته على المشاريع` : '';
+  }
+
+  // Several at once: those that are not at this step yet, or already past it, are left as they are
+
+  private chosen = (sent: Record<string, unknown>) => ({ salary_ids: required(list), ...eachOf(sent, 'salary_ids', { '': () => required(exists('salaries', this.hr.company())) }) });
+  private async heldMany(tx: Tx, body: Record<string, unknown>, status: string) {
+    const ids = Object.values(body.salary_ids as object).map((id) => BigInt(text(id)));
+    await tx.$queryRaw`select id from salaries where id in (${Prisma.join(ids)}) order by id for update`;
+    return this.prisma.within(tx).salaries.findMany({ where: { id: { in: ids }, status, ...(currentUser().branchScope === null ? {} : { users_salaries_user_idTousers: { ...this.inBranch(), deleted_at: null } }) }, orderBy: { id: 'asc' } });
+  }
+
+  @Post('bulk-approve') @RequirePermission(APPROVE)
+  async approveMany(@Res() _res: Response) {
+    const body = await validForm(this.chosen);
+    const rows = await this.hr.transaction(async (tx) => {
+      const found = await this.heldMany(tx, body, PENDING);
+      await tx.salaries.updateMany({ where: { id: { in: found.map((row) => row.id) } }, data: { status: 'approved', processed_by: currentUser().id, updated_at: this.hr.now() } });
+      return found;
+    });
+    await this.tellApproved(rows);
+    const message = `تم الموافقة على ${rows.length} راتب بنجاح`;
+    return web().inertia || !web().wantsJson ? this.web.redirect(HOME, { success: message }) : this.web.json({ success: true, message, approved_count: rows.length, salary_ids: rows.map((row) => row.id) });
+  }
+
+  /** All of them or none: one entry that cannot be written leaves every salary unpaid. */
+  @Post('bulk-mark-as-paid') @RequirePermission(APPROVE)
+  async payMany(@Res() _res: Response) {
+    const today = this.hr.today();
+    const bank = await bankRule(this.ledger);
+    const body = await validForm((sent) => ({ ...this.chosen(sent), payment_date: nullable(every(date, upToToday(today))), payment_method: method, bank_account_id: bank }));
+    const [day, account, paying] = [parseDay(body.payment_date) ?? today, idOf(body.bank_account_id), text(body.payment_method) || null];
+    const rows = await this.records.transaction(async (work) => {
+      const found = await this.heldMany(work.tx, body, 'approved');
+      if (!paying && found.some((row) => !row.payment_method)) throw new ValidationError({ payment_method: ['بعض الرواتب بلا طريقة دفع؛ حدد طريقة الدفع للصرف'] });
+      const period = (await this.ledger.periodOf(work.tx, day))?.id ?? null;
+      for (const row of found) {
+        await this.books.paid(work, await work.tx.salaries.update({ where: { id: row.id }, data: {
+          status: 'paid', payment_date: day, payment_method: row.payment_method || paying, fiscal_period_id: period, bank_account_id: row.bank_account_id ?? account, processed_by: currentUser().id, updated_at: this.hr.now(),
+        } }));
+      }
+      return found;
+    }, LONG);
+    return this.web.redirect(HOME, { success: `تم تحديث حالة ${rows.length} راتب بنجاح${await this.openHoursNote(rows)}` });
+  }
 
   @Post(':id/cancel') @RequirePermission(DELETE)
   async cancel(@Res() _res: Response, @Param('id') id: string) {

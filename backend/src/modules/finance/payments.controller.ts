@@ -33,7 +33,7 @@ const NEEDED = {
 };
 interface Choice { id: bigint; invoice_number: string; client_id: bigint | null; client_name: string; total: Prisma.Decimal; currency: string; exchange_rate: Prisma.Decimal; collected: Prisma.Decimal | null; credited: Prisma.Decimal | null }
 
-/** Money collected from clients. The list as a sheet stays in Laravel. */
+/** Money collected from clients. */
 @Controller('finance/payments')
 @Screen('signed-in')
 @RequirePermission(VIEW)
