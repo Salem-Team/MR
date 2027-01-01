@@ -55,6 +55,9 @@ export class CurrentUser {
     return !this.isAdmin && this.roles.has('client');
   }
 
+  /** The same person, seen from a company. */
+  of = (tenantId: bigint) => new CurrentUser({ ...this.facts, tenantId }, this.company, []);
+
   /** The one client a portal account may see. null: it belongs to none, and sees nothing. */
   get clientId(): bigint | null { return this.facts.clientId ?? null; }
 

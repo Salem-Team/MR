@@ -10,6 +10,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { map } from 'rxjs';
 import { AuthGuard } from './auth/auth.guard';
 import { RateLimiter } from './auth/rate-limiter';
+import { PasswordController } from './auth/password.controller';
 import { SignInController } from './auth/sign-in.controller';
 import { SignInService } from './auth/sign-in.service';
 import { UsersService } from './auth/users.service';
@@ -210,7 +211,7 @@ import { SiteServicesController } from './modules/site/site-services.controller'
 import { SiteContent } from './modules/site/site';
 
 @Module({
-  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,

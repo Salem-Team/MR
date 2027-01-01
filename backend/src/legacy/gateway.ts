@@ -32,7 +32,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/hr\/reports\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
 const SCREENS: [methods: string[], path: RegExp][] = [
-  [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge)$/],
+  [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge|forgot-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/],
   // Trying a browser notification stays in Laravel, with the sending itself.
   [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/(un)?subscribe$/],
   [['PUT'], /^\/user\/password$/], [['GET', 'POST'], /^\/user\/(confirm-password|two-factor-recovery-codes)$/], [['GET'], /^\/user\/(confirmed-password-status|two-factor-(qr-code|secret-key))$/],
