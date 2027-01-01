@@ -1,40 +1,26 @@
+import { randomBytes } from 'node:crypto';
 import { Controller, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
-import { contracts } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
-import { context, currentUser } from '../../common/context';
-import { dayText } from '../../common/dates';
-import { NOT_FOUND_MESSAGE } from '../../common/errors';
+import { context, currentUser, web } from '../../common/context';
+import { PDF_FAILED } from '../../common/exports.service';
+import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
 import { called, amount, Check, date, eachOf, every, list, maxItems, nullable, oneOf, plainForm, required, Rule, string, text } from '../../common/fields';
-import { float, round } from '../../common/numbers';
-import { setting } from '../../common/settings';
+import { float } from '../../common/numbers';
+import { PublicFiles } from '../../common/public-files';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
+import { flagged } from '../inventory/lookups';
 import { ClientScope } from '../clients/client-scope';
 import { ClientRecords } from '../clients/records.service';
 import { saveSetting, settingsChanged } from '../crm/forms';
+import { ContractPapers, Doc, Documented, FIELDS, KINDS, SHARED } from './contract-paper.service';
 import { Contracts, isDocumented, Row } from './contracts.service';
-import templates from './contract-templates.json';
 
 const VIEW = 'work.contracts.view';
 const [EDIT, TEMPLATE] = ['work.contracts.edit', 'settings.system.edit'];
-/** The setting that holds the company's own text, and the words of each kind of contract. */
-const KINDS = {
-  boq: { setting: 'boq_document.template', title: 'عقد المقايسة', subject: 'عقد مقاولات وتنفيذ' }, cost_plus: { setting: 'cost_plus_document.template', title: 'عقد Cost Plus', subject: 'عقد مقاولة اشراف هندسي' },
-};
-/** What the company says of itself and its terms is kept for the next contracts. The client, the unit and the amounts belong to one contract. */
-const SHARED = [
-  'company_name', 'company_register', 'company_tax_card', 'company_address', 'company_rep_name', 'company_rep_nationality', 'company_rep_religion', 'company_rep_national_id', 'company_rep_title', 'company_rep_phone', 'pct1', 'pct2', 'duration', 'company_penalty',
-  'client_penalty', 'snag_days', 'warranty_years', 'notice_days', 'finishing_pct', 'furniture_pct', 'design3d_cost', 'duration_months', 'work_days', 'work_from', 'work_to', 'delivery_months', 'delay_penalty',
-];
-const FIELDS = [
-  ...SHARED, 'client_name', 'client_nationality', 'client_id_number', 'client_address', 'client_phone', 'client_email', 'unit_number', 'floor', 'unit_address', 'date', 'total', 'amount_words', 'stage_item', 'unit_type', 'unit_composition', 'fee_pct', 'installments', 'advance',
-];
-type Fields = Record<string, string>;
-interface Doc { [key: string]: unknown; kind?: string; fields: Fields }
-type Documented = contracts & { execution_type: keyof typeof KINDS };
 
 const numeric = amount(-Infinity, Infinity);
 const share: Check = async (value, label) => (await numeric(value, label)) ?? (float(value) < 0 || float(value) > 100 ? `يجب أن تكون قيمة ${label} بين 0 و 100.` : null);
@@ -44,12 +30,15 @@ const brief: Check = (value, label) => string(500)(typeof value === 'number' ? S
 /** A section that says nothing would take the place of a written one: Laravel fails on it, so nothing is lost there either. */
 const eachWritten: Check = (value, label) => (Object.values(value as object).every((section) => section !== null && typeof section === 'object' && ('heading' in section || 'body' in section)) ? null : `تنسيق ${label} غير صحيح.`);
 
-/** The text of a contract as it is written and filled in. Its printed form, preview and copy among the client's files stay in Laravel, which draws them. */
+/** The text of a contract as it is written and filled in. */
 @Controller('work')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class ContractDocumentsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly records: ClientRecords) {}
+  constructor(
+    private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly records: ClientRecords,
+    private readonly papers: ContractPapers, private readonly files: PublicFiles,
+  ) {}
 
   private async open(id: string): Promise<Documented> {
     const contract = await this.contracts.open(id);
@@ -81,35 +70,12 @@ export class ContractDocumentsController {
   @Get('contracts/:id/boq-document')
   async show(@Param('id') id: string, @Res() _res: Response) {
     const contract = await this.open(id);
-    const auto = await this.known(contract);
+    const auto = await this.papers.known(contract);
     const user = currentUser();
     return this.web.page('Work/Contracts/BoqDocument', {
       contract: { id: contract.id, contract_number: contract.contract_number, client_id: contract.client_id, client_name: (await this.contracts.clientOf(contract))?.name ?? null },
-      title: KINDS[contract.execution_type].title, document: await this.document(contract, auto), auto, canEdit: user.can(EDIT), canSaveTemplate: user.can(TEMPLATE),
+      title: KINDS[contract.execution_type].title, document: await this.papers.document(contract, auto), auto, canEdit: user.can(EDIT), canSaveTemplate: user.can(TEMPLATE),
     });
-  }
-
-  /** What the client, the estimate and the contract already say. */
-  private async known(contract: contracts): Promise<Fields> {
-    const client = await this.contracts.clientOf(contract);
-    // In whole pounds, so that it reads as it is spelled out.
-    const total = round(float((client && (await this.contracts.estimated(client.id)))?.toNumber() || contract.value), 0);
-    const fee = contract.fee_percent === null ? '' : String(float(contract.fee_percent));
-    return {
-      client_name: client?.name ?? '', client_phone: client?.phone ?? '', client_email: client?.email ?? '', client_address: client?.address ?? '', unit_address: client?.unit_location || client?.visit_location || '', total: total > 0 ? String(total) : '',
-      date: dayText(contract.start_date ?? this.records.now()), unit_type: client?.unit_type ?? '', fee_pct: fee, finishing_pct: fee,
-    };
-  }
-  /** As saved on the contract, else the company's text filled in. One saved for another kind of contract is not this one's. */
-  private async document(contract: Documented, auto: Fields): Promise<Doc> {
-    const { execution_type: kind } = contract;
-    const saved = contract.boq_document as Doc | null;
-    const blank = Object.fromEntries(FIELDS.map((field) => [field, '']));
-    if (saved && (saved.kind ?? 'boq') === kind) return { ...saved, fields: { ...blank, ...saved.fields } };
-    const standard: Doc = templates[kind];
-    const company = context().company && { company_name: context().company!.name, company_address: '' };
-    const own = ((await setting(KINDS[kind].setting)) ?? {}) as Partial<Doc>;
-    return { ...standard, ...own, fields: { ...blank, ...standard.fields, ...company, ...own.fields, ...Object.fromEntries(Object.entries(auto).filter(([, value]) => value !== '')) } };
   }
 
   private async form(): Promise<Doc> {
@@ -124,6 +90,50 @@ export class ContractDocumentsController {
       ...Object.fromEntries(['title', 'basmala', 'sign_first', 'sign_second'].filter((key) => body[key] !== undefined).map((key) => [key, text(body[key])])),
       fields: Object.fromEntries(Object.entries(body.fields as Row).map(([key, value]) => [key, text(value)])), sections: (Object.values(body.sections as object) as Row[]).map(({ heading, body: words }) => ({ heading: text(heading), body: text(words) })),
     };
+  }
+
+  /** As it will be printed, or with its blanks open to be written in. */
+  @Get('contracts/:id/boq-document/preview')
+  async preview(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.open(id);
+    return this.web.file('text/html; charset=utf-8', String(await this.papers.documentPage(contract, { edit: flagged(web().req.query.edit) && currentUser().can(EDIT) })));
+  }
+  /** For the editor: what follows from values that are not saved yet, and the page itself when its sections changed. */
+  @Post('contracts/:id/boq-document/render') @RequirePermission(VIEW, EDIT)
+  async render(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.open(id);
+    const sent = await this.form();
+    const doc = { ...sent, fields: { ...Object.fromEntries(FIELDS.map((field) => [field, ''])), ...sent.fields } };
+    const html = flagged((web().req.body as Row).html);
+    return this.web.json({ values: this.papers.values(doc.fields), html: html ? String(await this.papers.documentPage(contract, { edit: true, fonts: false, doc })) : null });
+  }
+  @Get('contracts/:id/boq-document/pdf')
+  async pdf(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.open(id);
+    const bytes = await this.papers.documentPdf(contract);
+    return bytes ? this.web.download(await this.papers.named(`${KINDS[contract.execution_type].print}_${contract.contract_number ?? ''}`), 'application/pdf', bytes) : this.web.back({ error: PDF_FAILED });
+  }
+  /** Keeps a printed copy among the client's documents. */
+  @Post('contracts/:id/boq-document/client-document') @RequirePermission(VIEW, EDIT) @HttpCode(302)
+  async keep(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.open(id);
+    const client = await this.contracts.clientOf(contract);
+    if (!client) throw new ValidationError({ error: ['العقد غير مرتبط بعميل'] });
+    const bytes = await this.papers.documentPdf(contract);
+    if (!bytes) return this.web.back({ error: PDF_FAILED });
+    const { title, file } = KINDS[contract.execution_type];
+    const [now, filename] = [this.records.now(), `${Math.floor(Date.now() / 1000)}_${randomBytes(5).toString('hex')}.pdf`];
+    const path = `clients/documents/${filename}`;
+    const name = `${title} ${contract.contract_number ?? ''}`;
+    await this.files.put(path, bytes);
+    await this.records.transaction(async (work) => {
+      (work.undo ??= []).push(() => this.files.remove(path));
+      await work.tx.client_documents.create({ data: {
+        tenant_id: client.tenant_id, client_id: client.id, name, filename, original_filename: `${file}-${contract.contract_number ?? ''}.pdf`, file_path: path, file_size: bytes.length, mime_type: 'application/pdf', file_type: 'عقد', uploaded_by: currentUser().id, created_at: now, updated_at: now,
+      } });
+      await this.records.log(work, client.id, { action: 'document_uploaded', description: `تم رفع مستند: ${name}`, subject: ['ClientDocument'] });
+    });
+    return this.web.back({ success: 'تم حفظ العقد في مستندات العميل' });
   }
 
   @Put('contracts/:id/boq-document') @RequirePermission(VIEW, EDIT)

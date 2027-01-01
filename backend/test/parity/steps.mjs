@@ -1,7 +1,18 @@
 // What the HR suites share: opening a screen, sending a form and looking at the screen after it, and comparing the rows both systems wrote.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
+
+/** The words of an answer: of a PDF as pdftotext reads them, of a page without its styles, its scripts and the space between its tags. */
+async function written(visitor, path) {
+  const res = await fetch(visitor.base + path, { redirect: 'manual', headers: { Accept: 'text/html', Cookie: Object.entries(visitor.cookies).map((c) => c.join('=')).join('; ') } });
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const type = (res.headers.get('content-type') ?? '').toLowerCase();
+  const words = type.includes('/pdf') ? execFileSync('pdftotext', ['-layout', '-', '-'], { input: bytes, maxBuffer: 1e8 }).toString().replace(/[\u064B-\u0652\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '') : bytes.toString('utf8');
+  const text = words.replace(/<(style|script)\b.*?<\/\1>/gs, '').replace(/<!--.*?-->/gs, '').replace(/<meta [^>]*>/g, '').replace(/\s+/g, ' ').replace(/\s*(<[^>]*>)\s*/g, '$1').replace(/\s+>/g, '>').replaceAll(visitor.base, 'BASE').replace(/\b\d\d:\d\d(:\d\d)?( [صم])?/g, 'TIME');
+  return { status: res.status, type, name: res.headers.get('content-disposition')?.replace(/\d{2}-\d{2}-\d{2}/g, ''), words: text.split(/(?=<)|(?<= )/), nest: !res.headers.get('x-powered-by')?.includes('PHP') };
+}
 
 export const both = (text) => { for (const db of [LARAVEL_DB, NEST_DB]) sql(db, text); };
 /** Both servers read the clock on their own, so a time made just now may be some seconds apart. */
@@ -30,7 +41,13 @@ export function visits({ hidden = [], other = [], tidy: always = () => undefined
     if (method === 'POST' && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     await same(people[who], 'GET', look, { allow, tidy: always(who) });
   });
-  return { people, enter, view, step };
+  /** A page to print or a PDF: what it says, in order, not how it is drawn. */
+  const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, async () => {
+    const [expected, actual] = await Promise.all(people[who].map((visitor) => written(visitor, path)));
+    assert.ok(actual.nest, `NestJS must answer ${path} itself`);
+    assert.deepEqual({ ...actual, nest: 0 }, { ...expected, nest: 0 });
+  });
+  return { people, enter, view, step, paper };
 }
 
 export const sameRows = (rows) => test('both wrote the same rows', () => {

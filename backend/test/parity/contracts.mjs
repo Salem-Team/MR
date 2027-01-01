@@ -22,7 +22,7 @@ const drawn = /^\S+: (.*)CNT-\d{8}-[A-Z0-9]{6}(.*) <> \1CNT-\d{8}-[A-Z0-9]{6}\2$
 const spaced = /^\S+: "(.*)rows\.(\d+)\.(?:payment_method|bank_account_id)(.*)" <> "\1rows\.\2\.(?:payment method|bank account id)\3"$/s;
 // Someone refused before the page is read may keep the answer in Laravel, and not here.
 const kept = /^\.cache: "max-age=0, must-revalidate, no-cache, no-store, private" <> "no-cache, private"$/;
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/, drawn, spaced, kept, /^\.file: ".*" <> ""$/], hidden: [/^\.body\.props\.contracts\.data\.\d+\.(client\.|party_user)/] });
+const { people, enter, view: seen, step, paper } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/, drawn, spaced, kept, /^\.file: ".*" <> ""$/], hidden: [/^\.body\.props\.contracts\.data\.\d+\.(client\.|party_user)/] });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 test('sign in', async () => { await enter('signer', 'drafter', 'reader', 'blindsign', 'branchsign', 'director', 'looker', 'super', 'other', 'worker'); both('cluster contracts using contracts_pkey'); });
 const everyone = () => Object.keys(people);
@@ -108,6 +108,27 @@ part('writing', async (t) => {
   for (const [who, id] of [['reader', 421], ['looker', 421], ['signer', 301], ['signer', 422], ['signer', 426], ['signer', 427], ['signer', 310], ['signer', 421], ['signer', 421], ['signer', 423], ['drafter', 421], ['signer', 99999]]) await quote(who, 'POST', `/finance/price-quotes/${id}/convert-to-contract`, {});
   await go('signer', 'DELETE', `${HOME}/${sql(NEST_DB, 'select id from contracts where price_quote_id=421')}`); await quote('signer', 'POST', '/finance/price-quotes/421/convert-to-contract', {});
 });
+part('printed', async (t) => {
+  both("update contracts set description=E'أولاً: النطاق\\n- توريد\\n1) تركيب\\n---\\nوصف عادي طويل & <b>',terms=E'البند الأول\\nنص الشرط:\\n• نقطة',title='المقر',location_link='https://maps.test/x',location_type='manual',start_date='2027-01-15',end_date='2028-03-20' where id in (425,431)");
+  both("update contracts set start_date='2027-01-31',end_date='2027-02-28' where id=426"); both("update contracts set start_date='2027-01-31',end_date='2027-03-01',value=1234.56,currency='USD' where id=427");
+  for (const id of [401, 421, 422, 424, 425, 426, 427, 428, 431, 433, 434]) await paper(t, 'signer', `${HOME}/${id}/print`);
+  for (const path of ['421/boq-document/preview', '421/boq-document/preview?edit=1', '422/boq-document/preview?edit=1', '437/boq-document/preview', '401/boq-document/preview', '421/boq-document/pdf', '437/boq-document/pdf']) await paper(t, 'signer', `${HOME}/${path}`);
+  await paper(t, 'reader', `${HOME}/421/boq-document/preview?edit=1`);
+  for (const [who, path] of [['worker', '421/print'], ['worker', '421/boq-document/preview'], ['other', '421/print'], ['signer', '423/boq-document/preview'], ['signer', '423/boq-document/pdf'], ['signer', '99999/print']]) await view(t, who, `${HOME}/${path}`);
+  const go = at(t, `${HOME}/421/boq-document`);
+  const doc = { title: 'عنوان', basmala: 'بسم', sign_first: 'أول', sign_second: 'تاني', fields: { client_name: 'اسم <x>', total: '1234567.89', pct1: '33.3', pct2: 20, date: '2027-02-28' }, sections: [{ heading: 'ب', body: 'أولاً : ناس\n- {client_name} {amount1}\nالاسم : {client_name}    الهاتف : {client_phone}\nنص {day_name} {nothing} {total}\n-\nسطر، فيه : فاصلة' }, { heading: '', body: '' }] };
+  for (const body of [doc, { ...doc, html: true }, { ...doc, html: '0' }, { ...doc, fields: { total: 'x' } }, { ...doc, title: '' }]) await seenRender(t, body);
+  await go('reader', 'POST', `${HOME}/421/boq-document/render`, doc);
+  await go('signer', 'PUT', `${HOME}/421/boq-document`, doc); await paper(t, 'signer', `${HOME}/421/boq-document/preview`); await paper(t, 'signer', `${HOME}/421/print`);
+  for (const [who, id] of [['reader', 421], ['signer', 421], ['signer', 423], ['signer', 422]]) await go(who, 'POST', `${HOME}/${id}/boq-document/client-document`, {});
+  for (const [who, id, body] of [['reader', 421, {}], ['signer', 421, { email: 'x' }], ['signer', 421, { email: 'to@parity.test', message: 'ن'.repeat(2001) }], ['signer', 425, {}], ['signer', 421, { email: 'to@parity.test', message: 'مرحبا' }], ['signer', 425, { email: 'to@parity.test' }]]) await go(who, 'POST', `${HOME}/${id}/send-email`, body);
+});
+const seenRender = (t, body) => t.test(`render ${JSON.stringify(body).slice(0, 80)}`, async () => {
+  const bare = (html) => html && html.replace(/<style>.*?<\/style>/s, '').replace(/<meta [^>]*>/g, '').replace(/\s+/g, ' ').replace(/\s*(<[^>]*>)\s*/g, '$1').replace(/\s+>/g, '>').split(/(?=<)/);
+  const [laravel, nest] = await Promise.all(people.signer.map((one) => one.send('POST', `${HOME}/421/boq-document/render`, { body, mode: 'json' })));
+  assert.ok(nest.nest); assert.equal(nest.status, laravel.status);
+  assert.deepEqual({ ...nest.body, html: bare(nest.body.html) }, { ...laravel.body, html: bare(laravel.body.html) });
+});
 const PDF = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const LONG = 'ا'.repeat(256);
@@ -157,6 +178,7 @@ part('settings', async (t) => {
 const code = (column) => `regexp_replace(${column},'CNT-([0-9]{8})-[A-Z0-9]{6}','CNT-\\1','g')`;
 sameRows({
   contracts: `select id,${code('contract_number')},subject,title,client_id,type,value,currency,start_date,end_date,status,description,created_by,party_type,party_id,party_name,tenant_id,price_quote_id,execution_type,fee_percent,project_id,boq_document::jsonb,deleted_at is null,location_link,location_type,location_id,terms from contracts`,
+  kept: "select client_id,name,original_filename,mime_type,file_type,uploaded_by from client_documents where id > 9000",
   files: "select contract_id,regexp_replace(filename,'[0-9]+_[A-Za-z0-9]{10}','N'),original_filename,regexp_replace(file_path,'[0-9]+_[A-Za-z0-9]{10}','N'),file_size,mime_type,uploaded_by from contract_attachments",
   payments: 'select id,contract_id,title,percentage,amount,due_date,milestone,status,case when contract_id <> 436 then sort_order end,tenant_id,deleted_at is null from contract_payment_schedules',
   projects: "select id,code,name,client_id,branch_id,tenant_id,currency,status,start_date,end_date,budget::jsonb,unit_type,unit_area,city,site_address,created_by,progress from projects where id > 20000",

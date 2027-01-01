@@ -21,7 +21,7 @@ export interface Table {
 }
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const EMPTY = 'لا توجد بيانات مطابقة للمرشحات الحالية. غيّر المرشحات أو أضف سجلات ثم أعد المحاولة.';
-const FAILED = 'تعذر تنفيذ التصدير حالياً. تم تسجيل الخطأ وسيتم معالجته.';
+export const PDF_FAILED = 'تعذر تنفيذ التصدير حالياً. تم تسجيل الخطأ وسيتم معالجته.';
 /** Longer lists are printed after the answer, and a notification brings the file. */
 const AT_ONCE = Number(process.env.EXPORT_SYNC_PDF_MAX_ROWS) || 2000;
 export const MOST_ROWS = Math.max(100, Number(process.env.EXPORT_STRUCTURED_LIST_MAX_ROWS) || 5000);
@@ -35,7 +35,8 @@ export class Exports {
   constructor(@Inject(ENV) private readonly env: Env, private readonly web: WebService, private readonly parts: PrintParts, private readonly printer: PdfPrinter, private readonly notifications: NotificationsService) {}
 
   private now = () => wallClockNow(this.env.timezone);
-  private async named(base: string, extension: string) {
+  /** A file's name, under the company's own. */
+  async named(base: string, extension: string) {
     const prefix = String((await this.parts.branding()).exportPrefix ?? 'EXPORT').replace(/[^\p{L}\p{N}\-_]+/gu, '_') || 'EXPORT';
     return `${`${prefix}_${base.replace(/[^\p{L}\p{N}\-_.\s]+/gu, '_')}`.replace(/^_+|_+$/g, '')}.${extension}`;
   }
@@ -49,7 +50,7 @@ export class Exports {
     const later = (table: () => Promise<Table>) => { this.afterwards(title, table); return this.web.back({ success: 'جاري إعداد التقرير. ستتلقى إشعاراً عند الجاهزية لتحميله.' }); };
     if (format === 'pdf' && ['1', 'true', 'on', 'yes'].includes(query.queue as string)) return later(make);
     let table: Table;
-    try { table = await make(); } catch (error) { this.failed(error); return this.web.back({ error: FAILED }); }
+    try { table = await make(); } catch (error) { this.failed(error); return this.web.back({ error: PDF_FAILED }); }
     if (!table.rows.length) return this.refuse(EMPTY, 'لا يمكن إكمال التصدير');
     table = this.shown(table);
     const name = `${table.name}_${this.now().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}`;
@@ -58,7 +59,7 @@ export class Exports {
     if (format !== 'pdf') return this.web.download(await this.named(name, 'xlsx'), XLSX, writeSheets([{ ...table, header: { color: await this.color() } }]));
     if (table.rows.length > AT_ONCE) return later(() => Promise.resolve(table));
     const bytes = await this.printer.print(await this.page({ ...table, filters: Object.fromEntries(Object.entries(table.filters ?? {}).filter(([, value]) => value && value !== '0')) }), { landscape: true });
-    return bytes ? this.web.download(await this.named(name, 'pdf'), 'application/pdf', bytes) : this.web.back({ error: FAILED });
+    return bytes ? this.web.download(await this.named(name, 'pdf'), 'application/pdf', bytes) : this.web.back({ error: PDF_FAILED });
   }
 
   /** A table as Excel, or as PDF when asked. `heading`: the title on the PDF, when it is not the sheet's. */
@@ -81,7 +82,7 @@ export class Exports {
   }
   /** Every page in the company's colour. */
   workbook = async (sheets: Sheet[]) => { const color = await this.color(); return writeSheets(sheets.map((sheet) => ({ ...sheet, header: { color, ...sheet.header } }))); };
-  private pdf = (name: string, bytes: Buffer | null) => (bytes ? this.web.download(`${name}.pdf`, 'application/pdf', bytes) : this.web.back({ error: FAILED }));
+  private pdf = (name: string, bytes: Buffer | null) => (bytes ? this.web.download(`${name}.pdf`, 'application/pdf', bytes) : this.web.back({ error: PDF_FAILED }));
   /** A paper of its own, under the company's name and logo. */
   print = async (title: string, body: Html, style: string, landscape = false) => this.printer.print(await this.paper(title, body, style), { landscape });
   /** A file named for the company. */

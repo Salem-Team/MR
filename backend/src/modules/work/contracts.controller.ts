@@ -1,9 +1,12 @@
 import { Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { contracts, Prisma } from '@prisma/client';
+import { isEmail } from 'class-validator';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
+import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
+import { PDF_FAILED } from '../../common/exports.service';
 import { amount, date, eachOf, every, integer, list, nullable, oneOf, present, required, Rule, string, text, validForm } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
@@ -16,6 +19,7 @@ import { ClientRecords } from '../clients/records.service';
 import { FinanceLists } from '../finance/lists';
 import { asked, askedNumber, contains } from '../inventory/lookups';
 import { CONTRACT_UPLOAD, ContractForms } from './contract-form.service';
+import { ContractPapers, PARTIES, PLACES } from './contract-paper.service';
 import { Contracts, isDocumented, Row } from './contracts.service';
 import { CONTRACT_STATUSES } from './labels';
 import { SCHEDULE_STATUSES } from './project-file.service';
@@ -26,22 +30,20 @@ const { sql, join } = Prisma;
 const [VIEW, CREATE, EDIT] = ['work.contracts.view', 'work.contracts.create', 'work.contracts.edit'];
 const HOME = '/work/contracts';
 const OFFER_STATUSES = ['draft', 'sent', 'accepted', 'rejected', 'expired'];
-const PLACES: Record<string, string> = { branch: 'أحد فروعنا', site: 'أحد مواقعنا المعلنة', manual: 'موقع مُدخل يدوياً' };
-const PARTIES: Record<string, string> = { template: 'قالب عقد (بدون طرف محدد)', employee: 'عقد مع موظف', other: 'عقد مع طرف خارجي', client: 'عقد مع عميل' };
 /** Old contracts without a type stand with those of the bill of quantities. */
 const ofKind = (kind: string) => (kind === 'cost_plus' ? sql`contracts.execution_type = 'cost_plus'` : sql`contracts.execution_type is distinct from 'cost_plus'`);
 const counts = (statuses: string[]) => join([sql`count(*) as total`, ...statuses.map((status) => sql`count(*) filter (where status = ${status}) as ${Prisma.raw(status)}`)]);
 const listCan = (area: string) => Object.fromEntries(['create', 'edit', 'delete'].map((action) => [action, currentUser().can(`${area}.${action}`)]));
 type Party = { id: bigint; name: string; company?: string | null };
 
-/** The contracts, the page of each, and the changes made on it. Printing and mail stay in Laravel. */
+/** The contracts, the page of each, and the changes made on it. */
 @Controller('work/contracts')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class ContractsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly projects: Projects, private readonly records: ClientRecords,
-    private readonly forms: ContractForms, private readonly lists: FinanceLists,
+    private readonly forms: ContractForms, private readonly papers: ContractPapers, private readonly lists: FinanceLists,
   ) {}
 
   /** Who the other side of each contract is. */
@@ -187,6 +189,25 @@ export class ContractsController {
         id: row.id, type: null, action: row.action, description: row.description, user_name: people.find((person) => person.id === row.user_id)?.name ?? 'النظام', old_value: row.old_value, new_value: row.new_value, created_at: row.created_at,
       })),
     });
+  }
+
+  @Get(':id/print')
+  async print(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.contracts.open(id);
+    const bytes = await this.papers.pdf(contract);
+    return bytes ? this.web.download(await this.papers.named(`contract_${contract.contract_number ?? ''}_${dayText(this.records.now())}`), 'application/pdf', bytes) : this.web.back({ error: PDF_FAILED });
+  }
+  @Post(':id/send-email') @RequirePermission(VIEW, EDIT) @HttpCode(302)
+  async mail(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.contracts.open(id);
+    const form = await validForm({ email: nullable((value, label) => (isEmail(value, { require_tld: false }) ? null : `صيغة ${label} غير صحيحة.`)), message: nullable(string(2000)) });
+    const to = text(form.email) || (await this.contracts.clientOf(contract))?.email;
+    if (!to) return this.web.back({ error: 'لا يوجد بريد مستلم. أدخل بريداً صالحاً أو اربط عقداً بعميل له بريد.' });
+    const bytes = await this.papers.pdf(contract);
+    if (!bytes) return this.web.back({ error: PDF_FAILED });
+    await this.papers.send(contract, to, text(form.message), bytes);
+    if (contract.client_id) await this.records.transaction((work) => this.records.log(work, contract.client_id!, { action: 'contract_emailed', description: `تم إرسال نسخة من العقد: ${contract.contract_number ?? ''}`, new: contract.contract_number ?? undefined, subject: ['Contract', contract.id] }));
+    return this.web.back({ success: 'تم إرسال النسخة بنجاح' });
   }
 
   // Changes

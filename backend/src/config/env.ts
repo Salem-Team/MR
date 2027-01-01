@@ -94,6 +94,21 @@ function loadWeb() {
 }
 export type WebEnv = NonNullable<ReturnType<typeof loadWeb>>;
 
+/** From config/mail.php. `server`: null when mail is only written to the log. */
+function loadMail() {
+  const given = (name: string) => (process.env[name] && process.env[name] !== 'null' ? process.env[name] : undefined);
+  const from = { address: given('MAIL_FROM_ADDRESS') ?? 'hello@example.com', name: given('MAIL_FROM_NAME') ?? 'Default Company' };
+  const mailer = given('MAIL_MAILER') ?? 'log';
+  if (mailer === 'log' || mailer === 'array') return { from, server: null };
+  if (mailer !== 'smtp') throw new Error(`MAIL_MAILER=${mailer} is not supported by NestJS, use smtp or log`);
+  const port = number('MAIL_PORT', 2525);
+  const user = given('MAIL_USERNAME');
+  return { from, server: {
+    url: given('MAIL_URL'), host: given('MAIL_HOST') ?? '127.0.0.1', port, secure: given('MAIL_SCHEME') === 'smtps' || port === 465, name: given('MAIL_EHLO_DOMAIN') ?? new URL(process.env.APP_URL ?? 'http://localhost').hostname,
+    ...(user && { auth: { user, pass: given('MAIL_PASSWORD') ?? '' } }), connectionTimeout: 20_000, socketTimeout: 60_000,
+  } };
+}
+
 /** The server that tells open pages of changes. Other drivers than Reverb and Pusher mean none, as in most installs. */
 function loadBroadcast() {
   const driver = process.env.BROADCAST_CONNECTION || process.env.BROADCAST_DRIVER || 'null';
@@ -132,6 +147,7 @@ export function loadEnv() {
     /** Where new files of projects go: Laravel's "local" disk, or "public". */
     attachmentsDisk: process.env.PROJECT_ATTACHMENTS_DISK || 'local',
     broadcast: loadBroadcast(),
+    mail: loadMail(),
     pdf: { enabled: flag('EXPORT_CHROMIUM_PDF', true), binary: process.env.EXPORT_CHROMIUM_BINARY ?? '', timeout: number('EXPORT_CHROMIUM_TIMEOUT', 60) },
     /** With it on, Laravel tells browsers to keep no page. */
     debug: flag('APP_DEBUG', false),
