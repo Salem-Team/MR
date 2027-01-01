@@ -25,9 +25,9 @@ const DOWN = 'desc' as const;
 const latest = { orderBy: [{ created_at: DOWN }, { id: DOWN }], take: LAST };
 const day = (value: Date | null) => value && dayText(value);
 const money = (value: Prisma.Decimal | null) => value && value.toFixed(2);
-const CLIENT_STATUSES: Record<string, [label: string, color: string]> = { active: ['نشط', 'success'], inactive: ['غير نشط', 'error'], pending: ['قيد المراجعة', 'warning'], prospect: ['عميل محتمل', 'info'] };
-const INVOICE: Record<string, string> = { draft: 'مسودة', sent: 'مرسلة', paid: 'مدفوعة', overdue: 'متأخرة', cancelled: 'ملغاة', partially_paid: 'مدفوعة جزئياً' };
-const TICKET: Record<string, string> = { open: 'مفتوحة', pending: 'معلقة', resolved: 'محلولة', closed: 'مغلقة' };
+export const CLIENT_STATUSES: Record<string, [label: string, color: string]> = { active: ['نشط', 'success'], inactive: ['غير نشط', 'error'], pending: ['قيد المراجعة', 'warning'], prospect: ['عميل محتمل', 'info'] };
+export const INVOICE: Record<string, string> = { draft: 'مسودة', sent: 'مرسلة', paid: 'مدفوعة', overdue: 'متأخرة', cancelled: 'ملغاة', partially_paid: 'مدفوعة جزئياً' };
+export const TICKET: Record<string, string> = { open: 'مفتوحة', pending: 'معلقة', resolved: 'محلولة', closed: 'مغلقة' };
 /** Log entries that speak of amounts, kept from people who may not see any. */
 const FINANCE_ACTIONS = ['contract_created', 'contract_updated', 'contract_deleted', 'invoice_created', 'invoice_updated', 'invoice_deleted', 'contract_emailed', 'contract_signed', 'client_file_created', 'client_file_updated', 'price_quote_sent', 'payment_received'];
 const WITHOUT_FINANCE: Prisma.client_activitiesWhereInput = {

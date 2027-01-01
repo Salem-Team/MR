@@ -58,11 +58,6 @@ export class PrintedPapers {
     const bytes = await this.printer.print(await make('وثيقة PDF'));
     return bytes ? this.web.download(await this.exports.named(name, 'pdf'), 'application/pdf', bytes) : this.web.back({ error: PDF_FAILED });
   }
-  private async look() {
-    const branding = await this.parts.branding();
-    const colors = (branding.colors ?? {}) as unknown as Record<string, string | undefined>;
-    return { office: await this.parts.office(), logo: await this.parts.logo(), colors: [colors.primary_color ?? '#1180ee', colors.secondary_color ?? '#0B2A6F', colors.accent_color ?? '#4AA3DF'] as const };
-  }
   private page = (title: string, style: string, body: unknown) => html`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -87,7 +82,7 @@ ${body}
 
   invoice = (row: invoices, status: string) => this.send(`${row.is_tax_invoice ? 'tax_invoice' : 'invoice'}_${row.invoice_number}`, (kind) => (row.is_tax_invoice ? this.taxInvoice(row) : this.plainInvoice(row, status, kind)));
   private async plainInvoice(row: invoices, status: string, kind: string) {
-    const { office, logo, colors } = await this.look();
+    const { office, logo, colors } = await this.parts.look();
     const { credit_notes: notes, paid, amount_due: due } = await this.settlement(row);
     const { currency, client_address: address, client_email: email, client_phone: phone } = row;
     const tax = Number(row.tax_amount);
@@ -165,7 +160,7 @@ ${row.notes ? html`<div class="notes">${broken(row.notes)}</div>` : null}`);
   }
 
   creditNote = (row: credit_notes, status: string, email: string | null | undefined, invoice: { total: unknown; currency: string } | null | undefined) => this.send(`credit-note-${row.credit_note_number}`, async (kind) => {
-    const { office, logo, colors } = await this.look();
+    const { office, logo, colors } = await this.parts.look();
     const made = row.issue_date ? dayText(row.issue_date) : '—';
     const kpi = (n: number, label: string, value: unknown) => html`<div class="kpi k${n}"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div></div>\n`;
     return this.page(`إشعار ائتمان ${row.credit_note_number}`, creditNoteStyle(...colors), html`<div class="sheet">
@@ -184,7 +179,7 @@ ${this.foot(kind, office)}
 
   /** Two copies on one sheet: the client's and the company's. */
   async voucher(row: Voucher) {
-    const { office, logo } = await this.look();
+    const { office, logo } = await this.parts.look();
     const received = row.type === 'receipt';
     const more = row as Partial<Record<'account_code' | 'account_name' | 'bank_account' | 'cost_center' | 'analysis', string | null>>;
     const fields = {
@@ -238,7 +233,7 @@ ${row.cancelled ? html`<div class="void">سند ملغى</div>` : null}
   blankOffer = async (number = 'يُحدد عند الحفظ') => String(await this.quotePage({ quote_number: number, client_name: null, offer: null, quote_date: null, total: 0, currency: 'EGP', notes: null, description: null } as unknown as price_quotes, true, true));
 
   private async quotePage(row: price_quotes, seesOffer: boolean, edit = false): Promise<Html> {
-    const [view, words, { office, logo }] = [await this.quoteView(row, seesOffer), await this.quoteTexts(), await this.look()];
+    const [view, words, { office, logo }] = [await this.quoteView(row, seesOffer), await this.quoteTexts(), await this.parts.look()];
     const total = Number(row.total);
     const spelled = amountInWords(total, row.currency);
     const area = float(view.area);

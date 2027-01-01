@@ -95,9 +95,9 @@ export class AuthGuard implements CanActivate {
   }
   /** Someone who may not open a client's file works from the technical office's page instead. The BOQ and their own stage stay open to them. */
   private keepOutOfProfiles({ method, path }: Request) {
-    if (!/^\/leads(\/|$)/.test(path) || /^\/leads\/\d+\/(boq(\/.*)?|workflow\/(start|note|reassign))$/.test(path)) return;
-    const [, id] = /^\/leads(?:\/(\d+))?$/.exec(path) ?? [null];
-    if (method !== 'GET' || id === null) throw new Refused();
+    if (!/^\/leads(\/|$)/.test(path) || /^\/leads\/\d+\/(boq(\/.*)?|documents|workflow\/(start|complete|note|fields|reassign))$/.test(path)) return;
+    const page = /^\/leads(?:\/(\d+))?$/.exec(path); const id = page?.[1];
+    if (method !== 'GET' || !page) throw new Refused();
     throw new RedirectTo(id ? `/technical-office/${id}` : '/technical-office');
   }
 

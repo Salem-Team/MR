@@ -20,6 +20,7 @@ import { JourneyCompletion } from './journey-completion.service';
 import { Journey, JourneyService, mayReassign } from './journey.service';
 import { ClientData, ClientRecords, Work } from './records.service';
 import { COST_TYPES, ENTRIES, JOURNEY, STAGE_LABELS } from './stages';
+import { OfferSending } from './offer-sending.service';
 import { StagesService } from './stages.service';
 
 const LOSS_REASON = { loss_reason: 'سبب الخسارة مطلوب عند تحويل العميل المحتمل إلى خسارة' };
@@ -37,7 +38,7 @@ export const NOT_YOURS = 'هذه المرحلة ليست مسؤوليتك';
 export class ClientActionsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly stages: StagesService,
-    private readonly completion: JourneyCompletion, private readonly card: InspectionCard, private readonly removal: ClientRemoval, private readonly finance: FinanceLists,
+    private readonly completion: JourneyCompletion, private readonly card: InspectionCard, private readonly removal: ClientRemoval, private readonly finance: FinanceLists, private readonly offer: OfferSending,
   ) {}
 
   private async done(message: string) {
@@ -259,6 +260,15 @@ export class ClientActionsController {
     const body = await this.finance.receipt();
     await this.completion.payPrice3d(client, float(body.amount), body);
     return this.web.back({ success: 'تم تأكيد استلام المبلغ' });
+  }
+
+  /** The offer went to the client: by mail from here, or on WhatsApp from the employee's own phone. */
+  @Post(':id/workflow/offer-sent')
+  async offerSent(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.open(id);
+    await this.stage(client, 'offer');
+    await this.offer.sent(client, (await plainForm({ channel: nullable(oneOf('email', 'whatsapp')) })).channel === 'whatsapp' ? 'whatsapp' : 'email');
+    return this.web.back({ success: 'تم تأكيد الإرسال للعميل' });
   }
 
   @Post(':id/workflow/visit-location')

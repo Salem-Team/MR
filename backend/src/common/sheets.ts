@@ -2,8 +2,8 @@ import { CFB, read, utils, WorkSheet } from 'xlsx';
 import { Prisma } from '@prisma/client';
 import { systemDateTime } from './dates';
 
-/** One page of an Excel file. Without `columns` it has no coloured first row. `asText`: columns, from 0, that Excel must not take for numbers, such as phones; `written`: every text stays one. */
-export interface Sheet { title: string; columns: string[] | null; rows: unknown[][]; asText?: number[]; written?: boolean; header?: { color: string; framed?: boolean } }
+/** One page of an Excel file. Without `columns` it has no coloured first row. `asText`: columns, from 0, that Excel must not take for numbers, such as phones; `written`: every text stays one; `choices`: columns, from 0, filled from a list. */
+export interface Sheet { title: string; columns: string[] | null; rows: unknown[][]; asText?: number[]; written?: boolean; choices?: Record<number, string[]>; header?: { color: string; framed?: boolean } }
 /** The library's own zip files, which it exports without types. */
 const zip = (CFB as { utils: { cfb_new(options: object): unknown; cfb_add(file: unknown, name: string, body: Buffer, options: object): void } }).utils;
 export type Cell = string | number | boolean | null;
@@ -41,7 +41,12 @@ function styles(sheets: Sheet[]) {
     + `${sheets.map(({ header }, i) => `<xf fontId="1" fillId="${2 + i}" borderId="${header?.framed ? 1 : 0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${align(header?.framed ? 'center' : 'right', 'center')}</xf>`).join('')}</cellXfs></styleSheet>`;
 }
 
-function page({ columns, rows, asText = [], written = false }: Sheet, headStyle: number) {
+/** Excel offers these in the cells of a column. It takes 255 letters of them at most, and no list with more. */
+function offered(choices: Record<number, string[]>, rows: number) {
+  const lists = Object.entries(choices).map(([x, list]) => [column(Number(x)), list.join(',')] as const).filter(([, list]) => list && list.length <= 255);
+  return lists.length ? `<dataValidations count="${lists.length}">${lists.map(([x, list]) => `<dataValidation type="list" allowBlank="1" sqref="${x}2:${x}${Math.max(2, rows)}"><formula1>"${xml(list.replaceAll('"', '""'))}"</formula1></dataValidation>`).join('')}</dataValidations>` : '';
+}
+function page({ columns, rows, asText = [], written = false, choices = {} }: Sheet, headStyle: number) {
   const lines = [...(columns ? [columns] : []), ...rows].map((row, y) => row.map((value, x) => cellOf(value, written || (y > 0 && asText.includes(x)))));
   const width = Math.max(1, ...lines.map((line) => line.length));
   const sizes = Array.from({ length: width }, (_, x) => Math.min(60, Math.max(8, ...lines.map((line) => String(line[x] ?? '').split('\n').reduce((most, part) => Math.max(most, part.length), 0))) + 2));
@@ -53,7 +58,7 @@ function page({ columns, rows, asText = [], written = false }: Sheet, headStyle:
     return `<c ${at} t="inlineStr"><is><t xml:space="preserve">${xml(value.slice(0, 32_767))}</t></is></c>`;
   };
   return `${HEAD}<worksheet xmlns="${MAIN}"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols>${sizes.map((size, x) => `<col min="${x + 1}" max="${x + 1}" width="${size}" customWidth="1"${asText.includes(x) ? ' style="2"' : ''}/>`).join('')}</cols>`
-    + `<sheetData>${lines.map((line, y) => `<row r="${y + 1}">${line.map((value, x) => cell(value, x, y)).join('')}</row>`).join('')}</sheetData></worksheet>`;
+    + `<sheetData>${lines.map((line, y) => `<row r="${y + 1}">${line.map((value, x) => cell(value, x, y)).join('')}</row>`).join('')}</sheetData>${offered(choices, lines.length)}</worksheet>`;
 }
 
 /** An Excel file that opens from right to left, with a coloured first row. The library reads sheets but does not colour them, so they are written here. */
@@ -74,13 +79,16 @@ export function writeSheets(sheets: Sheet[]): Buffer {
 
 /** A cell that begins like a formula would run when the file is opened. */
 export const harmless = (text: string) => (/^\s*[=+\-@]/.test(text) ? `'${text}` : text);
-export function writeCsv(columns: string[], rows: unknown[][]): string {
+const csvLine = (row: unknown[]) => {
   const field = (value: unknown) => {
     const text = harmless(value === null || value === undefined ? '' : typeof value === 'boolean' ? String(Number(value)) : value instanceof Date ? systemDateTime(value) : value instanceof Prisma.Decimal ? value.toFixed(2) : `${value as string | number}`).replaceAll('"', '""');
     return /[",\n\r]/.test(text) ? `"${text}"` : text;
   };
-  return `\ufeff${[columns, ...rows].map((row) => `${row.map(field).join(',')}\n`).join('')}`;
-}
+  return `${row.map(field).join(',')}\n`;
+};
+export const writeCsv = (columns: string[], rows: unknown[][]) => `\ufeff${[columns, ...rows].map(csvLine).join('')}`;
+/** Several tables in one file, each under its title. */
+export const writeCsvParts = (parts: { title: string; columns: string[]; rows: unknown[][] }[]) => `\ufeff${parts.map(({ title, columns, rows }) => `${[[title], columns, ...rows].map(csvLine).join('')}\n`).join('')}`;
 
 /** The pages of an Excel or CSV file as rows from the first cell. An empty cell is null. A formula is its text, or with `results` what Excel last found. Throws when the file cannot be read. */
 export function readSheets(bytes: Buffer, extension: string, results = false): Map<string, Cell[][]> {

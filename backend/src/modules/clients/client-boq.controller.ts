@@ -2,9 +2,12 @@ import { Controller, Get, Param, Put, Res } from '@nestjs/common';
 import { clients, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
-import { context, currentUser } from '../../common/context';
+import { context, currentUser, web } from '../../common/context';
 import { ValidationError } from '../../common/errors';
 import { amount, between, date, eachOf, integer, list, maxItems, nullable, oneOf, parseDay, plainForm, required, string, text } from '../../common/fields';
+import { Exports, PDF_FAILED } from '../../common/exports.service';
+import type { Html } from '../../common/html';
+import { PdfPrinter } from '../../common/pdf';
 import { float, truthy } from '../../common/numbers';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
@@ -14,6 +17,7 @@ import { WebService } from '../../web/web.service';
 import { saveSetting, settingsChanged } from '../crm/forms';
 import { boqTotals, BoqItem, Column, columnActions, columnsOf, COLUMN_TYPES, Scope, shownItem } from './boq';
 import { guideTrades } from './boq-guide';
+import { ClientPapers } from './client-papers.service';
 import { ClientScope } from './client-scope';
 import { JourneyService } from './journey.service';
 import { JourneyView } from './journey-view.service';
@@ -25,16 +29,17 @@ const any = amount(0, Infinity);
 const percent = amount(0, 100);
 type SentItem = Record<string, unknown> & { extra?: Record<string, unknown> | null };
 
-/** A client's bill of quantities. Its PDF, Excel and account guide stay in Laravel. */
+/** A client's bill of quantities, its files and the guide to its accounts. */
 @Controller('leads/:id/boq')
 @Screen('signed-in')
 @RequirePermission(OWN_RULE)
 export class ClientBoqController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly view: JourneyView) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly view: JourneyView, private readonly papers: ClientPapers, private readonly exports: Exports, private readonly printer: PdfPrinter) {}
 
-  private async open(id: string, action: 'view' | 'edit'): Promise<clients> {
+  private async open(id: string, action: 'view' | 'edit', guide = false): Promise<clients> {
     const client = await this.scope.find(id);
     if (!currentUser().canOpenClients) throw new Denied();
+    if (guide && !this.mayUseGuide()) throw new Refused();
     if (!currentUser().canBoq(action)) throw new Refused();
     if (!(await this.scope.may('view', client))) throw new Denied();
     return client;
@@ -70,6 +75,26 @@ export class ClientBoqController {
       columnPerms: Object.fromEntries(Object.entries(COLUMN_RIGHTS).map(([scope, right]) => [scope, Object.fromEntries(['add', 'edit', 'delete'].map((action) => [action, user.can(`${right}.${action}`)]))])),
     });
   }
+  private asked() { return text(web().req.query.format ?? 'pdf').toLowerCase(); }
+  private async pdf(name: string, page: Html, landscape = false) {
+    const bytes = await this.printer.print(page, { landscape });
+    return bytes ? this.exports.send(name, 'pdf', bytes) : this.web.back({ error: PDF_FAILED });
+  }
+  @Get('export')
+  async export(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.open(id, 'view');
+    const { sections, 'sections[]': list = sections } = web().req.query;
+    if (this.asked() === 'excel') return this.exports.sheets(`boq-${client.id}`, [await this.papers.boqSheet(client, list)]);
+    return this.pdf(`boq-${client.id}`, await this.papers.boqPage(client, list));
+  }
+  @Get('guide')
+  async guide(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.open(id, 'view', true);
+    if (this.asked() === 'excel') return this.exports.sheets(`boq-guide-${client.id}`, [{ title: 'دليل الحسابات', ...(await this.papers.guide(client)) }]);
+    const page = await this.papers.guidePage(client);
+    return this.asked() === 'view' ? this.web.printed(String(page)) : this.pdf(`boq-guide-${client.id}`, page, true);
+  }
+
   @Put()
   async update(@Res() _res: Response, @Param('id') id: string) {
     const client = await this.open(id, 'edit');

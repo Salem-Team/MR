@@ -24,6 +24,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
+  [['GET'], /^\/leads\/\d{1,18}\/(export|boq\/(export|guide))$/],
   [['GET'], /^\/finance\/(invoices|credit-notes|price-quotes)\/\d{1,18}\/export$/],
   [['GET'], /^\/(finance\/(expenses|budgets|journal-entries|chart-of-accounts)|leads|hr\/employees)\/import\/template$/], [['GET'], /^\/projects\/import-template$/],
   [['GET'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/(export|template)$/],
@@ -101,7 +102,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['PATCH'], /^\/leads\/(bulk\/assign|\d{1,18}\/(lead-status|assign|classification))$/],
   [['POST', 'DELETE'], /^\/leads\/\d{1,18}\/qualify$/],
   // Sending offers stays in Laravel.
-  [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|restore|inspection-card|documents|workflow\/(complete|fields|price3d-paid|visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
+  [['POST'], /^\/leads\/\d{1,18}\/(activities|notes|restore|inspection-card|documents|workflow\/(complete|offer-sent|fields|price3d-paid|visit-location|visit-fee|visit-free|price3d|meeting|reassign|rewind|end|entry|start|note|stages|stages\/order)|documents\/\d{1,18}\/review)$/],
   [['PATCH', 'DELETE'], /^\/leads\/\d{1,18}\/documents\/\d{1,18}$/],
   [['PUT', 'DELETE'], /^\/leads\/\d{1,18}\/workflow\/stages\/\w+$/],
   [['PUT'], /^\/leads\/\d{1,18}\/journey\/\w+$/],

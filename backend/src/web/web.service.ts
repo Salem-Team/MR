@@ -194,10 +194,11 @@ export class WebService {
     return this.finish(status, 'application/json', JSON.stringify(formatDates(this.env.timezone, plainRows(this.env.timezone, body), web().inertia)), undefined, headers);
   }
 
-  /** A page made to be printed. `?autoprint=1` opens the printer at once. */
+  /** A page made to be printed. `?autoprint=1` opens the printer at once; buttons marked data-print and data-close do as they say. */
   async printed(body: string): Promise<void> {
     const shell = await this.shell.current(); const nonce = randomBytes(16).toString('base64');
-    const script = `<script nonce="${nonce}">addEventListener('load', () => { if (new URLSearchParams(location.search).get('autoprint') === '1') print(); });</script>`;
+    const script = `<script nonce="${nonce}">addEventListener('load', () => { if (new URLSearchParams(location.search).get('autoprint') === '1') print(); });
+document.addEventListener('click', ({ target }) => { if (target.closest('[data-print]')) print(); else if (target.closest('[data-close]')) close(); });</script>`;
     const end = body.lastIndexOf('</body>');
     return this.finish(200, 'text/html; charset=utf-8', body.slice(0, end) + script + body.slice(end), (shell.headers['content-security-policy'] ?? '').replaceAll(shell.nonce, nonce));
   }

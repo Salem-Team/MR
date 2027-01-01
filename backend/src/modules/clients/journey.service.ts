@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { client_assignments, clients, Prisma } from '@prisma/client';
+import { client_assignments, clients, Prisma, contracts, price_quotes } from '@prisma/client';
 import type { CurrentUser } from '../../auth/current-user';
 import { UsersService } from '../../auth/users.service';
 import { text } from '../../common/fields';
@@ -372,11 +372,13 @@ export class JourneyService {
     await this.log(work, client, 'سجّل عرض سعر 3D');
   });
 
+  private offers = (journey: Journey) => ({ client_id: journey.client.id, deleted_at: null, ...(currentUser().tenantId === null ? {} : { tenant_id: currentUser().tenantId }) });
   /** What the client is sent at the end: the BOQ contract, or a quote with a total. */
-  async hasOfferDocument(journey: Journey) {
-    const where = { client_id: journey.client.id, deleted_at: null, ...(currentUser().tenantId === null ? {} : { tenant_id: currentUser().tenantId }) };
-    if (journey.isBoq) return (await context().db.contracts.count({ where: { ...where, execution_type: 'boq' } })) > 0;
-    const quote = await context().db.price_quotes.findFirst({ where, orderBy: { id: 'desc' }, select: { total: true } });
-    return round(Number(quote?.total ?? 0)) > 0;
+  async offerDocument(journey: Journey, tx: Tx = context().db): Promise<{ contract: contracts } | { quote: price_quotes } | null> {
+    const newest = { where: this.offers(journey), orderBy: { id: 'desc' as const } };
+    if (journey.isBoq) { const contract = await tx.contracts.findFirst({ ...newest, where: { ...newest.where, execution_type: 'boq' } }); return contract && { contract }; }
+    const quote = await tx.price_quotes.findFirst(newest);
+    return quote && round(Number(quote.total)) > 0 ? { quote } : null;
   }
+  hasOfferDocument = async (journey: Journey) => (await this.offerDocument(journey)) !== null;
 }

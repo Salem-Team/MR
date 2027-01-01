@@ -6,6 +6,9 @@ import { context, currentUser, web } from '../../common/context';
 import { NotificationsService } from '../../common/notifications.service';
 import { NOT_FOUND_MESSAGE } from '../../common/errors';
 import { clockTime, flag, nullable, plainForm, sometimes, string, text } from '../../common/fields';
+import { Exports, PDF_FAILED } from '../../common/exports.service';
+import { PdfPrinter } from '../../common/pdf';
+import { writeCsvParts } from '../../common/sheets';
 import { truthy } from '../../common/numbers';
 import { Screen } from '../../web/screen';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
@@ -14,6 +17,7 @@ import { realTime } from './checks';
 import { ClientFile, mayCopyPassword } from './client-file.service';
 import { ClientFormReader, PortalAccounts } from './client-form.service';
 import { ClientLists } from './client-lists.service';
+import { ClientPapers } from './client-papers.service';
 import { ClientScope } from './client-scope';
 import { InspectionCard } from './inspection-card.service';
 import { mayReassign, JourneyService } from './journey.service';
@@ -23,7 +27,7 @@ const PORTAL_CREATED = 'client_portal_created';
 /** 2027-02-01 10:30 */
 const minutes = (time: Date) => time.toISOString().slice(0, 16).replace('T', ' ');
 
-/** The list of clients and leads, the client's file, and the form that adds or changes one. Import and export stay in Laravel. */
+/** The list of clients and leads, the client's file, and the form that adds or changes one. */
 @Controller('leads')
 @Screen('signed-in')
 @RequirePermission(OWN_RULE)
@@ -31,6 +35,7 @@ export class ClientsController {
   constructor(
     private readonly web: WebService, private readonly scope: ClientScope, private readonly lists: ClientLists, private readonly file: ClientFile, private readonly form: ClientFormReader, private readonly portal: PortalAccounts,
     private readonly records: ClientRecords, private readonly journeys: JourneyService, private readonly notifications: NotificationsService, private readonly card: InspectionCard,
+    private readonly papers: ClientPapers, private readonly exports: Exports, private readonly printer: PdfPrinter,
   ) {}
 
   @Get()
@@ -100,6 +105,19 @@ export class ClientsController {
     return this.web.redirect(`/leads/${client.id}`, { success: `تم إنشاء العميل بنجاح.${login ? ` تم تفعيل حساب الدخول للبوابة باسم الدخول: ${login}.` : ''}` });
   }
 
+  /** Everything about one client, as PDF, a page to print (`format=html`) or a file for Excel. */
+  @Get(':id/export') @RequirePermission('clients.export')
+  async exportFile(@Res() _res: Response, @Param('id') id: string) {
+    const client = await this.scope.find(id);
+    if (currentUser().isMoneyBlind) throw new Refused();
+    if (!(await this.scope.may('view', client))) throw new Denied();
+    const format = text(web().req.query.format ?? 'pdf').toLowerCase();
+    if (format === 'html') return this.web.printed(String(await this.papers.filePage(client)));
+    const name = `client_${client.id}_${this.records.now().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}`;
+    if (format !== 'pdf') return this.web.download(await this.exports.named(name, 'csv'), 'application/vnd.ms-excel; charset=UTF-8', Buffer.from(writeCsvParts(await this.papers.fileParts(client))));
+    const bytes = await this.printer.print(await this.papers.filePage(client));
+    return bytes ? this.exports.send(name, 'pdf', bytes) : this.web.back({ error: PDF_FAILED });
+  }
   @Get(':id')
   async show(@Res() _res: Response, @Param('id') id: string) {
     return this.web.page('Clients/Show', await this.file.page(await this.scope.open(id)));

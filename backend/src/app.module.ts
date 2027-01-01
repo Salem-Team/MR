@@ -181,6 +181,8 @@ import { ProjectAttachments } from './modules/work/project-attachments.service';
 import { ProjectChatController } from './modules/work/project-chat.controller';
 import { Mailer } from './common/mailer';
 import { PrintedPapers } from './modules/finance/printed-papers.service';
+import { ClientPapers } from './modules/clients/client-papers.service';
+import { OfferSending } from './modules/clients/offer-sending.service';
 import { ContractPapers } from './modules/work/contract-paper.service';
 import { ContractForms } from './modules/work/contract-form.service';
 import { ProjectForms } from './modules/work/project-form.service';
@@ -218,7 +220,7 @@ import { SiteContent } from './modules/site/site';
   ],
   providers: [ProfileTabs, Boards, 
     { provide: ENV, useFactory: loadEnv },
-    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
+    Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, ClientPapers, OfferSending, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
     Databases, TenantPrisma, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, JourneyCompletion, ClientRemoval, Restore, PdfPrinter, PrintParts, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, SupplyOrders, Studies, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,

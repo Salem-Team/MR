@@ -2,6 +2,7 @@
 // Same setup as web.mjs, on a database that also has seed-hr.sql and seed-crm.sql.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { both, samePaper } from './steps.mjs';
 import { idOf, LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
 const OMITTED = new Set();
@@ -11,7 +12,7 @@ const HIDDEN = [/^\.body\.props\.contracts\.\d+\.(client|party_context_label|par
 const RANDOM = /^\.cache: .*no-store.* <> "no-cache, private"$|notifications\.\d+\.time_ago: |^\.body\.props\.notifications\.notifications\.\d+\.id: |"(stage|f|c)_[a-z0-9]{8,10}" <> "(stage|f|c)_[a-z0-9]{8,10}"$/;
 const allow = (found) => found.filter((line) => {
   if (RANDOM.test(line)) return false;
-  const [, path, nest] = /^(\S+): (.*?) <> /.exec(line);
+  const [, path, nest] = /^(\S+): (.*?) <> /s.exec(line) ?? [];
   if (nest !== 'undefined' || !HIDDEN.some((p) => p.test(path))) return true;
   OMITTED.add(path.replace(/\.\d+/g, '.N').replace('.body.props.', ''));
   return false;
@@ -236,6 +237,40 @@ part('form', async (t) => {
   for (const [key, who] of [[203, 'salesa'], [203, 'clientsonly'], [203, 'worker'], [203, 'crmbranch'], [216, 'crmboss'], [212, 'crmboss'], [211, 'crmboss'], [217, 'crmboss'], [218, 'super']]) await put(key, { ...add, phone: phone(key), lead_status_id: 1 }, who);
 });
 
+const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, () => samePaper(people[who], path));
+/** Excel files leave Laravel as `public`: anyone between could keep them. */
+const sheet = (t, who, path) => t.test(`${path} as ${who}`, () => same(people[who], 'GET', path, { mode: 'html', tidy: refusal, allow: (found) => allow(found).filter((line) => !/^\.cache: "no-cache, private" <> "public"|^\.shell\.|دليل الحسابات\.1: undefined/.test(line)) }));
+/** Laravel refuses the technical office before it adds what every page carries. */
+const refusal = (body) => { const props = body?.props; if (props?.statusCode === 403) body.props = { type: props.type, message: props.message }; };
+part('papers', async (t) => {
+  both(`update client_boqs set notes=E'سطر\\nسطر & س', supervision_pct=7.5, discount=10.5, issued_at='2026-12-01' where client_id=210; update client_boq_items set sub_statement='بيان', notes='ن', extra='{"c_mine":"12.5"}' where id=(select min(id) from client_boq_items); update clients set project_names='["","مشروع"]', unit_area=120.5, activity_type='تشطيب', notes='ن & <i>', company='شركة' where id=210;
+    insert into client_boqs (tenant_id,client_id,number,status,admin_pct,vat_pct,discount,created_at,updated_at) values (1,209,null,'draft',10,14,0,now(),now()); insert into client_boq_items (client_boq_id,group_no,group_name,description,unit,qty,unit_price,sort,created_at,updated_at) select b.id, n, case n when 1 then 'اعمال  السباكة و العزل' else 'غير معروف' end, 'بند', 'م', 2.125, 33.335, n, now(), now() from client_boqs b, generate_series(1,2) n where client_id=209;
+    insert into module_settings (key,value,created_at,updated_at) values ('boq.notes',to_jsonb(E'ملاحظة\\n\\n0\\n أخرى '::text),now(),now()),('boq.intro','"مقدمة"',now(),now()),('boq.footer_phone','"010"',now(),now()),('boq.footer_email','"a@b.test"',now(),now()) on conflict (key) do update set value=excluded.value;`);
+  const some = 'sections[]=items&sections[]=taxes&sections[]=project';
+  const columns = (await people.super[0].send('GET', '/leads/209/boq')).body.props;
+  const views = async () => { for (const id of [210, 209, 205]) { for (const query of ['', `?${some}`, '?sections=items', '?sections[]=x']) await paper(t, 'super', `/leads/${id}/boq/export${query}`); await sheet(t, 'super', `/leads/${id}/boq/export?format=excel`); await sheet(t, 'super', `/leads/${id}/boq/export?format=EXCEL&${some}`); await paper(t, 'super', `/leads/${id}/boq/guide?format=view`); await paper(t, 'super', `/leads/${id}/boq/guide`); await sheet(t, 'super', `/leads/${id}/boq/guide?format=excel`); } };
+  await views();
+  await step(t, 'super', 'PUT', '/leads/209/boq/columns', { scope: 'boq', columns: [...columns.columns.map((c) => ({ ...c, visible: !['description', 'total'].includes(c.key) })), { key: 'c_mine', label: 'خاص', type: 'money', visible: true, default: '3' }].reverse() }, { look: null });
+  await step(t, 'super', 'PUT', '/leads/209/boq/columns', { scope: 'boq_guide', columns: [...columns.guideColumns.map((c) => ({ ...c, visible: c.key !== 'source' })), { key: 'c_x', label: 'خانة', type: 'text', visible: true, default: 'د' }] }, { look: null });
+  await views();
+  for (const who of ['accounts', 'tech', 'salesa', 'clientsonly', 'worker']) { for (const path of ['/leads/210/boq/guide?format=view', '/leads/210/boq/export?format=excel', '/leads/210/export?format=csv']) if (who !== 'salesa' || path.includes('guide')) await (path.includes('guide') ? view : sheet)(t, who, path); }
+  // The technical office works from its own pages, but for its stage and the BOQ.
+  for (const path of ['', '/210', '/210/edit', '/create', '/208/export']) await sheet(t, 'tech', `/leads${path}`);
+  for (const [id, path, body] of [[208, 'workflow/fields', { stage: 'materials' }], [208, 'workflow/complete', { stage: 'materials' }], [210, 'workflow/complete', { stage: 'offer' }], [210, 'workflow/end', { stage: 'offer' }], [208, 'notes', { note: 'x' }], [208, 'documents', {}]]) await step(t, 'tech', 'POST', `/leads/${id}/${path}`, body, { look: null });
+  for (const path of ['/leads/218/boq/export', '/leads/9999/boq/guide', '/leads/9999/export', '/leads/218/export']) await view(t, 'super', path);
+  for (const [id, who] of [[210, 'super'], [216, 'super'], [203, 'crmboss'], [201, 'admin'], [213, 'super']]) { await paper(t, who, `/leads/${id}/export?format=html`); await sheet(t, who, `/leads/${id}/export?format=excel`); }
+  await paper(t, 'super', '/leads/216/export');
+});
+part('offer', async (t) => {
+  const go = (who, id, body) => step(t, who, 'POST', `/leads/${id}/workflow/offer-sent`, body, { referer: `/leads/${id}` });
+  await go('accounts', 210, { channel: 'x' }); await go('accounts', 210, {}); await go('salesa', 210, {}); await go('accounts', 209, {}); await go('accounts', 211, {}); await go('worker', 210, {});
+  both("update price_quotes set total=0 where id=202; update clients set email='to@parity.test' where id=210"); await go('accounts', 210, {});
+  both('update price_quotes set total=99000.25 where id=202'); await go('accounts', 210, {}); await go('accounts', 210, {});
+  both("update client_assignments set meta='{}' where client_id=210 and stage='offer'; update price_quotes set status='draft' where id=202"); await go('super', 210, { channel: 'whatsapp' });
+  both(`update client_assignments set meta='{}' where client_id=210 and stage='offer'; insert into client_assignments (tenant_id,client_id,stage,user_id,assigned_at,completed_at,meta,created_at,updated_at) values (1,210,'meeting',210,now()-interval '9 day',now()-interval '8 day','{"cost_type":"boq"}',now(),now())`); await go('accounts', 210, {});
+  both("update contracts set client_id=210 where id=201"); await go('accounts', 210, {});
+});
+
 test('both wrote the same rows', () => {
   const plain = (table, drop = '') => `select to_jsonb(x) - '{created_at,updated_at${drop}}'::text[] from ${table} x`;
   const rows = {
@@ -246,7 +281,7 @@ test('both wrote the same rows', () => {
     documents: plain('client_documents', ',reviewed_at'), boqs: plain('client_boqs'), items: "select to_jsonb(x) - '{id,created_at,updated_at}'::text[] from client_boq_items x", journey: plain('client_journey_stages', ',completed_at'),
     users: "select id,name,email,role,status,tenant_id,permissions,portal_client_id,first_name,last_name,phone,must_change_password,portal_password_recoverable is null,email_verified_at is null from users order by id", roles: 'select user_id,role_id,assigned_by from user_role', events: plain('calendar_events'),
     notifications: "select notifiable_id,regexp_replace(data::text,'127.0.0.1:[0-9]+','P','g')::jsonb,read_at is null,count(*) from notifications group by 1,2,3",
-    audit: "select model_type,model_id,action,user_id,description,old_values::jsonb,new_values::jsonb,count(*) from audit_logs where action not in ('login','logout') and model_type<>'web_request' group by 1,2,3,4,5,6,7",
+    quotes: plain('price_quotes'), audit: "select model_type,model_id,action,user_id,description,old_values::jsonb,new_values::jsonb,count(*) from audit_logs where action not in ('login','logout') and model_type<>'web_request' group by 1,2,3,4,5,6,7",
   };
   const found = Object.entries(rows).flatMap(([name, text]) => {
     const [laravel, nest] = [LARAVEL_DB, NEST_DB].map((db) => sql(db, text).split('\n').sort());

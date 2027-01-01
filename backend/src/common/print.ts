@@ -35,6 +35,12 @@ export class PrintParts {
   /** The company's name as its papers carry it. */
   async office() { const { displayNameAr, displayName } = await this.branding(); return displayNameAr || (displayName ?? ''); }
 
+  /** What a paper of the company's own design needs: its name, logo and colours, first, second and third. */
+  async look() {
+    const colors = ((await this.branding()).colors ?? {}) as unknown as Record<string, string | undefined>;
+    return { office: await this.office(), logo: await this.logo(), colors: [colors.primary_color ?? '#1180ee', colors.secondary_color ?? '#0B2A6F', colors.accent_color ?? '#4AA3DF'] as const };
+  }
+
   async logo(): Promise<string | null> {
     const branding = await this.branding();
     const url = ['logoLightUrl', 'logoDarkUrl', 'logoUrl'].map((key) => branding[key]).find((address) => address && !address.startsWith('http'));

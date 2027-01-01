@@ -112,7 +112,7 @@ part('printed', async (t) => {
   both("update contracts set description=E'أولاً: النطاق\\n- توريد\\n1) تركيب\\n---\\nوصف عادي طويل & <b>',terms=E'البند الأول\\nنص الشرط:\\n• نقطة',title='المقر',location_link='https://maps.test/x',location_type='manual',start_date='2027-01-15',end_date='2028-03-20' where id in (425,431)");
   both("update contracts set start_date='2027-01-31',end_date='2027-02-28' where id=426"); both("update contracts set start_date='2027-01-31',end_date='2027-03-01',value=1234.56,currency='USD' where id=427");
   for (const id of [401, 421, 422, 424, 425, 426, 427, 428, 431, 433, 434]) await paper(t, 'signer', `${HOME}/${id}/print`);
-  for (const path of ['421/boq-document/preview', '421/boq-document/preview?edit=1', '422/boq-document/preview?edit=1', '437/boq-document/preview', '401/boq-document/preview', '421/boq-document/pdf', '437/boq-document/pdf']) await paper(t, 'signer', `${HOME}/${path}`);
+  for (const path of ['421/boq-document/preview', '421/boq-document/preview?edit=1', '422/boq-document/preview?edit=1', '437/boq-document/preview', '436/boq-document/preview', '401/boq-document/preview', '421/boq-document/pdf', '437/boq-document/pdf']) await paper(t, 'signer', `${HOME}/${path}`);
   await paper(t, 'reader', `${HOME}/421/boq-document/preview?edit=1`);
   for (const [who, path] of [['worker', '421/print'], ['worker', '421/boq-document/preview'], ['other', '421/print'], ['signer', '423/boq-document/preview'], ['signer', '423/boq-document/pdf'], ['signer', '99999/print']]) await view(t, who, `${HOME}/${path}`);
   const go = at(t, `${HOME}/421/boq-document`);
