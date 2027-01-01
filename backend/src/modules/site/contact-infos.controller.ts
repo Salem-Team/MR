@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { site_contact_infos as Info } from '@prisma/client';
 import type { Response } from 'express';
@@ -6,6 +6,7 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { called, Check, formBody, nullable, oneOf, required, string, text, wrongFields } from '../../common/fields';
 import { ValidationError } from '../../common/errors';
 import { float } from '../../common/numbers';
+import { latin, partsOf } from '../../web/branches';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { flagged } from '../inventory/lookups';
@@ -16,14 +17,6 @@ const HOME = '/site/contact-infos';
 const AREA = 'site.contact_infos';
 const TYPES = { email: 'البريد الإلكتروني', phone_mobile: 'موبايل', phone_landline: 'أرضي', branch: 'فرع / عنوان' };
 const OF_BRANCHES = ['slug', 'locality', 'governorate', 'telephone'];
-
-/** "street - area - governorate": the last two parts. */
-export function partsOf(address: string) {
-  const last = /(?:–|-)\s*([^–-]+)\s*$/u.exec(address);
-  if (!last) return { locality: '', governorate: '' };
-  return { locality: /(?:–|-)\s*([^–-]+)\s*$/u.exec(address.slice(0, last.index).trim())?.[1]?.trim() ?? '', governorate: last[1]!.trim() };
-}
-export const latin = (value: string) => slugOf(value, '-') || `branch-${createHash('md5').update(value).digest('hex').slice(0, 8)}`;
 
 /** Phones, mails and branches shown at the foot of every public page. Each branch has a page of its own at its slug. */
 @Controller('site/contact-infos')

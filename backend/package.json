@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.json && cp src/web/page.html src/web/route.umd.js dist/src/web/",
     "start": "node --enable-source-maps dist/src/main.js",
     "job": "node --enable-source-maps dist/src/job.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",

@@ -164,6 +164,22 @@ function loadApi() {
   };
 }
 
+/** What the page around the screens says: config/app.php, seo.php and broadcasting.php. */
+function loadSite() {
+  const { env } = process; const list = (name: string, fallback: string, by: string) => (env[name] ?? fallback).split(by).map((word) => word.trim()).filter(Boolean);
+  const live = (env.BROADCAST_ECHO_CLIENT ?? '').toLowerCase(); const mode = env.APP_ENV ?? 'production';
+  return {
+    mode, locale: env.APP_LOCALE || 'ar', description: env.BRAND_WEBSITE_DESCRIPTION ?? env.SEO_DEFAULT_DESCRIPTION ?? 'Business management platform.', keywords: env.SEO_DEFAULT_KEYWORDS ?? 'business management, services, consulting',
+    /** Whether the browser opens a live connection. null: when Reverb is set up, and never on a developer's machine. */
+    live: live && live !== 'null' ? ['1', 'true', 'on', 'yes'].includes(live) : ['local', 'testing'].includes(mode) ? false : null, reverb: env.BROADCAST_CONNECTION === 'reverb' && Boolean(env.REVERB_APP_KEY),
+    words: {
+      types: list('SEO_ORGANIZATION_SCHEMA_TYPES', 'Organization', ','), country: env.SEO_AREA_SERVED_COUNTRY ?? 'Egypt', knowsAbout: list('SEO_KNOWS_ABOUT', 'Business management|Operations|Customer service', '|'),
+      catalogue: env.SEO_OFFER_CATALOG_NAME ?? 'Services', services: list('SEO_SERVICE_CATALOG', 'Consulting|Operations|Support', '|'),
+    },
+    contact: { telephone: env.SEO_ORGANIZATION_TELEPHONE ?? '', email: env.SEO_ORGANIZATION_EMAIL ?? '', alternateNames: list('SEO_ORGANIZATION_ALTERNATE_NAMES', '', ','), pages: [env.SEO_FACEBOOK_URL, env.SEO_GOOGLE_BUSINESS_URL].filter(Boolean) },
+  };
+}
+
 export function loadEnv() {
   // Off in Laravel by default and not ported yet: starting without them would silently drop a protection.
   const on = (name: string, off: string[]) => !off.includes((process.env[name] ?? '').toLowerCase());
@@ -188,6 +204,7 @@ export function loadEnv() {
     /** Where new files of projects go: Laravel's "local" disk, or "public". */
     attachmentsDisk: process.env.PROJECT_ATTACHMENTS_DISK || 'local',
     api: loadApi(),
+    site: loadSite(),
     broadcast: loadBroadcast(),
     mail: loadMail(),
     schedule: loadSchedule(),

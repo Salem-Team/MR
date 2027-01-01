@@ -17,6 +17,11 @@ export function deniesPermission(company: Company | null, slug: string): boolean
   return owners.length > 0 && !owners.some((key) => company.modules.includes(key));
 }
 
+/** Which paths the company's modules open, for the menu of the screens. */
+export const pathRules = (company: Company): Record<string, boolean> => Object.fromEntries([
+  ...catalogue.flatMap(([key, module]) => module.paths.map((path): [string, boolean] => [path, company.modules.includes(key)])), ...rules.server_paths.map((path): [string, boolean] => [path, false]), ...rules.core_paths.map((path): [string, boolean] => [path, true]),
+]);
+
 /** The longest matching prefix decides. */
 export function deniesPath(company: Company | null, path: string): boolean {
   if (!company) return false;

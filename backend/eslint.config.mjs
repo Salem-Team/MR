@@ -1,6 +1,6 @@
 import tseslint from 'typescript-eslint';
 
-export default tseslint.config(...tseslint.configs.recommendedTypeChecked, {
+export default tseslint.config({ ignores: ['src/web/route.umd.js'] }, ...tseslint.configs.recommendedTypeChecked, {
   languageOptions: { parserOptions: { project: './tsconfig.json', tsconfigRootDir: import.meta.dirname } },
 }, {
   // @Res() tells Nest the handler answers by itself, even when it never touches the object.

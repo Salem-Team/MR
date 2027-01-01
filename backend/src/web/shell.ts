@@ -1,8 +1,16 @@
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
+import names from '../auth/registry.json';
+import { context, web } from '../common/context';
+import { secondText, wallClockNow } from '../common/dates';
 import { ENV, Env } from '../config/env';
-import { web } from '../common/context';
+import { Databases } from '../prisma/databases';
+import { deniesPermission, pathRules } from '../tenancy/tenancy';
+import { Branch, branchesOf } from './branches';
+import { Brand, brandOf, CompanyLook, cssVariables } from './brand';
+import routes from './routes.json';
 
 export interface PageObject { component: string; props: Record<string, unknown>; url: string; version: string }
 interface Shell { html: string; headers: Record<string, string>; nonce: string; page: PageObject; readAt: number;
@@ -10,21 +18,37 @@ interface Shell { html: string; headers: Record<string, string>; nonce: string; 
   organization: Record<string, unknown>;
 }
 
-const HEADERS = ['x-frame-options', 'x-content-type-options', 'x-xss-protection', 'referrer-policy', 'permissions-policy', 'content-security-policy', 'strict-transport-security'];
 const MAX_AGE = 30_000;
 
 export const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]!);
-const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|#0?39);/g, (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[name] ?? "'");
+/** JSON that is safe inside a script, as Laravel's @json writes it. */
+const inScript = (value: unknown) => JSON.stringify(value).replace(/\\(.)/g, (pair: string, letter: string) => (letter === '"' ? '\\u0022' : pair)).replaceAll('/', '\\/')
+  .replace(/[<>&'\u007f-\uffff]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`);
+/** Search engines get no empty facts. */
+const known = (node: Record<string, unknown>) => Object.fromEntries(Object.entries(node).filter(([, value]) => value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)));
+const LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'];
+/** What a company with its own colours puts over the opening picture: its logo may have any shape. */
+const ownSplash = (color: string) => `
+            #app-splash { background: #fff; }
+            .app-splash-mark img { border-radius: 0; padding: 22%; object-fit: contain; }
+            .app-splash-mark::before { border-color: rgb(0 0 0 / .1); box-shadow: none; }
+            .app-splash-mark::after { background: conic-gradient(transparent 280deg, ${color} 350deg, transparent); }`;
+const NOT_BUILT = `
+        <div id="vite-setup-required" class="app-vite-setup-required"><span>نفّذ npm run build ثم حدّث الصفحة.</span></div>`;
 
 /**
- * The HTML around every screen, and the values that depend on the host only (name, colours, contact details).
- * shortcut: read from Laravel's sign-in page and reused for 30 seconds, build it here when Laravel is retired.
+ * The HTML around every screen, and the values that depend on the host only (name, colours, contact details): app.blade.php, SecurityHeaders and the host's part of HandleInertiaRequests.
+ * Reused for 30 seconds: the files and rows behind it hardly ever change.
  */
 @Injectable()
 export class ShellService {
   private readonly shells = new Map<string, Promise<Shell>>();
 
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  private readonly template = readFileSync(join(__dirname, 'page.html'), 'utf8');
+  /** The route() function of the screens, from the package that Laravel uses. */
+  private readonly routeFunction = readFileSync(join(__dirname, 'route.umd.js'), 'utf8');
+
+  constructor(@Inject(ENV) private readonly env: Env, private readonly databases: Databases) {}
 
   async current(): Promise<Shell> {
     const { origin } = web();
@@ -60,30 +84,92 @@ export class ShellService {
   }
 
   private async read(origin: string): Promise<Shell> {
-    const target = new URL('/login', this.env.legacyUrl);
-    const { protocol, host } = new URL(origin);
-    const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
-    const { html, headers } = await new Promise<{ html: string; headers: Record<string, string> }>((resolve, reject) => {
-      const req = send(target, { headers: { host, accept: 'text/html', 'x-forwarded-host': host, 'x-forwarded-proto': protocol.slice(0, -1) }, timeout: 10_000 }, (res) => {
-        const parts: Buffer[] = [];
-        res.on('data', (part: Buffer) => parts.push(part));
-        res.on('error', reject);
-        res.on('end', () => {
-          if (res.statusCode !== 200) return reject(new Error(`Laravel answered ${res.statusCode} for the page layout`));
-          resolve({
-            html: Buffer.concat(parts).toString('utf8'),
-            headers: Object.fromEntries(HEADERS.flatMap((name) => (typeof res.headers[name] === 'string' ? [[name, res.headers[name]]] : []))),
-          });
-        });
-      });
-      req.on('timeout', () => req.destroy(new Error('Laravel took too long to send the page layout')));
-      req.on('error', reject);
-      req.end();
+    const { company, db } = context(); const { site, laravelPath, schedule: { companyUrl, appUrl }, platform } = this.env;
+    const { hostname, port } = new URL(origin);
+    const [look, stored, infos, section] = await Promise.all([
+      company && this.databases.registry().$queryRaw<CompanyLook[]>`select name, slug, domain, logo_path, primary_color, secondary_color, accent_color from platform_tenants where slug = ${company.slug}`.then(([row]) => row ?? null),
+      company ? null : db.platform_brands.findFirst({ where: { is_default: true }, orderBy: { id: 'asc' } }),
+      db.site_contact_infos.findMany({ where: { is_active: true }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] }),
+      db.blog_section_settings.findUnique({ where: { id: 1n }, select: { section_label: true } }),
+    ]);
+    const host = look ? look.domain || `${look.slug}.${platform!.apex}` : '';
+    const url = look ? `${companyUrl.scheme}://${host}${companyUrl.port && `:${companyUrl.port}`}` : appUrl;
+    const brand = brandOf(laravelPath, { company: look, host, stored });
+    const name = site.locale.startsWith('ar') ? brand.displayNameAr : brand.displayName;
+    const description = brand.websiteDescription || site.description;
+    const logo = /^(?:https?:|data:)/.test(brand.logoLightUrl) ? brand.logoLightUrl : `${brand.domain ? (/^https?:\/\//i.test(brand.domain) ? brand.domain : `https://${brand.domain}`).replace(/\/+$/, '') : origin}${brand.logoLightUrl}`;
+    const organization = this.organization(url, name, description, logo, branchesOf(infos.filter((info) => info.type === 'branch'), name), look !== null);
+    const { tags, mode, version } = this.scripts(origin, hostname);
+    const nonce = randomBytes(16).toString('base64');
+    const words: Record<string, string> = {
+      lang: site.locale.replaceAll('_', '-'), dir: ['ar', 'he', 'fa', 'ur'].includes(site.locale) ? 'rtl' : 'ltr', name, title: brand.websiteTitle, description, keywords: site.keywords, theme: brand.colors.theme_color_dark ?? brand.colors.secondary_color ?? '#0B2A6F',
+      favicon: brand.faviconUrl, logo, origin, mode, now: secondText(wallClockNow(this.env.timezone)), mark: look ? brand.logoLightUrl : `${origin}/branding/logo-splash.png`,
+    };
+    const html = Object.entries({
+      ...Object.fromEntries(Object.entries(words).map(([key, value]) => [key, escape(value)])), live: String(site.live ?? (!look && site.reverb)), organization: inScript({ ...organization, '@context': 'https://schema.org' }), colors: cssVariables(brand.colors),
+      keep: this.env.debug ? '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">' : '<meta http-equiv="Cache-Control" content="public, max-age=3600">',
+      routes: `const Ziggy=${inScript({ url: origin, port: port ? Number(port) : null, defaults: {}, routes })};${this.routeFunction}`, scripts: tags, splash: look ? ownSplash(brand.colors.primary_color!) : '', missing: tags ? '' : NOT_BUILT, nonce,
+    }).reduce((page, [key, value]) => page.replaceAll(`{{${key}}}`, () => value), this.template);
+    return { html, headers: this.headers(hostname, url, nonce), nonce, page: { component: '', url: '', version, props: this.props(brand, name, infos, section?.section_label) }, organization, readAt: Date.now() };
+  }
+
+  private props(brand: Brand, name: string, infos: { id: bigint; type: string; label: string | null; value: string; value_extra: string | null; slug: string | null; locality: string | null; governorate: string | null; telephone: string | null }[], section?: string | null): Record<string, unknown> {
+    const { company } = context(); const { site } = this.env;
+    return {
+      appName: name, branding: brand, locale: site.locale, seo: { site_name: brand.websiteTitle, default_description: brand.websiteDescription || site.description, default_keywords: site.keywords },
+      footer_contact_infos: infos.map(({ id, type, label, value, value_extra, slug, locality, governorate, telephone }) => ({ id: Number(id), type, label, value, value_extra, slug, locality, governorate, telephone })),
+      blog_section: { section_label: section?.trim() || 'مقالات الموقع' }, ...(company && { tenant_modules: { paths: pathRules(company), denied: Object.keys(names).filter((slug) => deniesPermission(company, slug)) } }),
+    };
+  }
+
+  /** What the company tells search engines about itself. SeoService::organizationNode. */
+  private organization(url: string, name: string, description: string, logo: string, branches: Branch[], isOwn: boolean) {
+    const { words, contact } = this.env.site; const base = url.replace(/\/+$/, ''); const [first] = branches;
+    const { telephone, email, alternateNames, pages } = isOwn ? { telephone: '', email: '', alternateNames: [], pages: [] } : contact;
+    return known({
+      '@type': words.types.length === 1 ? words.types[0] : words.types, '@id': `${base}/#organization`, name, alternateName: alternateNames, description, url: base && `${base}/`, logo, image: logo, telephone, email, sameAs: pages,
+      areaServed: { '@type': 'Country', name: words.country }, knowsAbout: words.knowsAbout,
+      hasOfferCatalog: { '@type': 'OfferCatalog', name: words.catalogue, itemListElement: words.services.map((service) => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: service } })) },
+      address: first && { '@type': 'PostalAddress', streetAddress: first.address, addressLocality: first.locality, addressRegion: first.governorate, addressCountry: 'EG' },
+      contactPoint: known({ '@type': 'ContactPoint', contactType: 'customer service', availableLanguage: ['Arabic', 'English'], telephone, email }),
+      subOrganization: branches.map(({ slug }) => ({ '@id': `${base}/locations/${slug}#localbusiness` })),
     });
-    const data = /<div id="app" data-page="([^"]*)"/.exec(html)?.[1];
-    const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];
-    if (!data || !nonce) throw new Error('Laravel sent a page layout without its data or nonce');
-    const { '@context': _, ...organization } = JSON.parse(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<string, unknown>;
-    return { html, headers, nonce, page: JSON.parse(unescape(data)) as PageObject, organization, readAt: Date.now() };
+  }
+
+  /** The built front end, or the development server while public/hot says that it runs. */
+  private scripts(origin: string, hostname: string): { tags: string; mode: string; version: string } {
+    const folder = join(this.env.laravelPath, 'public');
+    const script = (src: string) => `<script type="module" src="${src}" nonce="{{nonce}}"></script>`;
+    if (existsSync(join(folder, 'hot'))) {
+      const server = readFileSync(join(folder, 'hot'), 'utf8').trim();
+      return { tags: script(`${server}/@vite/client`) + script(`${server}/resources/js/main.js`), mode: 'dev', version: 'dev' };
+    }
+    const path = join(folder, 'build/manifest.json');
+    if (!existsSync(path)) return { tags: '', mode: 'build', version: LOCAL.includes(hostname) || this.env.debug ? 'dev' : '' };
+    const text = readFileSync(path); const files = JSON.parse(text.toString()) as Record<string, { file: string; css?: string[]; imports?: string[] } | undefined>;
+    const main = files['resources/js/main.js']!; const parts = [main, ...(main.imports ?? []).map((name) => files[name]!)];
+    const at = (file: string) => `${origin}/build/${file}`;
+    const sheets = [...new Set(parts.flatMap((part) => part.css ?? []))].map((file) => `<link rel="stylesheet" href="${at(file)}" nonce="{{nonce}}" />`); const all = files['style.css']?.file;
+    return {
+      tags: [...parts.map(({ file }) => `<link rel="modulepreload" as="script" href="${at(file)}" nonce="{{nonce}}" />`), ...sheets, script(at(main.file)), ...(all ? [`<link rel="stylesheet" href="${at(all)}" crossorigin>`] : [])].join(''),
+      mode: 'build', version: createHash('md5').update(text).digest('hex'),
+    };
+  }
+
+  /** App\Http\Middleware\SecurityHeaders. On this machine itself the development server's scripts are let in. */
+  private headers(hostname: string, url: string, nonce: string): Record<string, string> {
+    const { mode } = this.env.site; const isLocal = mode === 'local' || LOCAL.includes(hostname);
+    const styles = `'self' 'unsafe-inline' 'unsafe-hashes'`; const vite = 'http://localhost:5173 http://127.0.0.1:5173';
+    const scripts = isLocal ? `'self' 'unsafe-inline' 'unsafe-eval' ${vite} https: http:` : `'self' 'nonce-${nonce}' 'strict-dynamic' https: http:`;
+    const policy = {
+      'default-src': `'self'`, 'script-src': scripts, 'script-src-elem': scripts.replace(` 'unsafe-eval'`, ''), 'connect-src': isLocal ? `'self' wss: ws: ${vite} ${vite.replaceAll('http:', 'ws:')} https: http:` : `'self' https: http: wss: ws:`,
+      'style-src': `${styles} https: http:`, 'style-src-elem': `${styles}${isLocal ? ` ${vite}` : ''} https: http:`, 'img-src': `'self' data: blob: https: http:`, 'font-src': `'self' data: https://fonts.bunny.net https: http:`,
+      'frame-src': `'self' https://www.openstreetmap.org https://www.google.com`, 'frame-ancestors': isLocal ? '*' : `'self'`, 'base-uri': `'self'`, 'form-action': `'self'`, ...(!isLocal && { 'worker-src': `'self' blob:` }),
+    };
+    return {
+      ...(mode !== 'local' && { 'x-frame-options': 'SAMEORIGIN' }), 'x-content-type-options': 'nosniff', 'x-xss-protection': '1; mode=block', 'referrer-policy': 'strict-origin-when-cross-origin',
+      'permissions-policy': 'accelerometer=(), camera=(self), geolocation=(self), gyroscope=(), magnetometer=(), microphone=(self), payment=(), usb=()', 'content-security-policy': Object.entries(policy).map(([name, value]) => `${name} ${value}`).join('; '),
+      ...(mode === 'production' && url.startsWith('https:') && { 'strict-transport-security': 'max-age=31536000; includeSubDomains; preload' }),
+    };
   }
 }

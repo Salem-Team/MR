@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { site_services as Service } from '@prisma/client';
 import { text } from '../../common/fields';
 import { ENV, Env } from '../../config/env';
+import { Branch, branchesOf } from '../../web/branches';
 import { ShellService } from '../../web/shell';
-import { latin, partsOf } from './contact-infos.controller';
 import { IN_ORDER, SiteContent } from './site';
 
 /** Takes two places, as mb_strwidth counts them. */
@@ -24,7 +24,6 @@ export const stripTags = (value: string) => value.replace(/<!--[\s\S]*?(?:-->|$)
 /** The words of an HTML text on one line. */
 export const wordsOf = (html: string | null) => stripTags(html ?? '').replace(/[ \t\n\v\f\r]+/g, ' ').trim();
 
-export interface Branch { id: number; slug: string; label: string; address: string; locality: string; governorate: string; map_url: string | null; telephone: string | null; latitude: null; longitude: null; search_keywords: string[] }
 export interface Seo { title: string; description: string; keywords: string; canonicalPath: string; coverImageUrl?: string | null }
 type Node = Record<string, unknown>;
 type Crumb = [name: string, path: string];
@@ -53,16 +52,7 @@ export class SeoService {
     ]);
     const { branding, seo } = page.props as { branding?: { websiteDescription?: string }; seo?: { site_name?: string; default_keywords?: string } };
     const name = text(organization.name);
-    const branches = rows.map((row, at): Branch => {
-      const address = row.value.trim();
-      const parts = partsOf(address);
-      const label = row.label?.trim() ?? '';
-      return {
-        id: Number(row.id), slug: row.slug?.trim() || `${latin(parts.locality || label || `branch-${at + 1}`)}${parts.governorate && `-${latin(parts.governorate)}`}`, label: label || `فرع ${name}`, address,
-        locality: row.locality?.trim() || parts.locality, governorate: row.governorate?.trim() || parts.governorate, map_url: row.value_extra?.trim() || null, telephone: row.telephone?.trim() || null, latitude: null, longitude: null, search_keywords: [],
-      };
-    });
-    return new CompanySeo(this.env.seo, organization, name, branches, seo?.site_name || name, branding?.websiteDescription ?? '', seo?.default_keywords ?? '');
+    return new CompanySeo(this.env.seo, organization, name, branchesOf(rows, name), seo?.site_name || name, branding?.websiteDescription ?? '', seo?.default_keywords ?? '');
   }
 }
 

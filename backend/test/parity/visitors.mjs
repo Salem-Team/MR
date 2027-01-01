@@ -58,7 +58,7 @@ export class Visitor {
       cookies: set.map((c) => c.replace(/=[^;]*/, '').replace(/expires=[^;]*;? ?/i, '').replace('=28799', '=28800').toLowerCase()).sort(),
       file: res.headers.get('content-disposition') && decodeURIComponent(/filename\*=utf-8''([^;]*)/i.exec(res.headers.get('content-disposition'))?.[1] ?? /filename="?([^";]*)/.exec(res.headers.get('content-disposition'))?.[1] ?? '').replace(/\d/g, '0'),
       body: sheet ? sheetsOf(bytes) : pdf ? bytes.subarray(0, 5).toString() : clean(type.includes('json') && text ? JSON.parse(text) : isPage ? pageOf(text) : res.status >= 300 && res.status < 400 ? null : text, this.base),
-      shell: isPage ? text.replace(/data-page="[^"]*"/, '').replace(/nonce="[^"]*"|var n = "[^"]*"|data-built-at="[^"]*"|"port":\d+/g, '').replaceAll(this.base.replaceAll('/', '\\/'), 'BASE').replace(/(csrf-token" content=")[^"]*/, '$1').replaceAll(this.base, 'BASE').split('\n') : null,
+      shell: isPage ? text.replace(/data-page="[^"]*"/, '').replace(/nonce="[^"]*"|var n = "[^"]*"|data-built-at="[^"]*"|"port":(?:\d+|null)/g, '').replace(/"platform\.[^"]*":\{(?:[^{}]|\{[^{}]*\})*\},/g, '').replace(/>\s+</g, '><').replaceAll(this.base.replaceAll('/', '\\/'), 'BASE').replace(/(csrf-token" content=")[^"]*/, '$1').replaceAll(this.base, 'BASE').split('\n').map((line) => line.trim()).filter(Boolean) : null,
       nest: !res.headers.get('x-powered-by')?.includes('PHP'),
     };
   }
