@@ -8,6 +8,8 @@ import { date, eachOf, every, exists, formBody, list, nullable, oneOf, parseDay,
 import { float } from '../../common/numbers';
 import { Message, NotificationsService } from '../../common/notifications.service';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
+import { PublicFiles } from '../../common/public-files';
+import { storedAs, Upload } from '../../common/uploads';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, RedirectTo, Refused } from '../../web/web-errors';
@@ -194,12 +196,12 @@ export class TasksController {
   }
 }
 
-/** What the page of a task does without leaving it. Files stay in Laravel. */
+/** What the page of a task does without leaving it; its files and the rest are in TaskPartsController. */
 @Controller('api/tasks/:id')
 @Screen('signed-in')
 export class TaskActionsController {
   constructor(
-    private readonly web: WebService, private readonly projects: Projects, private readonly tasks: Tasks, private readonly records: ClientRecords, private readonly notifications: NotificationsService,
+    private readonly web: WebService, private readonly projects: Projects, private readonly tasks: Tasks, private readonly records: ClientRecords, private readonly notifications: NotificationsService, private readonly files: PublicFiles,
   ) {}
 
   @Post('subtasks') @RequirePermission(CREATE)
@@ -254,7 +256,6 @@ export class TaskActionsController {
     return this.web.back({});
   }
 
-  /** A message without files; one with files goes to Laravel. */
   @Post('comments') @RequirePermission(VIEW)
   async comment(@Param('id') id: string, @Res() _res: Response) {
     const task = await this.tasks.open(id);
@@ -265,7 +266,8 @@ export class TaskActionsController {
     const content = typeof body.content === 'string' ? body.content : '';
     const isPlace = [body.location_lat, body.location_lng].every((value) => text(value) !== '' && Number.isFinite(Number(value)));
     if (isPlace && (Math.abs(float(body.location_lat)) > 90 || Math.abs(float(body.location_lng)) > 180)) throw new ValidationError({ content: ['الموقع غير صحيح.'] });
-    if (!content && !isPlace) {
+    const files = [...(body.files instanceof Upload ? [body.files] : Object.values((body.files ?? {}) as Record<string, unknown>)).map((one) => ['file', one] as const), ...['voice', 'image', 'video'].map((kind) => [kind, body[kind]] as const)].filter((pair): pair is [string, Upload] => pair[1] instanceof Upload);
+    if (!content && !isPlace && !files.length) {
       const message = 'أضف نصاً أو مرفقاً أو موقعاً.';
       return wantsJson ? this.web.json({ message }, 422) : this.web.backWithErrors({ content: [message] });
     }
@@ -274,6 +276,12 @@ export class TaskActionsController {
       const added = await work.tx.task_comments.create({ data: {
         task_id: task.id, user_id: currentUser().id, content, type: text(body.type).slice(0, 20) || 'text', ...(isPlace ? { location_lat: float(body.location_lat), location_lng: float(body.location_lng), location_label: text(body.location_label).slice(0, 500) || null } : {}), created_at: now, updated_at: now,
       } });
+      const folder = `task-comment-attachments/${task.id}/${added.id}`;
+      for (const [kind, sent] of files) {
+        const filename = storedAs(sent);
+        work.undo!.push(() => this.files.remove(`${folder}/${filename}`));
+        await work.tx.task_comment_attachments.create({ data: { task_comment_id: added.id, file_path: await this.files.keep(sent, folder, filename), original_filename: sent.name, mime_type: sent.mime, file_size: BigInt(sent.size), type: kind, created_at: now, updated_at: now } });
+      }
       await this.tasks.log(work, task.id, 'comment_added', null, 'تم إضافة تعليق');
       await this.tasks.logForClient(work, task, 'task_comment_added', `تم إضافة تعليق على المهمة: ${task.name}`, ['TaskComment', added.id], null);
     });

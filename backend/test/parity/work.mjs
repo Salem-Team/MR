@@ -1,9 +1,12 @@
 // Projects and tasks: every screen as each kind of user, every change, and the rows it left. Needs seed-work.sql.
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NOTIFICATIONS, part, sameRows, visits } from './steps.mjs';
 import { NEST_DB, sql } from './visitors.mjs';
 
 // Laravel lists these in no order of its own, and offers the people of every company to choose from: ours only offers the user's own.
+/** A stored file's name without the time and the letters that each server makes up. */
+const bareName = (column) => `regexp_replace(${column},'[0-9]+_[A-Za-z0-9]+\\.','N.')`;
 const own = Object.groupBy(sql(NEST_DB, 'select id,tenant_id from users').split('\n').map((row) => row.split('|')), ([, tenant]) => tenant);
 const byId = (rows) => Array.isArray(rows) && rows.sort((a, b) => (a.id ?? a) - (b.id ?? b));
 const tidyFor = (who) => (body) => {
@@ -12,14 +15,22 @@ const tidyFor = (who) => (body) => {
   const ours = new Set(own[who === 'other' ? 2 : 1].map(([id]) => +id));
   for (const project of props.projects?.data ?? []) { byId(project.tasks); byId(project.team_members); }
   byId(props.project_form?.team_member_ids); byId(props.project?.team_members);
-  byId(props.task?.activities); byId(props.task?.attachments); byId(props.task?.subtasks); props.attachmentsAnalysis?.sort((a, b) => a.attachment_id - b.attachment_id);
+  byId(props.task?.activities); byId(props.task?.attachments); byId(props.task?.subtasks); props.task?.subtasks?.forEach((part) => byId(part.attachments)); props.attachmentsAnalysis?.sort((a, b) => a.attachment_id - b.attachment_id);
   byId(props.issueForm?.items); if (Array.isArray(props.projects)) byId(props.projects);
   props.resources?.sort?.((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
   // Laravel offers another company's assets and items here.
   if (who === 'other') { delete props.assignForm; delete props.issueForm; }
   for (const [holder, key] of [[props.project_form, 'users'], [props, 'designUsers']]) if (holder?.[key]) holder[key] = holder[key].filter(({ id }) => ours.has(id));
 };
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/] });
+const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/,
+  // Each server makes up its own file names, and ours says why a file is too big.
+  /^\.body\.(attachment|props\.task\.(attachments|subtasks\.\d+\.attachments)\.\d+)\.filename: "\d+_/, /^\.body\.(props\.)?(flash\.)?errors\.file(\.0)?: "يجب ألا يتجاوز حجم file/,
+  // Laravel refuses with a bare page. Ours goes back to the screen and says it there.
+  /^\.(status: 303 <> 403|location: "BASE\/work\/tasks\/\d+" <> null|body: null <> "<!DOCTYPE html>.*|body\.props\.flash\.error: "ليس لديك صلاحية تنفيذ هذا الإجراء\." <> null)$/s,
+  // A file that is shown carries its name, and no cache on the way keeps it for others.
+  /^\.(file: "(عقد\.pdf|b\.png)" <> "(|Ø.*)"|cache: "no-cache, private" <> "public")$/,
+  // Laravel leaves the task's name out.
+  /^\.body\.props\.recentActivity\.\d+\.title: "تم تحديث المهمة: .*" <> "تم تحديث المهمة: "$/]  });
 const view = (t, who, path, mode = 'inertia', more = () => {}) => seen(t, who, path, mode, (body) => { tidyFor(who)(body); more(body?.props); });
 test('sign in', () => enter('director', 'pm', 'crew', 'blindpm', 'looker', 'lead1', 'tasker', 'super', 'other', 'worker'));
 const everyone = () => Object.keys(people);
@@ -96,13 +107,87 @@ part('work', async (t) => {
   await go('looker', 'POST', '/work/tasks/complete-all', {}); await go('crew', 'POST', '/work/tasks/complete-all', { project_id: 401 }); await go('director', 'POST', '/work/tasks/complete-all', { search: 'مهمة', status: 'todo' }); await go('director', 'POST', '/work/tasks/complete-all', { overdue: true }); await go('director', 'POST', '/work/tasks/complete-all', {});
 });
 
-sameRows({
+const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const TASK = '/work/tasks/401';
+const sendTo = (t, home = TASK) => (who, method, path, body = {}, files = undefined, mode = undefined) => step(t, who, method, `/api/tasks/${path}`, body, { referer: home, look: home, files, mode });
+const FILES_SENT = [{ file: ['عقد.pdf', PDF] }, { file: ['b.png', PNG] }, { file: ['a.exe', 'MZ\0\0'] }, { file: ['big.pdf', PDF + ' '.repeat(10_500_000)] }, { file: ['كدب.pdf', PNG] }, undefined];
+/** Neither server gives this file. Laravel answers with a bare page, ours with the system's own. */
+const closed = (t, who, path) => t.test(`${path} is closed to ${who}`, async () => {
+  const [laravel, nest] = await Promise.all(people[who].map((visitor) => visitor.send('GET', path, { mode: 'html' })));
+  assert.ok(laravel.status >= 400 && (nest.status === laravel.status || (nest.status === 302 && nest.location.includes('/unauthorized'))), `${nest.status} <> ${laravel.status}`);
+});
+part('files', async (t) => {
+  const go = sendTo(t);
+  for (const files of FILES_SENT) await go('director', 'POST', '401/attachments', {}, files);
+  for (const who of ['crew', 'looker', 'tasker', 'other', 'worker']) await go(who, 'POST', '401/attachments', {}, FILES_SENT[0]);
+  await go('director', 'POST', '407/attachments', {}, FILES_SENT[0]); await go('director', 'POST', '401/attachments', {}, FILES_SENT[1], 'json');
+  for (const how of ['view', 'download']) { await view(t, 'director', `/api/tasks/401/attachments/10001/${how}`, 'html'); for (const who of ['looker', 'other', 'worker']) await closed(t, who, `/api/tasks/401/attachments/10001/${how}`); }
+  await view(t, 'director', '/api/tasks/401/attachments/10002/view', 'html');
+  for (const path of ['401/attachments/403/view', '401/attachments/99999/view', '402/attachments/10001/download', '401/attachments/401/view']) await closed(t, 'director', `/api/tasks/${path}`);
+  await view(t, 'director', TASK);
+  for (const [who, path] of [['looker', '401/attachments/10001'], ['tasker', '401/attachments/10001'], ['director', '402/attachments/10001'], ['director', '401/attachments/403'], ['director', '401/attachments/10001'], ['director', '401/attachments/10001'], ['crew', '401/attachments/401']]) await go(who, 'DELETE', path);
+});
+part('pieces', async (t) => {
+  const go = sendTo(t);
+  const good = { title: 'اسم جديد', assigned_to: 242, government_entity: 'جهة', city: 'مدينة' };
+  for (const [who, path, body] of [['looker', 401, good], ['director', 401, good], ['director', 401, good], ['director', 402, { title: 'بس الاسم' }], ['director', 403, { ...good, assigned_to: 243, city: '' }], ['crew', 403, { ...good, assigned_to: '' }], ['director', 401, {}], ['director', 401, { title: 'n'.repeat(256), assigned_to: 99999, city: 'n'.repeat(256), government_entity: 5 }], ['director', 401, { ...good, assigned_to: 246 }], ['director', 404, good], ['director', 99999, good], ['director', 402, { ...good, assigned_to: 241 }]]) await go(who, 'PUT', `401/subtasks/${path}`, body);
+  for (const files of FILES_SENT) await go('director', 'POST', '401/subtasks/402/attachments', {}, files);
+  await go('looker', 'POST', '401/subtasks/402/attachments', {}, FILES_SENT[0]); await go('director', 'POST', '401/subtasks/404/attachments', {}, FILES_SENT[0]);
+  const page = '401/subtasks/402/attachments';
+  for (const how of ['download', 'view']) await view(t, 'director', `/api/tasks/${page}/5001/${how}`, 'html');
+  for (const [who, path] of [['looker', `${page}/5001/view`], ['director', '401/subtasks/401/attachments/5001/view'], ['director', `${page}/99999/view`], ['director', '401/subtasks/401/attachments/401/download']]) await closed(t, who, `/api/tasks/${path}`);
+  for (const [who, path] of [['looker', `${page}/5001`], ['director', '401/subtasks/401/attachments/5001'], ['director', `${page}/5001`], ['director', `${page}/5001`]]) await go(who, 'DELETE', path);
+  for (const [who, id] of [['looker', 403], ['crew', 403], ['director', 404], ['director', 402], ['director', 402], ['super', 401]]) await go(who, 'DELETE', `401/subtasks/${id}`);
+});
+part('messages', async (t) => {
+  const go = sendTo(t);
+  const sound = ['صوت.webm', Buffer.from('1a45dfa3934282847765626d', 'hex')];
+  for (const [who, body, files] of [['director', { content: ' مع ملف ' }, { 'files[]': ['عقد.pdf', PDF] }], ['crew', { content: '' }, { 'files[]': [['a.pdf', PDF], ['b.png', PNG]] }], ['crew', { type: 'voice' }, { voice: sound }], ['pm', { type: 'image' }, { image: ['b.png', PNG] }], ['pm', { type: 'video' }, { video: ['c.mp4', Buffer.from('000000186674797069736f6d', 'hex')] }], ['director', { content: 'كله' }, { 'files[]': ['a.txt', 'hello'], image: ['b.png', PNG] }], ['looker', { content: 'x' }, { 'files[]': ['a.pdf', PDF] }]]) await go(who, 'POST', '401/comments', body, files);
+  await view(t, 'crew', '/api/tasks/401/comments/10001/attachments/5001/view', 'html'); await view(t, 'director', '/api/tasks/401/comments/10001/attachments/5001/download', 'html');
+  for (const [who, path] of [['looker', '10001/attachments/5001/view'], ['tasker', '10001/attachments/5001/view'], ['director', '401/attachments/5001/view'], ['director', '404/attachments/401/view'], ['director', '10001/attachments/99999/view']]) await closed(t, who, `/api/tasks/401/comments/${path}`);
+  for (const [who, id, body] of [['crew', 401, { content: 'مش بتاعته' }], ['director', 401, { content: ' اتعدل ' }], ['director', 401, {}], ['director', 401, { content: 5 }], ['super', 403, { content: 'من المدير' }], ['looker', 401, { content: 'x' }], ['director', 99999, { content: 'x' }]]) await go(who, 'PUT', `401/comments/${id}`, body);
+  await go('director', 'PUT', '402/comments/401', { content: 'x' });
+  for (const [who, id] of [['crew', 401], ['looker', 401], ['director', 401], ['director', 401], ['crew', 10002], ['super', 403]]) await go(who, 'DELETE', `401/comments/${id}`);
+});
+part('links', async (t) => {
+  const go = sendTo(t);
+  for (const [who, body] of [['looker', { tag_id: 402 }], ['director', { tag_id: 402 }], ['director', { tag_id: 402 }], ['crew', { tag_id: 401 }], ['director', {}], ['director', { tag_id: 99999 }]]) await go(who, 'POST', '401/tags', body);
+  for (const [who, id] of [['looker', 401], ['director', 401], ['director', 401], ['director', 99999], ['crew', 402]]) await go(who, 'DELETE', `401/tags/${id}`);
+  for (const [who, task, body] of [['looker', 401, { depends_on_task_id: 402 }], ['director', 401, { depends_on_task_id: 402 }], ['crew', 401, { depends_on_task_id: 405 }], ['crew', 401, { depends_on_task_id: 404 }], ['director', 401, { depends_on_task_id: 99999 }], ['director', 401, {}], ['director', 404, { depends_on_task_id: 406 }]]) await go(who, 'POST', `${task}/dependencies`, body);
+  for (const [who, task, id] of [['looker', 410, 401], ['director', 401, 401], ['director', 410, 401], ['director', 410, 401], ['crew', 401, 10001], ['director', 403, 402]]) await go(who, 'DELETE', `${task}/dependencies/${id}`);
+});
+part('pages', async (t) => {
+  for (const who of ['director', 'super', 'looker', 'worker']) for (const id of [241, 242, 243, 246, 14, 99999]) await view(t, who, `/user/${id}`);
+  await view(t, 'other', '/user/10');
+  // Laravel shows the people of every company.
+  await t.test('a person of another company does not exist', async () => { for (const [who, id] of [['super', 10], ['other', 241]]) assert.equal((await people[who][1].send('GET', `/user/${id}`)).status, 404); });
+  for (const who of ['director', 'worker']) for (const path of ['/clients', '/clients/201', '/clients/201/edit?a=1&b=2', '/clients?search=x', '/work/pm', '/work/pm/projects', '/work/pm/projects/3?x=1', '/work/pm/execution', '/work/projects', '/work/projects/401?tab=2', '/contact']) await view(t, who, path);
+});
+// What Laravel gets wrong, or fails on with an error page. Changes NestJS only, so it runs alone.
+if (process.env.ONLY?.includes('better')) part('better', async (t) => {
+  const nest = Object.fromEntries(Object.entries(people).map(([name, [, visitor]]) => [name, visitor]));
+  const link = (task, first) => nest.director.send('POST', `/api/tasks/${task}/dependencies`, { body: { depends_on_task_id: first } });
+  const links = () => sql(NEST_DB, 'select count(*) from task_dependencies');
+  await t.test('a task never waits for itself, near or far, nor twice for another', async () => {
+    const before = links();
+    for (const [task, first] of [[401, 401], [401, 403], [410, 401]]) await link(task, first);
+    assert.equal(links(), before);
+  });
+  await t.test('two links sent at once do not close a circle', async () => {
+    await Promise.all([link(402, 405), link(405, 402)]);
+    assert.equal(sql(NEST_DB, 'select count(*) from task_dependencies where task_id in (402,405)'), '1');
+  });
+});
+else sameRows({
+  'task files': `select id,task_id,${bareName('filename')},original_filename,${bareName('file_path')},file_size,mime_type,uploaded_by,view_count,is_completed from task_attachments`, 'part files': `select id,task_subtask_id,original_filename,${bareName('file_path')},file_size,mime_type,uploaded_by,view_count from task_subtask_attachments`,
+  'message files': `select id,task_comment_id,original_filename,${bareName('file_path')},file_size,mime_type,type from task_comment_attachments`, 'all links': 'select id,task_id,depends_on_task_id,created_by from task_dependencies',
   projects: "select id,status,progress,stage_states::jsonb,deleted_at is null from projects",
   boqs: 'select id,tenant_id,project_id,number,issued_at,admin_pct,vat_pct,discount,total,items::jsonb,estimated_cost,frozen_by from project_boqs',
   design: 'select tenant_id,project_id,type,status,assignee_id,due_date from project_design_stages',
   tasks: 'select id,name,description,government_entity,city,project_id,assigned_to,priority,status,progress,start_date,due_date,completed_at,created_by,tenant_id,deleted_at is null from tasks',
   subtasks: 'select id,task_id,title,government_entity,city,is_completed,assigned_to,order_index,created_by,tenant_id from task_subtasks',
-  tags: 'select task_id,tag_id from task_tag', files: 'select id,is_completed,view_count from task_attachments', links: 'select id,task_id from task_dependencies',
+  tags: 'select task_id,tag_id from task_tag',
   comments: 'select id,task_id,user_id,content,type,is_edited,location_lat,location_lng,location_label,read_at is null,tenant_id from task_comments',
   // The two servers may finish a task on either side of a second.
   'task log': `select task_id,user_id,action,field_name,${['old', 'new'].map((side) => `regexp_replace(${side}_value,'^([0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9:]{8}$','\\1')`)},description,tenant_id from task_activities`,

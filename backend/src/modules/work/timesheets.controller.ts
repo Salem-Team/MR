@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { Prisma, timesheets } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
@@ -146,6 +146,7 @@ export class TimesheetsController {
   }
 
   /** Any change sends it back for approval. */
+  @Patch(':id') @RequirePermission(VIEW, EDIT) patch(@Param('id') id: string, @Res() res: Response) { return this.update(id, res); }
   @Put(':id') @RequirePermission(VIEW, EDIT)
   async update(@Param('id') id: string, @Res() _res: Response) {
     const sheet = await this.open(id);

@@ -10,6 +10,8 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { map } from 'rxjs';
 import { AuthGuard } from './auth/auth.guard';
 import { RateLimiter } from './auth/rate-limiter';
+import { UserPageController } from './modules/hr/user-page.controller';
+import { OldAddressesController } from './modules/system/old-addresses.controller';
 import { PasswordController } from './auth/password.controller';
 import { SignInController } from './auth/sign-in.controller';
 import { SignInService } from './auth/sign-in.service';
@@ -157,6 +159,7 @@ import { ContractsController } from './modules/work/contracts.controller';
 import { Contracts } from './modules/work/contracts.service';
 import { ProjectsController } from './modules/work/projects.controller';
 import { Projects } from './modules/work/projects.service';
+import { TaskPartsController } from './modules/work/task-parts.controller';
 import { TaskActionsController, TasksController } from './modules/work/tasks.controller';
 import { RoadmapsController } from './modules/work/roadmaps.controller';
 import { Roadmaps } from './modules/work/roadmaps.service';
@@ -211,12 +214,12 @@ import { SiteServicesController } from './modules/site/site-services.controller'
 import { SiteContent } from './modules/site/site';
 
 @Module({
-  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
     FinanceReportsController, AccountsController, EntriesController, PeriodsController, CostCentersController, BudgetsController, InvoicesController, PaymentsController, ExpensesController, BankAccountsController, TreasuryController, BankInstrumentsController, ChequesController, ClaimsController, LiabilitiesController, SuppliersController, VouchersController,
-    ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, ProjectChatController, TasksController, TaskActionsController, RoadmapsController, TimesheetsController,
+    ProjectManagementController, ContractDocumentsController, ContractsController, ProjectsController, ProjectChatController, TasksController, TaskActionsController, TaskPartsController, RoadmapsController, TimesheetsController,
     ContactInfosController, SiteServicesController, ArticlesController, LandingController, LandingStatsController, LandingAboutController, PublicController, PublicFormsController,
     NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, DashboardController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,

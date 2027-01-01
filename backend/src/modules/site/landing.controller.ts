@@ -1,17 +1,20 @@
-import { Controller, Delete, Get, Param, Put, Res } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
+import { Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { landing_contacts as Message, landing_footer_settings as Footer, landing_trusted_partners as Partner } from '@prisma/client';
 import type { Response } from 'express';
 import { RequireAnyPermission, RequirePermission } from '../../auth/auth.guard';
 import { web } from '../../common/context';
-import { between, flag, integer, nullable, plainForm, required, say, string, text, validForm } from '../../common/fields';
+import { between, Check, flag, integer, nullable, plainForm, required, say, string, text, validForm } from '../../common/fields';
 import { float, truthy } from '../../common/numbers';
 import { pageOf, paginate } from '../../common/paginate';
+import { PublicFiles } from '../../common/public-files';
+import { file, kinds, maxKilobytes, randomName, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { url } from '../clients/client-form.service';
 import { fileUrl } from '../clients/documents';
 import { email } from '../finance/paper-form';
-import { IN_ORDER, SiteContent, words } from './site';
+import { IN_ORDER, place, SiteContent, words } from './site';
 
 /** Any one of them opens the map of the website's screens. */
 const HUB = ['landing.content.view', 'site.contact_infos.view', 'site.services.view', 'site.resource_articles.view', 'site.blog_settings.edit', 'site.article_leads.view', 'landing.contacts.view', 'landing.trusted.view', 'landing.stats.view', 'landing.about.view', 'landing.footer.view'];
@@ -21,11 +24,11 @@ export const FOOTER_TEXTS = ['map_embed_url', 'map_external_url', 'footer_taglin
 const shownMessage = ({ id, name, email: address, phone, message, created_at }: Message) => ({ id, name, email: address, phone, message, created_at });
 const shownPartner = ({ id, name, show_name, icon, logo_path: logo, sort_order, is_active }: Partner) => ({ id, name, show_name, icon, logo_url: logo ? fileUrl(logo) : null, sort_order, is_active });
 
-/** Messages visitors left, who trusts the company, and the foot of the page. A partner is saved and deleted with its logo's file, so that stays in Laravel. */
+/** Messages visitors left, who trusts the company, and the foot of the page. */
 @Controller('landing')
 @Screen('signed-in')
 export class LandingController {
-  constructor(private readonly web: WebService, private readonly site: SiteContent) {}
+  constructor(private readonly web: WebService, private readonly site: SiteContent, private readonly files: PublicFiles) {}
   private get db() { return this.site.prisma.db; }
 
   @Get('content') @RequireAnyPermission(...HUB)
@@ -72,6 +75,37 @@ export class LandingController {
     const body = await validForm({ heading: required(string(500)) }, { heading: 'نص العنوان مطلوب.' });
     await this.db.landing_trust_settings.updateMany({ where: { id: (await this.trust()).id }, data: { heading: text(body.heading), updated_at: this.site.now() } });
     return this.web.redirect('/landing/trust', { success: 'تم حفظ عنوان قسم الثقة.' });
+  }
+  /** A drawing may carry a script, which would run when its file is opened by itself. */
+  private plainDrawing: Check = async (value) => (value instanceof Upload && value.kind === 'svg' && /<(script|foreignObject|iframe|embed|object)|\son\w+\s*=|javascript:|<!ENTITY/i.test((await readFile(value.path)).toString('utf8')) ? 'ملف SVG يحتوي على أوامر برمجية. احفظه كصورة PNG أو ارفع نسخة بدونها.' : null);
+  private async savePartner(old: Partner | null) {
+    const body = await validForm({
+      name: required(string(255)), show_name: nullable(flag), icon: words(80), logo: nullable(file, say('اللوجو يجب أن يكون صورة بصيغة PNG أو JPG أو JPEG أو WEBP أو SVG.', kinds('png', 'jpg', 'jpeg', 'webp', 'svg')), say('حجم اللوجو يجب ألا يتجاوز 3 ميجابايت.', maxKilobytes(3072)), this.plainDrawing), remove_logo: nullable(flag), sort_order: place, is_active: nullable(flag),
+    }, { name: 'اسم الشريك أو الجهة مطلوب.' });
+    const on = (name: string) => body[name] === undefined || truthy(body[name]);
+    const now = this.site.now();
+    const logo = body.logo instanceof Upload ? body.logo : null;
+    const path = logo && (await this.files.keep(logo, 'landing/trusted-partners', `${randomName(40)}.${logo.kind}`));
+    const data = { name: text(body.name), icon: text(body.icon) || 'tabler-building', show_name: on('show_name'), sort_order: Number(body.sort_order ?? 0), is_active: on('is_active'), ...(path ? { logo_path: path } : old && truthy(body.remove_logo) && { logo_path: null }), updated_at: now };
+    try { await (old ? this.db.landing_trusted_partners.updateMany({ where: { id: old.id }, data }) : this.db.landing_trusted_partners.create({ data: { ...data, created_at: now } })); } catch (error) { await this.files.remove(path); throw error; }
+    if (old && 'logo_path' in data) await this.files.remove(old.logo_path);
+  }
+  @Post('trust/partners') @RequirePermission('landing.trusted.create')
+  async store(@Res() _res: Response) {
+    await this.savePartner(null);
+    return this.web.redirect('/landing/trust', { success: 'تمت إضافة العنصر بنجاح.' });
+  }
+  @Put('trust/partners/:id') @RequirePermission('landing.trusted.edit')
+  async update(@Param('id') id: string, @Res() _res: Response) {
+    await this.savePartner(await this.site.one('landing_trusted_partners', id));
+    return this.web.redirect('/landing/trust', { success: 'تم تحديث العنصر بنجاح.' });
+  }
+  @Delete('trust/partners/:id') @RequirePermission('landing.trusted.delete')
+  async destroy(@Param('id') id: string, @Res() _res: Response) {
+    const partner = await this.site.one('landing_trusted_partners', id);
+    await this.db.landing_trusted_partners.deleteMany({ where: { id: partner.id } });
+    await this.files.remove(partner.logo_path);
+    return this.web.redirect('/landing/trust', { success: 'تم حذف العنصر بنجاح.' });
   }
   @Get('trust/partners/create') @RequirePermission('landing.trusted.create')
   async addPartner(@Res() _res: Response) { return this.web.page('LandingTrust/Create', {}); }

@@ -217,6 +217,26 @@ export class RoadmapsController {
     });
     return this.back(roadmap, 'تم تحديث المهمة بنجاح');
   }
+  @Post(':id/tasks/:task/assign') @RequirePermission(EDIT)
+  async give(@Param('id') id: string, @Param('task') taskId: string, @Res() _res: Response) {
+    const roadmap = await this.roadmaps.open(id);
+    const task = await this.taskOf(roadmap, taskId);
+    const form = await validForm({ user_id: required(exists('users', own())), role: required(oneOf('primary', 'secondary')) });
+    const now = this.roadmaps.now();
+    await this.records.transaction(async ({ tx }) => {
+      await this.roadmaps.lock(tx, roadmap);
+      const person = idOf(form.user_id)!;
+      if (!(await tx.roadmap_task_assignees.count({ where: { roadmap_task_id: task.id, user_id: person } }))) await tx.roadmap_task_assignees.create({ data: { roadmap_task_id: task.id, user_id: person, role: text(form.role), assigned_by: currentUser().id, assigned_at: now, tenant_id: currentUser().tenantId, created_at: now, updated_at: now } });
+    });
+    return this.back(roadmap, 'تم تعيين المسؤول بنجاح');
+  }
+  @Delete(':id/tasks/:task/unassign/:user') @RequirePermission(EDIT)
+  async take(@Param('id') id: string, @Param('task') taskId: string, @Param('user') user: string, @Res() _res: Response) {
+    const roadmap = await this.roadmaps.open(id);
+    const task = await this.taskOf(roadmap, taskId);
+    await context().db.roadmap_task_assignees.deleteMany({ where: { roadmap_task_id: task.id, user_id: BigInt(user) } });
+    return this.back(roadmap, 'تم إلغاء تعيين المسؤول بنجاح');
+  }
   @Delete(':id/tasks/:task') @RequirePermission(DELETE)
   async removeTask(@Param('id') id: string, @Param('task') taskId: string, @Res() _res: Response) {
     const roadmap = await this.roadmaps.open(id);

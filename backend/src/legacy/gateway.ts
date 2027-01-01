@@ -161,7 +161,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/projects\/\d{1,18}\/chat\/(messages|state|typing)$/], [['PATCH', 'DELETE'], /^\/projects\/\d{1,18}\/chat\/messages\/\d{1,18}$/], [['PATCH'], /^\/projects\/\d{1,18}\/(status|stages|boq\/estimated-cost)$/],
   [['POST'], /^\/projects\/\d{1,18}\/boq\/freeze$/], [['PUT'], /^\/projects\/\d{1,18}\/design\/(design_2d|design_3d|technical_drawings|measurements)$/],
   [['GET', 'POST'], /^\/work\/tasks$/], [['GET'], /^\/work\/tasks\/(create|kanban|\d{1,18}(\/edit)?)$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/tasks\/\d{1,18}$/],
-  [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments))$/],
+  [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments|tags|dependencies))$/],
+  [['PUT', 'DELETE'], /^\/api\/tasks\/\d{1,18}\/(subtasks|comments)\/\d{1,18}$/], [['DELETE'], /^\/api\/tasks\/\d{1,18}\/((subtasks\/\d{1,18}\/)?attachments|tags|dependencies)\/\d{1,18}$/],
+  [['GET'], /^\/api\/tasks\/\d{1,18}\/((subtasks|comments)\/\d{1,18}\/)?attachments\/\d{1,18}\/(download|view)$/],
+  [['GET'], /^\/(user\/\d{1,18}|contact|clients(\/.*)?|work\/(pm|projects)(\/.*)?)$/], [['PATCH'], /^\/work\/timesheet\/\d{1,18}$/], [['POST'], /^\/work\/roadmap\/\d{1,18}\/tasks\/\d{1,18}\/assign$/], [['DELETE'], /^\/work\/roadmap\/\d{1,18}\/tasks\/\d{1,18}\/unassign\/\d{1,18}$/],
+  [['POST'], /^\/(site\/resource-articles|landing\/trust\/partners)$/], [['PUT', 'DELETE'], /^\/(site\/resource-articles|landing\/trust\/partners)\/\d{1,18}$/],
   // The form of a contract carries files: saving it stays in Laravel, as do attachments, printing, the preview of its text, mail and export.
   [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|print|boq-document(\/(preview|pdf))?))?))?$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['POST'], /^\/work\/contracts$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}$/], [['GET'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}\/(view|download)$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
   [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project|send-email|boq-document\/(render|client-document))|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
@@ -196,6 +200,7 @@ const TAKES_FILES: typeof SCREENS = [
   [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/import$/],
+  [['POST'], /^\/api\/tasks\/\d{1,18}\/(comments|attachments|subtasks\/\d{1,18}\/attachments)$/], [['POST'], /^\/(site\/resource-articles|landing\/trust\/partners)(\/\d{1,18})?$/],
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],
 ];
 export const isScreen = (method: string, path: string) => [SCREENS, FILES, TAKES_FILES].some((list) => listed(list, method, path));

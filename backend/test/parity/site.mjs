@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { both, part, sameRows, visits } from './steps.mjs';
 import { NEST_DB, sql } from './visitors.mjs';
 
-const { people, enter, view, step } = visits({ other: [
+const inOrder = (body) => { if (body?.component === 'SiteResourceArticles/Index') body.props.items.sort((a, b) => a.id - b.id); };
+const { people, enter, view, step } = visits({ tidy: () => inOrder, other: [
+  /^\.body\.props\.(partners\.\d+\.logo_url|items\.\d+\.cover_image(_url)?): "(\/storage\/)?(landing\/trusted-partners|articles\/covers)\/\w{40}\./, /^\.body\.props\.(flash\.)?errors\.faq_json\.\d+\.\w+(\.0)?: "faq_json\.\d\.\w+ مطلوب\."/,
   /^\.body\.props\.adaptive_ux\.suggestions/,
   // Laravel names every rule a field breaks. The screens show the first, which is the same here. And it shows the new name of the articles from the second page on.
   /^\.body\.props\.flash\.errors\.\w+\.1: undefined <> /, /^\.body\.props\.blog_section\.section_label: "المقالات" <> "مقالات الموقع"$/,
@@ -78,6 +80,32 @@ part('landing', async (t) => {
     ['fixer', { ...footer, footer_tagline: long(501), footer_intro: long(5001), heading_about: long(121), map_external_url: `https://x.test/${'a'.repeat(2048)}`, map_embed_url: long(8001) }], ['fixer', footer], ['fixer', { map_enabled: 0, map_height_px: '200', show_vendor_credit: 1 }]]) await foot(who, 'PUT', FOOTER, body);
 });
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>';
+const sendTo = (t, home) => (who, method, path, body, file) => step(t, who, method === 'PUT' && file ? 'POST' : method, path, method === 'PUT' && file ? { ...body, _method: 'PUT' } : body, { referer: home, look: home, files: file && (path.startsWith(TRUST) ? { logo: file } : { cover_image: file }) });
+part('writing', async (t) => {
+  const go = sendTo(t, ARTICLES);
+  const good = { title: 'دليل الضريبة', slug: 'vat-guide', content: '<h1>عنوان</h1><p class="a">نص <script>x()</script><b>مهم</b><img src="x"></p>', status: 'published', published_at: '2026-10-10 09:30', category: 'ضرائب', tags: 'أ,ب', is_free: false, price: 120.5, price_currency: 'SAR', price_label: 'عرض', meta_title: 'م', meta_description: 'و', keywords: 'ك', primary_site_service_id: 501, faq_json: [{ question: 'س', answer: 'ج', extra: 1 }], show_cta_button: true, cta_button_text: 'كلمنا' };
+  for (const who of ['reader', 'fixer', 'worker', 'neighbour']) await go(who, 'POST', ARTICLES, { ...good, slug: who });
+  for (const body of [{}, { ...good, title: long(256), slug: 'Bad Slug', content: 5, status: 'x', price: 'x', published_at: 'x', primary_site_service_id: 99999, faq_json: 'x' }, { ...good, slug: 'a'.repeat(161), category: long(81), tags: long(401), price: -1, price_currency: long(11), price_label: long(121), meta_title: long(256), meta_description: long(321), keywords: long(501), cta_button_text: long(121) }, { ...good, price: 1_000_000, faq_json: [{ question: '', answer: '' }, { question: long(501), answer: long(2001) }] },
+    good, { ...good, slug: 'vat-guide' }, { title: 'أقل حاجة', content: 'نص', status: 'draft' }, { title: 'أقل حاجة', content: 'نص', status: 'published', slug: '' }, { title: '؟؟', content: 'نص', status: 'archived', published_at: '2026-01-01' }, { ...good, slug: '', title: 'English & عربي Title', is_free: true, faq_json: [] }]) await go('adder', 'POST', ARTICLES, body);
+  const form = Object.fromEntries(Object.entries({ ...good, slug: 'with-picture' }).filter(([name]) => !['faq_json', 'show_cta_button', 'is_free'].includes(name)));
+  for (const file of [['غلاف.png', PNG], ['a.pdf', '%PDF-1.4\n'], ['big.png', Buffer.concat([PNG, Buffer.alloc(4_300_000)])]]) await go('adder', 'POST', ARTICLES, form, file);
+  for (const [who, id, body, file] of [['adder', 501, good], ['fixer', 501, { ...good, slug: 'one', published_at: '' }], ['fixer', 502, { ...good, slug: 'one' }], ['fixer', 503, { title: 'بس كده', content: 'نص', status: 'draft' }], ['fixer', 504, {}], ['fixer', 501, { ...good, slug: 'one', remove_cover_image: true }], ['fixer', 502, form, ['a.png', PNG]], ['fixer', 502, { ...form, slug: 'four' }, ['b.png', PNG]], ['fixer', 99999, good]]) await go(who, 'PUT', `${ARTICLES}/${id}`, body, file);
+  for (const [who, id] of [['fixer', 502], ['eraser', 502], ['eraser', 502], ['publisher', 501]]) await go(who, 'DELETE', `${ARTICLES}/${id}`);
+});
+part('partners', async (t) => {
+  const go = sendTo(t, TRUST);
+  const good = { name: 'شريك', icon: '', show_name: true, sort_order: 3, is_active: true };
+  const PARTNERS = `${TRUST}/partners`;
+  for (const who of ['reader', 'fixer', 'worker']) await go(who, 'POST', PARTNERS, good);
+  for (const body of [{}, { name: long(256), icon: long(81), show_name: 'x', sort_order: -1, is_active: 'x' }, { ...good, sort_order: 'x' }, good, { name: 'بس' }, { ...good, show_name: false, is_active: 0, icon: 'tabler-q' }]) await go('adder', 'POST', PARTNERS, body);
+  const form = { name: 'بلوجو', sort_order: '4', show_name: '1', is_active: '0' };
+  for (const file of [['لوجو.png', PNG], ['l.svg', SVG], ['a.pdf', '%PDF-1.4\n'], ['big.png', Buffer.concat([PNG, Buffer.alloc(3_300_000)])]]) await go('adder', 'POST', PARTNERS, form, file);
+  for (const [who, id, body, file] of [['adder', 501, good], ['fixer', 501, { name: 'من غير حاجة' }], ['fixer', 501, { ...good, remove_logo: true }], ['fixer', 502, form, ['a.png', PNG]], ['fixer', 502, { ...form, name: 'تاني' }, ['b.png', PNG]], ['fixer', 502, {}], ['fixer', 99999, good]]) await go(who, 'PUT', `${PARTNERS}/${id}`, body, file);
+  for (const [who, id] of [['fixer', 502], ['eraser', 502], ['eraser', 502], ['publisher', 501]]) await go(who, 'DELETE', `${PARTNERS}/${id}`);
+});
+
 const [STATS, ABOUT] = ['/landing/stats', '/landing/about'];
 part('stats', async (t) => {
   await everyone(t, STATS, ['', '/items/create', '/items/501/edit', '/items/99999/edit']);
@@ -129,6 +157,7 @@ if (process.env.ONLY?.includes('better')) part('better', async (t) => {
   });
 });
 else sameRows({
+  articles: "select to_jsonb(a) - '{created_at,updated_at,cover_image,published_at,faq_json}'::text[], faq_json::jsonb, date_trunc('hour',published_at), regexp_replace(cover_image,'[A-Za-z0-9]{40}','N') from resource_articles a", partners: "select to_jsonb(p) - '{created_at,updated_at,logo_path}'::text[], regexp_replace(logo_path,'[A-Za-z0-9]{40}','N') from landing_trusted_partners p",
   infos: 'select id,type,label,value,value_extra,sort_order,is_active,slug,locality,governorate,telephone from site_contact_infos', services: 'select id,title,slug,description,icon,category,sort_order,is_active,meta_title,meta_description from site_services',
   blog: 'select id,is_visible,section_label,section_description from blog_section_settings', leads: 'select id from article_leads', messages: 'select id,name,email,phone,message from landing_contacts', trust: 'select id,heading from landing_trust_settings',
   footer: "select to_jsonb(f)-'created_at'-'updated_at' from landing_footer_settings f", about: "select to_jsonb(a)-'created_at'-'updated_at' from landing_about_settings a", section: "select to_jsonb(s)-'created_at'-'updated_at' from landing_stat_section_settings s",

@@ -142,6 +142,13 @@ part('tasks', async (t) => {
   await firm('planner', 'DELETE', '/511'); await firm('planner', 'DELETE', '/508');
 });
 // Better than Laravel, so not compared: there each company sees and changes the roadmaps of all the others, a null for a column that needs a value stops with an error 500, and so does a time that is none or a person named twice.
+part('giving', async (t) => {
+  const go = (who, method, path, body) => at(t, `${MAPS}/501`)(who, method, `${MAPS}/${path}`, body);
+  for (const [who, path, body] of [['idler', '501/tasks/504', { user_id: 262, role: 'primary' }], ['planner', '501/tasks/504', { user_id: 262, role: 'primary' }], ['planner', '501/tasks/504', { user_id: 262, role: 'secondary' }], ['planner', '501/tasks/504', { user_id: 263, role: 'secondary' }], ['planner', '501/tasks/504', {}], ['planner', '501/tasks/504', { user_id: 99999, role: 'x' }], ['planner', '501/tasks/508', { user_id: 262, role: 'primary' }], ['planner', '501/tasks/99999', { user_id: 262, role: 'primary' }]]) await go(who, 'POST', `${path}/assign`, body);
+  for (const [who, path] of [['idler', '501/tasks/504/unassign/262'], ['planner', '501/tasks/504/unassign/262'], ['planner', '501/tasks/504/unassign/262'], ['planner', '501/tasks/508/unassign/262']]) await go(who, 'DELETE', path);
+  const sheet = { date: '2026-12-15', start_time: '09:00', end_time: '12:00', description: 'تعديل', status: 'pending' };
+  for (const who of ['planner', 'worker']) await at(t, SHEETS)(who, 'PATCH', `${SHEETS}/501`, sheet);
+});
 part('better', async (t) => {
   const nest = Object.fromEntries(Object.entries(people).map(([who, [, ours]]) => [who, ours]));
   const last = (table) => sql(NEST_DB, `select max(id) from ${table}`);
