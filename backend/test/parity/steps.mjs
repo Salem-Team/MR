@@ -7,7 +7,7 @@ import { LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
 /** A page in short: without its styles, its scripts, the space between its tags and the time it was made. */
 export const bare = (page) => page.replace(/<(style|script)\b.*?<\/\1>/gs, '').replace(/<!--.*?-->/gs, '').replace(/<meta [^>]*>/g, '').replace(/<\/?tbody>/g, '').replace(/\s+/g, ' ').replace(/\s*(<[^>]*>)\s*/g, '$1').replace(/\s+>/g, '>').replace(/\s*\/>/g, '>').replace(/ class=""/g, '').replace(/ (onclick="[^"]*"|data-print|data-close)/g, '').replace(/"(data:image\/png;base64,)[^"]*" alt="QR"/g, '"$1" alt="QR"').replace(/\b\d\d:\d\d(:\d\d)?( [صم])?/g, 'TIME');
 /** The words of an answer: of a PDF as pdftotext reads them, of a page without how it looks. */
-async function written(visitor, path) {
+export async function written(visitor, path) {
   const res = await fetch(visitor.base + path, { redirect: 'manual', headers: { Accept: 'text/html', Cookie: Object.entries(visitor.cookies).map((c) => c.join('=')).join('; ') } });
   const bytes = Buffer.from(await res.arrayBuffer());
   const type = (res.headers.get('content-type') ?? '').toLowerCase();

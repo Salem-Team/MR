@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import jsqr from 'jsqr';
 import sharp from 'sharp';
 import { draw } from '../../dist/src/modules/qr/qr-images.service.js';
-import { both, part, sameRows, visits } from './steps.mjs';
+import { both, part, sameRows, visits, written } from './steps.mjs';
 import { NEST_DB, pair, same, sql } from './visitors.mjs';
 
 // Laravel shows the codes and people of every company, so the other company's code is only added for the part `better`.
@@ -27,6 +27,19 @@ part('screens', async (t) => {
   for (const query of ['search=%D8%A8%D8%AD%D8%AB', 'type=text', 'status=inactive&type=text', 'status=all&type=all', 'type=x', 'per_page=5', 'page=2&per_page=5', 'page=99', 'date_from=2026-01-01&date_to=2031-01-01', 'date_to=2020-01-01', 'date_from=%3F%3F', 'search=%25'].filter((q) => q !== 'date_from=%3F%3F')) await view(t, 'qrmaker', `/qr?${query}`);
   for (const id of [803, 809, 810, 811, 812, 815, 99999]) { await view(t, 'qrmaker', `/qr/${id}`); await view(t, 'qrmaker', `/qr/${id}/edit`); }
   for (const mode of ['html', 'json']) for (const who of ['qrmaker', 'noqr', 'guest']) await view(t, who, '/qr/801', mode);
+});
+part('files', async (t) => {
+  both("update qr_codes set qr_image_path='qr-codes/gone.png' where id=802; update qr_codes set title=replace(replace(title,'<b>',''),'</b>',''), content=replace(replace(content,'<b>',''),'</b>','')");
+  await go(t, 'qrmaker', 'POST', '', { title: 'صورة', content: 'x', type: 'text', status: 'active', size: 200, margin: 10, background_color: '#FFFFFF', foreground_color: '#000000' });
+  const made = Number(sql(NEST_DB, 'select max(id) from qr_codes'));
+  // Laravel draws this one with DomPDF, which shapes and orders Arabic in its own way, so the words are not held side by side.
+  for (const query of ['', '?search=%D8%A8%D8%AD%D8%AB', '?type=text', '?status=inactive&type=text', '?status=all&type=all', '?type=x']) await t.test(`/qr/export${query} on paper`, async () => {
+    const [laravel, nest] = await Promise.all(people.super.map((visitor) => written(visitor, `/qr/export${query}`)));
+    const told = ({ status, type, name, words }) => ({ status, type, name, rows: [...words.join('').matchAll(/qr\/\d+/g)].map(String).sort() });
+    assert.deepEqual(told(nest), told(laravel)); assert.equal(nest.status, 200);
+  });
+  for (const who of ['qrmaker', 'qrreader', 'noqr', 'worker', 'guest', 'director']) await view(t, who, '/qr/export', 'html');
+  for (const who of ['qrmaker', 'qrreader', 'noqr']) for (const id of [801, 802, 803, made]) await t.test(`picture ${id} as ${who}`, () => same(people[who], 'GET', `/qr/${id}/download`, { mode: 'html', allow: (found) => found.filter((line) => !/^\.(body: ".PNG|cache: "no-cache, private" <> "public")/.test(line)), headers: (v) => ({ Referer: `${v.base}/qr/801` }) }));
 });
 part('scanning', async (t) => {
   for (const mode of ['html', 'json']) for (const who of ['guest', 'qrreader']) for (let id = 801; id <= 818; id++) if (![808, 815, 816, 817].includes(id) || mode === 'json') await view(t, who, `/qr/${id}/scan`, mode);

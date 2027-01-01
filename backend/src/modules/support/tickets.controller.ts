@@ -3,9 +3,11 @@ import { Prisma, tickets } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { dayText } from '../../common/dates';
+import { dayText, secondText } from '../../common/dates';
+import { EMPTY, Exports } from '../../common/exports.service';
 import { exists, flag, nullable, oneOf, required, say, sometimes, string, text, validForm } from '../../common/fields';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
+import { harmless } from '../../common/sheets';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
@@ -32,12 +34,12 @@ const long = (what: string, most = LONGEST) => say(`${what} (الحد الأقص
 
 interface Row extends tickets { requester: string | null; requester_email: string | null; agent: string | null; client: string | null; company: string | null; answered_by: bigint | null; messages_count: bigint }
 
-/** Support tickets. The people of the client portal and the export stay in Laravel. */
+/** Support tickets. The people of the client portal stay in Laravel. */
 @Controller('tickets')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class TicketsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly projects: Projects, private readonly scope: ClientScope, private readonly records: ClientRecords) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly projects: Projects, private readonly scope: ClientScope, private readonly records: ClientRecords, private readonly exports: Exports) {}
 
   private seesAll = () => currentUser().isSuperAdmin || currentUser().can('tickets.view_all');
   /** Without "all tickets": those the user opened or was given. */
@@ -70,6 +72,16 @@ export class TicketsController {
     type: row.type, typeLabel: TYPES[row.type ?? 'general'] ?? row.type, category: row.category, requestedOn: row.created_at, lastResponse: row.last_response_at,
   });
 
+  @Get('export') @RequirePermission(VIEW, 'tickets.export')
+  async export(@Res() _res: Response) {
+    const rows = await this.rows(this.filters(), sql`order by t.created_at desc, t.id desc`);
+    if (!rows.length) return this.exports.refuse(EMPTY, 'لا توجد بيانات');
+    const line = (row: Row) => [
+      row.ticket_number, row.subject, row.requester, row.requester_email, STATUSES[row.status]?.[0] ?? row.status, PRIORITIES[row.priority]?.[0] ?? row.priority, TYPES[row.type ?? 'general'] ?? row.type, row.agent ?? 'غير معين', row.created_at && secondText(row.created_at),
+    ].map((value) => `"${harmless(value ?? '').replaceAll('"', '""')}"`).join(',');
+    const stamp = secondText(this.records.now()).replace(' ', '_').replaceAll(':', '-');
+    return this.web.download(await this.exports.named(`tickets_${stamp}`, 'csv'), 'text/csv; charset=UTF-8', Buffer.from(['\uFEFFرقم التذكرة,الموضوع,الطالب,البريد الإلكتروني,الحالة,الأولوية,النوع,الوكيل,تاريخ الإنشاء', ...rows.map(line), ''].join('\n')));
+  }
   @Get()
   async index(@Res() _res: Response) {
     const { req } = web();

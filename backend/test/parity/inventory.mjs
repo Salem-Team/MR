@@ -189,6 +189,18 @@ part('reports', async (t) => {
     'returns&status=x', 'projects&project_id=201', 'projects&project_id=201&from=2026-12-30&to=2026-12-31', 'review&project_id=201', 'review&search=%D8%B3&from=2026-12-01', 'review&per_page=2&page=2'].map((name) => `${reports}?report=${name}`)]);
 });
 
+part('reportfiles', async (t) => {
+  // Laravel orders by the name alone, so lines of one name come in any order.
+  const lines = (answer) => ({ ...answer, nest: 0, body: typeof answer.body === 'string' ? answer.body.split('\n').sort() : answer.body });
+  const file = (who, query) => t.test(`file ${query} as ${who}`, async () => {
+    const path = sorted(`/inventory/reports/export?${query}`);
+    const [laravel, nest] = await Promise.all(people[who].map((visitor) => visitor.send('GET', path, { mode: 'html' })));
+    if (laravel.type?.startsWith('text/csv')) { assert.ok(nest.nest); assert.deepEqual(lines(nest), lines(laravel)); } else await same(people[who], 'GET', path, { mode: 'html' });
+  });
+  for (const who of [...STAFF, 'admin']) for (const name of ['balances', 'movement&item_id=201', 'shortage', 'supply', 'consumption', 'assets', 'returns', 'projects', 'review', 'review&by_project=1', 'nothing']) await file(who, `report=${name}`);
+  for (const query of ['', 'from=x&to=2026-13-01', 'low_only=1&report=balances&search=%D8%B1&warehouse_id=201', 'from=2026-12-28&item_id=201&report=movement', 'report=supply&status=requested&supplier_id=201', 'assigned_to=223&report=assets&status=assigned', 'project_id=201&report=review', 'format=csv&report=balances']) await file('stockboss', query);
+});
+
 test('both wrote the same rows', () => {
   const plain = (table, drop = '') => `select to_jsonb(x) - '{created_at,updated_at${drop}}'::text[] from ${table} x`;
   const rows = {

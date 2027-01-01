@@ -114,6 +114,7 @@ export class CustodiesService {
   /** What was spent, once an expense was approved, taken back, or deleted. */
   async count(work: Work, custody: custodies) {
     const { _sum } = await work.tx.custody_expenses.aggregate({ where: { custody_id: custody.id, status: 'approved', deleted_at: null }, _sum: { amount: true } });
+    if (Number(_sum.amount ?? 0) === Number(custody.total_expenses)) { await this.vouchers.issue(work, 'custody', custody.id); return custody; }
     return this.save(work, custody, { total_expenses: _sum.amount ?? 0 });
   }
 

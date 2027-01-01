@@ -24,6 +24,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
+  [['GET'], /^\/(tickets|qr|inventory\/reports|reports\/(hr\/employee-summary|custodies))\/export$/],
   [['GET'], /^\/leads\/\d{1,18}\/(export|boq\/(export|guide))$/],
   [['GET'], /^\/finance\/(invoices|credit-notes|price-quotes)\/\d{1,18}\/export$/],
   [['GET'], /^\/(finance\/(expenses|budgets|journal-entries|chart-of-accounts)|leads|hr\/employees)\/import\/template$/], [['GET'], /^\/projects\/import-template$/],
@@ -183,13 +184,14 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/calendar$/], [['GET'], /^\/calendar\/events$/], [['POST'], /^\/calendar\/track$/], [['PUT', 'PATCH', 'DELETE'], /^\/calendar\/\d{1,18}$/],
   [['GET', 'POST'], /^\/qr$/], [['GET'], /^\/qr\/(create|statistics|\d{1,18}\/(edit|scan))$/], [['GET', 'PUT', 'DELETE'], /^\/qr\/\d{1,18}$/], [['POST'], /^\/qr\/(cleanup|\d{1,18}\/(toggle-status|meeting))$/],
   [['GET', 'POST'], /^\/custodies$/], [['GET'], /^\/custodies\/(mine|create|\d{1,18}\/edit|reports\/employee-file(\/\d{1,18})?)$/], [['GET', 'PUT', 'DELETE'], /^\/custodies\/\d{1,18}$/],
-  [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],
+  [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT', 'DELETE'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/add-expense$/], [['GET'], /^\/qr\/\d{1,18}\/download$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],
 ];
 
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
+  [['POST'], /^\/custodies\/\d{1,18}\/add-expense$/],
   [['POST'], /^\/finance\/((invoices|vouchers)\/\d{1,18}\/attachments|(expenses|petty-cash)(\/\d{1,18})?)$/],
   [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],

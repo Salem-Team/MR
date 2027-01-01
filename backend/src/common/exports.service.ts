@@ -20,7 +20,7 @@ export interface Table {
   name: string; widths?: string[]; classes?: string[];
 }
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const EMPTY = 'لا توجد بيانات مطابقة للمرشحات الحالية. غيّر المرشحات أو أضف سجلات ثم أعد المحاولة.';
+export const EMPTY = 'لا توجد بيانات مطابقة للمرشحات الحالية. غيّر المرشحات أو أضف سجلات ثم أعد المحاولة.';
 export const PDF_FAILED = 'تعذر تنفيذ التصدير حالياً. تم تسجيل الخطأ وسيتم معالجته.';
 /** Longer lists are printed after the answer, and a notification brings the file. */
 const AT_ONCE = Number(process.env.EXPORT_SYNC_PDF_MAX_ROWS) || 2000;

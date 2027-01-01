@@ -5,6 +5,7 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
+import { writeCsv } from '../../common/sheets';
 import { labelOf } from '../../common/validation';
 import { parseDay } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
@@ -101,11 +102,25 @@ export class InventoryReportsController {
 
   // Reports
 
+  /** The days asked for, when they are days. */
+  private checkDays() {
+    const errors = Object.fromEntries(['from', 'to'].filter((name) => asked(name) && !(/^\d{4}-\d{2}-\d{2}$/.test(asked(name)) && parseDay(asked(name)))).map((name) => [name, [`صيغة ${labelOf(name)} غير صحيحة.`]]));
+    if (Object.keys(errors).length) throw new ValidationError(errors);
+  }
+  private named = () => (Object.hasOwn(REPORTS, asked('report')) ? asked('report') : 'balances');
+  // shortcut: the longest file; rows past it are left out, as in Laravel. Send it in parts when a company has more.
+  @Get('reports/export') @RequirePermission('warehouses.reports.export')
+  async export(@Res() _res: Response) {
+    this.checkDays();
+    const report = this.named();
+    const { query, order, columns, rows } = await this.build(report);
+    const found = await rows(await context().db.$queryRaw<Row[]>`select * from (${query}) report order by ${order} limit 10000`);
+    return this.web.download(`inventory-${report}-${dayText(this.stock.now()).replaceAll('-', '')}.csv`, 'text/csv; charset=UTF-8', Buffer.from(writeCsv(Object.values(columns), found.map((row) => Object.keys(columns).map((key) => row[key])))));
+  }
   @Get('reports') @RequirePermission('warehouses.reports.view')
   async reports(@Res() _res: Response) {
     const { req } = web();
-    const errors = Object.fromEntries(['from', 'to'].filter((name) => asked(name) && !(/^\d{4}-\d{2}-\d{2}$/.test(asked(name)) && parseDay(asked(name)))).map((name) => [name, [`صيغة ${labelOf(name)} غير صحيحة.`]]));
-    if (Object.keys(errors).length) throw new ValidationError(errors);
+    this.checkDays();
     const canSeePrice = !currentUser().isMoneyBlind;
     if (!('report' in req.query)) {
       const options = Object.fromEntries(['warehouses', 'items', 'suppliers', 'employees', 'supplyStatuses', 'assetStatuses', 'returnTypes', 'projects'].map((name) => [name, []]));
@@ -113,7 +128,7 @@ export class InventoryReportsController {
         mode: 'hub', report: null, reports: REPORTS, columns: [], rows: { data: [], total: 0, current_page: 1, per_page: 20 }, filters: filtersOf(req, ['from', 'to']), options, canSeePrice, stats: () => this.stats(), dash: () => this.dash(),
       });
     }
-    const report = Object.hasOwn(REPORTS, asked('report')) ? asked('report') : 'balances';
+    const report = this.named();
     const built = await this.build(report);
     return this.web.page('Inventory/Reports/Index', {
       mode: 'report', report, reports: REPORTS, columns: Object.entries(built.columns).map(([key, title]) => ({ title, key, sortable: false })), filters: filtersOf(req, FILTERS), canSeePrice,

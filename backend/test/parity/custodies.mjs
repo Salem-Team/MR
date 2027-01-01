@@ -10,10 +10,11 @@ const PEOPLE = '(employee|creator|accountant_approver|admin_approver|assigned_ap
 const [ours, theirs] = [1, 2].map((tenant) => new Set(sql(NEST_DB, `select id from users where tenant_id=${tenant}`).split('\n').map(Number)));
 const tidyFor = (who) => (body) => { const props = body?.props; if (Array.isArray(props?.employees)) props.employees = props.employees.filter(({ id }) => (who === 'other' ? theirs : ours).has(id));
   // Laravel shows expenses in the order the table keeps them, which every change moves.
-  for (const list of [props?.custody?.expenses, props?.custody?.documents]) list?.sort((a, b) => a.id - b.id); };
+  for (const list of [props?.custody?.expenses, props?.custody?.documents]) list?.sort((a, b) => a.id - b.id);
+  for (const paper of [...(props?.custody?.documents ?? []), ...(props?.custody?.expenses ?? []).flatMap((row) => row.documents ?? [])]) for (const name of ['file_path', 'file_url']) paper[name] = paper[name]?.replace(/\/\w{40}\./, '/x.'); };
 // Where a person may not see a custody, Laravel says that the server failed.
 const refusal = [/^\.status: 403 <> 500$/, /^\.body\.props\.statusCode: 403 <> undefined$/, /^\.body\.props\.type: "permission_denied" <> "server_unavailable"$/, /^\.body\.props\.message: "ليس لديك صلاحية (عرض|الوصول)[^"]*" <> "حدث خطأ أثناء تحميل العهدة/];
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [...refusal, /\.renewals\.\d+\.tenant_id: 1 <> null$/], hidden: [new RegExp(`\\.${PEOPLE}\\.\\w+$`), new RegExp(`\\.${PEOPLE}\\.\\w+\\.`), /\.(invoice|analysis|government_invoice|cost_center|account|journal_entry)(\.|$)/, /^\.body\.props\.custod\w+(\.data\.\d+)?\.(expenses|invoice|accountant_approver|admin_approver|assigned_approver)$/] });
+const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [...refusal, /\.(renewals|expenses|documents)\.\d+\.tenant_id: 1 <> null$/], hidden: [new RegExp(`\\.${PEOPLE}\\.\\w+$`), new RegExp(`\\.${PEOPLE}\\.\\w+\\.`), /\.(invoice|analysis|government_invoice|cost_center|account|journal_entry)(\.|$)/, /^\.body\.props\.custod\w+(\.data\.\d+)?\.(expenses|invoice|accountant_approver|admin_approver|assigned_approver)$/] });
 test('sign in', async () => { await enter('treasurer', 'clerk', 'instant', 'holder', 'custbranch', 'cosigner', 'super', 'other', 'worker'); people.guest = pair(); });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 const EVERYONE = ['treasurer', 'clerk', 'instant', 'holder', 'custbranch', 'cosigner', 'super', 'worker'];
@@ -74,6 +75,21 @@ part('expenses', async (t) => {
   await on(t, 'treasurer', 403, 'PUT', '/expenses/403', item); await on(t, 'treasurer', 403, 'PUT', '/expenses/402', item);
   await on(t, 'treasurer', 404, 'POST', '/expenses/407/approve', {});
 });
+const spend = { type: 'expenses', account_id: 313, analysis_id: 302, cost_center_id: 201, expense_category: 'transportation', amount: 20.5, description: ' تاكسي ', expense_date: '2026-12-29', notes: '', payment_method: 'cash' };
+part('adding', async (t) => {
+  const PDF = '%PDF-1.4\nx\n'; const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  const add = (who, id, body, documents, name = 'documents[]') => step(t, who, 'POST', `/custodies/${id}/add-expense`, body, { referer: `/custodies/${id}`, look: `/custodies/${id}`, ...(documents && { files: { [name]: documents } }) });
+  for (const [who, id] of [['worker', 403], ['clerk', 403], ['cosigner', 403], ['holder', 403], ['custbranch', 403], ['treasurer', 403], ['super', 403], ['treasurer', 401], ['treasurer', 405], ['treasurer', 406], ['holder', 401], ['treasurer', 409], ['treasurer', 99999], ['treasurer', 404], ['custbranch', 408]]) await add(who, id, spend);
+  for (const body of [{}, { ...spend, type: 'x', expense_category: 'x', payment_method: 'x', expense_date: 'x', amount: 0, description: 'ا'.repeat(1001), notes: 5 }, { ...spend, account_id: 319 }, { ...spend, account_id: null }, { ...spend, analysis_id: 99999, project_id: 99999, client_id: 99999, cost_center_id: 99999 },
+    { ...spend, account_id: undefined, analysis_id: undefined, cost_center_id: undefined, project_id: 201 }, { ...spend, cost_center_id: null, client_id: 216 }, { ...spend, cost_center_id: null, client_id: 211, project_id: '' }, { ...spend, amount: 99999 }, { ...spend, documents: 'x' }, { ...spend, documents: ['x'] },
+    { ...spend, create_gov_invoice: 1 }, { ...spend, create_gov_invoice: 'x', gov_status: 'x', gov_tax_rate: 101, gov_due_date: 'x', gov_invoice_date: 'x', gov_currency: 'x'.repeat(11), gov_items: 'x', gov_entity: 'x'.repeat(256) }, { ...spend, create_gov_invoice: true, gov_entity: 'الحي', gov_items: [] },
+    { ...spend, create_gov_invoice: '1', gov_entity: 'الحي', gov_items: [{ description: 'رسوم', quantity: 2, rate: 10.25 }, { description: null }, { rate: 'x' }] }, { ...spend, create_gov_invoice: '1', gov_entity: 'الحي', gov_items: [{ description: 'رسوم', quantity: 2, rate: 10.25 }, { description: null }], gov_tax_rate: 14 },
+    { ...spend, create_gov_invoice: true, gov_entity: 'المرور', gov_items: [{}], gov_invoice_number: 'X-1', gov_currency: 'USD', gov_status: 'paid', gov_invoice_date: '2026-12-01', gov_due_date: '2027-02-01', gov_description: 'و', gov_notes: 'م' }, { ...spend, create_gov_invoice: 0, gov_entity: 'الحي' }]) await add('treasurer', 403, body);
+  for (const [who, documents, name] of [['holder', ['فاتورة.pdf', PDF]], ['treasurer', ['a.png', PNG], 'documents[0]'], ['treasurer', ['a.exe', 'MZ'], 'documents[0]'], ['treasurer', ['a.pdf', PDF], 'documents']]) await add(who, 403, { ...spend, amount: 5 }, documents, name);
+  await on(t, 'treasurer', 403, 'POST', '/expenses/5001/approve', {});
+  for (const [who, id, row] of [['worker', 403, 402], ['clerk', 403, 402], ['holder', 403, 402], ['holder', 403, 5002], ['treasurer', 403, 5001], ['treasurer', 403, 99999], ['treasurer', 404, 5003], ['treasurer', 403, 5003], ['treasurer', 403, 5003], ['super', 403, 402]]) await on(t, who, id, 'DELETE', `/expenses/${row}`);
+  for (const row of sql(NEST_DB, 'select custody_expense_id from custody_documents where custody_expense_id > 5000 order by 1').split('\n').filter(Boolean).slice(0, 1)) await on(t, 'treasurer', 403, 'DELETE', `/expenses/${row}`);
+});
 part('whole', async (t) => {
   await go(t, 'treasurer', 'POST', '', { ...good, cost_center_id: null });
   for (const [who, tail, body] of [['cosigner', '/approve-admin', {}], ['treasurer', '/renew', { amount_added: 100 }], ['treasurer', '/close', {}], ['treasurer', '/settle', {}], ['cosigner', '/settle', {}]]) await on(t, who, 5001, 'POST', tail, body);
@@ -108,8 +124,8 @@ if (process.env.ONLY === 'better') part('better', async (t) => {
 else {
 const since = "to_jsonb(k)-'created_at'-'updated_at'-'deleted_at'";
 sameRows({
-  custodies: `select ${since}-'given_at'-'renewed_at'-'settled_at'-'accountant_approved_at'-'admin_approved_at',deleted_at is null,given_at::date,settled_at::date,renewed_at::date,accountant_approved_at::date,admin_approved_at::date from custodies k`, expenses: `select ${since}-'approved_at',deleted_at is null,approved_at::date from custody_expenses k`,
-  renewals: `select ${since}-'renewed_at'-'tenant_id',renewed_at::date from custody_renewals k`, documents: 'select id,custody_id,custody_expense_id from custody_documents', entries: `select ${since}-'posted_at'-'approved_at' from journal_entries k`, lines: `select ${since} from journal_entry_lines k`,
+  custodies: `select ${since}-'given_at'-'renewed_at'-'settled_at'-'accountant_approved_at'-'admin_approved_at',deleted_at is null,given_at::date,settled_at::date,renewed_at::date,accountant_approved_at::date,admin_approved_at::date from custodies k`, expenses: `select ${since}-'tenant_id'-'approved_at'-'documents',regexp_replace(documents::text,'\\w{40}','x','g')::jsonb,deleted_at is null,approved_at::date from custody_expenses k`,
+  renewals: `select ${since}-'renewed_at'-'tenant_id',renewed_at::date from custody_renewals k`, documents: "select id,custody_id,custody_expense_id,type,file_name,mime_type,file_size,uploaded_by,regexp_replace(file_path,'/\\w{40}','/x') from custody_documents", papers: `select ${since}-'tenant_id' from government_invoices k`, entries: `select ${since}-'posted_at'-'approved_at' from journal_entries k`, lines: `select ${since} from journal_entry_lines k`,
   vouchers: 'select id,tenant_id,type,number,source_type,source_id from vouchers', notifications: NOTIFICATIONS, audit: "select model_type,model_id,action,user_id from audit_logs where model_type<>'web_request' and action not in ('login','logout')",
 });
 }

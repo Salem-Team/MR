@@ -5,9 +5,11 @@ import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
-import { amount, Check, date, formBody, nullable, oneOf, parseTime, required, say, string, text, validForm } from '../../common/fields';
+import { amount, atLeast, both, Check, date, eachOf, every, flag, formBody, integer, list, nullable, oneOf, parseTime, required, Rule, say, string, text, validForm } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, paginate } from '../../common/paginate';
+import { PublicFiles } from '../../common/public-files';
+import { file, maxKilobytes, namedByKind, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
@@ -20,7 +22,8 @@ import { accessChanged } from '../roles/access-cache';
 import { CustodiesService, CUSTODY, pounds } from './custodies.service';
 import { LedgerService, NON_CASH, Rejected } from './ledger.service';
 import { FinanceLists } from './lists';
-import { idIn, PAY_METHODS, wholeId } from './paper-form';
+import { idIn, PAY_METHODS, upTo, wholeId } from './paper-form';
+import { PapersService } from './papers.service';
 
 const { sql, join } = Prisma;
 const HOME = '/custodies';
@@ -34,16 +37,18 @@ const MONEY = ['amount', 'total_expenses', 'remaining_amount', 'collected_amount
 const PERSON = 'id, name, email';
 type Person = { id: bigint; name: string; email: string };
 type Named = { id: bigint; name: string };
+/** As Laravel's config/uploads.php. */
+const MOST_KILOBYTES = Number(process.env.MAX_UPLOAD_FILE_KB) || 61_440;
 const ANY = 9_999_999_999_999.99;
 /** Amounts as the models send them, to two places. */
 const fixed = <T extends object>(row: T) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, MONEY.includes(key) && value !== null ? Number(value).toFixed(2) : value])) as T;
 const messageOf = (error: ValidationError) => (error.getResponse() as { message: string }).message;
 
-/** Money given to employees. Adding and deleting an expense stay in Laravel, as both move the files of its documents. */
+/** Money given to employees. */
 @Controller('custodies')
 @Screen('signed-in')
 export class CustodiesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly custodies: CustodiesService, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly custodies: CustodiesService, private readonly ledger: LedgerService, private readonly papers: PapersService, private readonly disk: PublicFiles) {}
   private get scope() { return this.lists.scope; }
   private refused = (message: string, field = 'error') => this.web.backWithErrors({ [field]: [message] });
 
@@ -401,23 +406,110 @@ export class CustodiesController {
     if (!user.can(EDIT) && !(custody.employee_id === user.id && expense.created_by === user.id && !DONE.includes(custody.status))) throw new Refused('لا يمكنك تعديل أو حذف هذا البند.');
     return { custody, expense };
   }
+  private fields = (sent: Record<string, unknown>): Record<string, Rule> => ({
+    type: required(oneOf(...Object.keys(TYPES))), account_id: nullable(wholeId(this.scope.chosen('chart_of_accounts', this.lists.taking))), analysis_id: nullable(wholeId(say('التحليل المختار لا يتبع الحساب', this.scope.chosen('account_analyses', sql`t.account_id = ${idOf(/^\d{1,18}$/.test(text(sent.account_id)) ? sent.account_id : 0)}`)))),
+    // The column takes 255 letters, whatever the form allows.
+    cost_center_id: idIn(this.scope, 'cost_centers'), expense_category: required(oneOf(...Object.keys(KINDS))), amount: required(amount(0.01, ANY)), description: required(both(string(1000), string(255))), expense_date: required(date), notes: nullable(string()), payment_method: required(oneOf(...PAY_METHODS, 'other')),
+  });
+  /** What waits for approval holds its amount. */
+  private async tooMuch({ tx }: Work, custody: custodies, more: unknown, but = 0n) {
+    const { _sum } = await tx.custody_expenses.aggregate({ where: { custody_id: custody.id, deleted_at: null, status: { not: 'rejected' }, id: { not: but } }, _sum: { amount: true } });
+    return round(Number(_sum.amount ?? 0) + float(more)) > round(Number(custody.amount) + Number(custody.collected_amount));
+  }
+  private readonly passed = 'المبلغ يتجاوز المبلغ المتبقي في العهدة';
+  @Post(':id/add-expense') @HttpCode(200) @RequirePermission(OWN_RULE)
+  async addExpense(@Param('id') id: string, @Res() _res: Response) {
+    const custody = await this.find(id);
+    const user = currentUser();
+    await this.mayOpen(custody);
+    if (!user.can(EDIT) && !(custody.employee_id === user.id && custody.status === 'approved')) throw new Refused('لا يمكنك تسجيل صرف على هذه العهدة.');
+    const closed = 'لا يمكن إضافة مصروفات. العهدة غير معتمدة بعد.';
+    if (custody.status !== 'approved') return this.refused(closed);
+    const billed = [true, 1, '1', 'true'].includes(formBody().create_gov_invoice as never);
+    const asPaper = (check: Check) => (billed ? required(check) : nullable(check));
+    const body = await validForm((sent) => ({
+      ...this.fields(sent), project_id: nullable(both(integer, say('المشروع غير موجود.', this.scope.chosen('projects')))), client_id: nullable(both(integer, say('العميل غير موجود.', this.scope.chosen('clients')))),
+      documents: nullable(list), ...eachOf(sent, 'documents', { '': () => nullable(every(file, maxKilobytes(MOST_KILOBYTES))) }),
+      create_gov_invoice: nullable(flag), gov_entity: asPaper(string(255)), gov_invoice_number: upTo(100), gov_items: asPaper(every(list, atLeast(1))),
+      ...eachOf(sent, 'gov_items', { description: () => upTo(500), quantity: () => nullable(amount(0, ANY)), rate: () => nullable(amount(0, ANY)) }),
+      gov_tax_rate: nullable(amount(0, 100)), gov_currency: upTo(10), gov_status: nullable(oneOf('draft', 'submitted', 'approved', 'rejected', 'paid')), gov_invoice_date: nullable(date), gov_due_date: nullable(date), gov_description: upTo(2000), gov_notes: upTo(2000),
+    }), { gov_entity: 'gov entity مطلوب في هذه الحالة.', gov_items: 'gov items مطلوب في هذه الحالة.' });
+    const sent = Object.values((body.documents ?? {}) as Record<string, Upload | null>).filter((one) => one !== null);
+    const wrong = await this.custodies.change(custody.id, async (work, now) => {
+      if (now.status !== 'approved') return closed;
+      if (await this.tooMuch(work, now, body.amount)) return this.passed;
+      const { tx } = work;
+      const key = (name: string) => (body[name] === undefined ? null : idOf(body[name]));
+      const center = key('cost_center_id') ?? (await this.ledger.centerOfProject(tx, key('project_id'))) ?? (await this.ledger.centerOfClient(tx, key('client_id')));
+      const spent = parseTime(body.expense_date)!;
+      const row = await tx.custody_expenses.create({ data: this.papers.stamped({
+        custody_id: now.id, type: text(body.type), expense_category: text(body.expense_category), amount: text(body.amount), description: text(body.description), expense_date: spent, notes: (body.notes as string | null | undefined) ?? null, payment_method: text(body.payment_method),
+        cost_center_id: center, account_id: key('account_id'), analysis_id: key('analysis_id'), status: 'pending',
+      }) });
+      const more: Prisma.custody_expensesUncheckedUpdateInput = {};
+      if (billed) more.government_invoice_id = await this.bill(work, now, row, body);
+      const documents = [];
+      for (const one of sent) {
+        const path = await this.disk.keep(one, 'custody-documents', namedByKind(one));
+        (work.undo ??= []).push(() => this.disk.remove(path));
+        await tx.custody_documents.create({ data: { ...this.papers.own(), custody_id: now.id, custody_expense_id: row.id, type: 'invoice', file_path: path, file_name: one.name, mime_type: one.mime, file_size: one.size, uploaded_by: user.id, created_at: row.created_at, updated_at: row.created_at } });
+        documents.push({ path, name: one.name, mime: one.mime });
+      }
+      if (documents.length) more.documents = documents;
+      if (Object.keys(more).length) await tx.custody_expenses.update({ where: { id: row.id }, data: more });
+      await this.custodies.count(work, now);
+      return null;
+    });
+    return wrong ? this.refused(wrong) : this.web.back({ success: billed ? 'تم إضافة المصروف وإنشاء الفاتورة الحكومية بنجاح.' : 'تم إضافة المصروف وهو في انتظار اعتماد الحسابات.' });
+  }
+  /** The invoice of a government body that the expense paid. Without lines of its own it has one: the expense. */
+  private async bill({ tx }: Work, custody: custodies, row: custody_expenses, body: Record<string, unknown>): Promise<bigint> {
+    const words = (name: string) => (body[name] as string | null | undefined) ?? null;
+    const sent = (Object.values(body.gov_items ?? {}) as Record<string, unknown>[]).filter((line) => ['description', 'quantity', 'rate'].some((name) => name in line));
+    const items = (sent.length ? sent : [{ description: row.description } as Record<string, unknown>]).map((line) => {
+      const [quantity, rate] = [float(line.quantity ?? 1), float(line.rate ?? body.amount)];
+      return { description: text(line.description), quantity, rate, amount: quantity * rate };
+    });
+    const [subtotal, rate] = [sum(items.map((line) => line.amount)), float(body.gov_tax_rate)];
+    const tax = round(subtotal * (rate / 100));
+    const number = text(body.gov_invoice_number);
+    const bill = await tx.government_invoices.create({ data: this.papers.stamped({
+      invoice_number: number && number !== '0' ? number : await this.papers.nextNumber(tx, 'government_invoices', 'invoice_number', 'GOV-'), government_entity: text(body.gov_entity), items, subtotal: round(subtotal), tax_rate: rate, tax_amount: tax, total: round(subtotal + tax),
+      currency: words('gov_currency') ?? 'EGP', status: words('gov_status') ?? 'draft', invoice_date: parseTime(body.gov_invoice_date) ?? row.expense_date, due_date: parseTime(body.gov_due_date), description: words('gov_description') ?? row.description, notes: words('gov_notes'),
+      custody_id: custody.id, custody_expense_id: row.id, employee_id: custody.employee_id, source: 'custody',
+    }) });
+    return bill.id;
+  }
+  @Delete(':id/expenses/:expense') @RequirePermission(OWN_RULE)
+  async dropExpense(@Param('id') id: string, @Param('expense') expenseId: string, @Res() _res: Response) {
+    const { custody, expense } = await this.row(id, expenseId);
+    const [done, posted] = ['لا يمكن حذف المصروفات بعد إغلاق أو تسوية العهدة.', 'لا يمكن حذف مصروف معتمد ومرحّل.'];
+    const wrong = await this.custodies.change(custody.id, async (work, now) => {
+      const row = await work.tx.custody_expenses.findUniqueOrThrow({ where: { id: expense.id } });
+      if (DONE.includes(now.status)) return done;
+      if (row.journal_entry_id) return posted;
+      const papers = await work.tx.custody_documents.findMany({ where: { custody_expense_id: row.id } });
+      await work.tx.custody_documents.deleteMany({ where: { custody_expense_id: row.id } });
+      work.after.push(async () => { for (const paper of papers) await this.disk.remove(paper.file_path); });
+      const at = this.records.now();
+      await work.tx.custody_expenses.update({ where: { id: row.id }, data: { deleted_at: at, updated_at: at } });
+      await this.custodies.count(work, now);
+      return null;
+    });
+    return wrong ? this.refused(wrong) : this.web.back({ success: 'تم حذف المصروف بنجاح.' });
+  }
   @Put(':id/expenses/:expense') @RequirePermission(OWN_RULE)
   async updateExpense(@Param('id') id: string, @Param('expense') expenseId: string, @Res() _res: Response) {
     const { custody, expense } = await this.row(id, expenseId);
     const [done, posted] = ['لا يمكن تعديل المصروفات بعد إغلاق أو تسوية العهدة.', 'لا يمكن تعديل مصروف معتمد ومرحّل.'];
     if (DONE.includes(custody.status)) return this.refused(done);
     if (expense.journal_entry_id) return this.refused(posted);
-    const body = await validForm((sent) => ({
-      type: required(oneOf(...Object.keys(TYPES))), account_id: nullable(wholeId(this.scope.chosen('chart_of_accounts', this.lists.taking))), analysis_id: nullable(wholeId(say('التحليل المختار لا يتبع الحساب', this.scope.chosen('account_analyses', sql`t.account_id = ${idOf(/^\d{1,18}$/.test(text(sent.account_id)) ? sent.account_id : 0)}`)))),
-      cost_center_id: idIn(this.scope, 'cost_centers'), expense_category: required(oneOf(...Object.keys(KINDS))), amount: required(amount(0.01, ANY)), description: required(string(1000)), expense_date: required(date), notes: nullable(string()), payment_method: required(oneOf(...PAY_METHODS, 'other')),
-    }));
+    const body = await validForm((sent) => this.fields(sent));
     const wrong = await this.custodies.change(custody.id, async (work, now) => {
       const row = await work.tx.custody_expenses.findUniqueOrThrow({ where: { id: expense.id } });
       if (DONE.includes(now.status)) return done;
       if (row.journal_entry_id || row.deleted_at) return posted;
-      // What waits for approval holds its amount.
-      const { _sum } = await work.tx.custody_expenses.aggregate({ where: { custody_id: now.id, deleted_at: null, status: { not: 'rejected' }, id: { not: row.id } }, _sum: { amount: true } });
-      if (round(Number(_sum.amount ?? 0) + float(body.amount)) > round(Number(now.amount) + Number(now.collected_amount))) return 'المبلغ يتجاوز المبلغ المتبقي في العهدة';
+      if (await this.tooMuch(work, now, body.amount, row.id)) return this.passed;
       const ids = Object.fromEntries((['account_id', 'analysis_id', 'cost_center_id'] as const).filter((name) => body[name] !== undefined).map((name) => [name, idOf(body[name])]));
       await work.tx.custody_expenses.update({ where: { id: row.id }, data: {
         ...ids, type: text(body.type), expense_category: text(body.expense_category), amount: text(body.amount), description: text(body.description), expense_date: parseTime(body.expense_date)!, ...(body.notes !== undefined && { notes: body.notes as string | null }), payment_method: text(body.payment_method),

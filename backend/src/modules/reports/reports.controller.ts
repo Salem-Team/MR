@@ -3,9 +3,11 @@ import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { dayText } from '../../common/dates';
+import { dayText, secondText } from '../../common/dates';
+import { EMPTY, Exports } from '../../common/exports.service';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf } from '../../common/paginate';
+import { writeCsv } from '../../common/sheets';
 import { Screen } from '../../web/screen';
 import { Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
@@ -36,11 +38,11 @@ const equal = (column: string, id: bigint | null) => (id === null ? sql`true` : 
 const PERSON = sql`left join users u on u.id = t.user_id and u.deleted_at is null left join departments d on d.id = u.department_id and d.deleted_at is null left join designations g on g.id = u.designation_id and g.deleted_at is null`;
 interface Person { user_id: bigint; name: string | null; department_id: bigint | null; department: string | null }
 
-/** The reports page and its reports of every module: App\Services\ComprehensiveReportService. Files to download stay in Laravel. */
+/** The reports page and its reports of every module: App\Services\ComprehensiveReportService. */
 @Controller('reports')
 @Screen('signed-in')
 export class ReportsController {
-  constructor(private readonly web: WebService, private readonly clients: ClientScope, private readonly lists: FinanceLists, private readonly stock: StockService) {}
+  constructor(private readonly web: WebService, private readonly clients: ClientScope, private readonly lists: FinanceLists, private readonly stock: StockService, private readonly exports: Exports) {}
 
   private filters(...names: string[]) { return filtersOf(web().req, names); }
   private live = (table: string, deleted = true) => all(this.clients.own(table), deleted ? sql`${raw(table)}.deleted_at is null` : sql`true`);
@@ -56,13 +58,24 @@ export class ReportsController {
 
   // People
 
-  @Get('hr/employee-summary') @RequirePermission(VIEW)
-  async employees(@Res() _res: Response) {
-    this.everyBranch();
-    const rows = await read<{ id: bigint; name: string; email: string; status: string; employment_type: string | null; joining_date: Date | null; department_id: bigint | null; designation_id: bigint | null; branch_id: bigint | null; department: string | null; designation: string | null; branch: string | null; of_branch: bigint | null }>(sql`
+  private listed = async () => read<{ id: bigint; name: string; email: string; status: string; employment_type: string | null; joining_date: Date | null; department_id: bigint | null; designation_id: bigint | null; branch_id: bigint | null; department: string | null; designation: string | null; branch: string | null; of_branch: bigint | null }>(sql`
       select u.id, u.name, u.email, u.status, u.employment_type, u.joining_date, u.department_id, u.designation_id, u.branch_id, d.name as department, g.name as designation, b.name as branch, b.id as of_branch from users u
       left join departments d on d.id = u.department_id and d.deleted_at is null left join designations g on g.id = u.designation_id and g.deleted_at is null left join branches b on b.id = u.branch_id and ${this.live('b')}
       where ${this.live('u')} and u.role <> 'client' and ${equal('u.department_id', askedNumber('department_id'))} and ${equal('u.designation_id', askedNumber('designation_id'))} order by u.id`);
+  @Get('hr/employee-summary/export') @RequirePermission(VIEW)
+  async employeesFile(@Res() _res: Response) {
+    this.everyBranch();
+    const rows = (await this.listed()).map((row) => [row.id, row.name, row.email, row.department, row.designation, row.branch, row.status, row.employment_type, day(row.joining_date)]);
+    if (!rows.length) return this.exports.refuse(EMPTY, 'لا توجد بيانات');
+    const columns = ['ID', 'الاسم', 'البريد', 'القسم', 'المسمى', 'الفرع', 'الحالة', 'نوع التوظيف', 'تاريخ الالتحاق'];
+    const base = `employee_summary_${secondText(this.stock.now()).replace(' ', '_').replaceAll(':', '')}`;
+    if (asked('format').toLowerCase() === 'csv') return this.web.download(await this.exports.named(base, 'csv'), 'text/csv; charset=UTF-8', Buffer.from(writeCsv(columns, rows)));
+    return this.exports.send(base, 'xlsx', await this.exports.workbook([{ title: 'ملخص الموظفين', columns, rows }]));
+  }
+  @Get('hr/employee-summary') @RequirePermission(VIEW)
+  async employees(@Res() _res: Response) {
+    this.everyBranch();
+    const rows = await this.listed();
     const active = (group: typeof rows) => group.filter((row) => row.status === 'active').length;
     return this.web.page('Reports/HR/EmployeeSummary', {
       data: {
@@ -273,14 +286,30 @@ export class ReportsController {
     });
   }
 
+  private branch = () => currentUser().branchScope ?? askedNumber('branch_id');
+  private given = () => read<{ id: bigint; code: string; employee_id: bigint | null; employee: string | null; branch_id: bigint | null; of_branch: bigint | null; branch: string | null; amount: Money; total_expenses: Money; remaining: Money; status: string }>(sql`
+      select t.id, t.code, t.employee_id, t.branch_id, t.amount, t.total_expenses, t.status, case when t.status = 'settled' then 0 else t.remaining_amount end as remaining, u.name as employee, b.id as of_branch, b.name as branch
+      from custodies t left join users u on u.id = t.employee_id and u.deleted_at is null left join branches b on b.id = t.branch_id and ${this.live('b')}
+      where ${this.live('t')} and ${made('t.created_at', askedRange())} and ${equal('u.branch_id', this.branch())} and ${equal('t.employee_id', askedNumber('employee_id'))} order by t.created_at desc, t.id desc`);
+  /** Made once the answer is out; a notification brings it. */
+  @Get('custodies/export') @RequirePermission(VIEW)
+  custodiesFile(@Res() _res: Response) {
+    const range = askedRange();
+    this.exports.later('تقرير العهدة', async () => {
+      const rows = await this.given();
+      const total = (name: 'amount' | 'total_expenses' | 'remaining') => sum(rows.map((row) => row[name]));
+      return { base: `custody_report_${range ? `${range.start}_${range.end}` : this.lists.today()}`, format: 'xlsx', bytes: await this.exports.workbook([{
+        title: 'تقرير العهد', columns: ['كود العهدة', 'الموظف', 'الفرع', 'المبلغ', 'المصروف', 'المتبقي', 'الحالة'],
+        rows: [...rows.map((row) => [row.code, row.employee, row.branch, row.amount, row.total_expenses, row.remaining, CUSTODY_STATUSES[row.status] ?? NONE]), ['', '', 'الإجمالي', total('amount'), total('total_expenses'), total('remaining'), '']],
+      }]) };
+    });
+    return this.web.back({ success: 'تم بدء تصدير التقرير. سنقوم بإشعارك عند الجاهزية.' });
+  }
   @Get('custodies/report') @RequirePermission(VIEW)
   async custodies(@Res() _res: Response) {
     const own = currentUser().branchScope;
-    const branch = own ?? askedNumber('branch_id');
-    const rows = await read<{ id: bigint; code: string; employee_id: bigint | null; employee: string | null; branch_id: bigint | null; of_branch: bigint | null; branch: string | null; amount: Money; total_expenses: Money; remaining: Money; status: string }>(sql`
-      select t.id, t.code, t.employee_id, t.branch_id, t.amount, t.total_expenses, t.status, case when t.status = 'settled' then 0 else t.remaining_amount end as remaining, u.name as employee, b.id as of_branch, b.name as branch
-      from custodies t left join users u on u.id = t.employee_id and u.deleted_at is null left join branches b on b.id = t.branch_id and ${this.live('b')}
-      where ${this.live('t')} and ${made('t.created_at', askedRange())} and ${equal('u.branch_id', branch)} and ${equal('t.employee_id', askedNumber('employee_id'))} order by t.created_at desc, t.id desc`);
+    const branch = this.branch();
+    const rows = await this.given();
     const total = (group: typeof rows) => ({ count: group.length, total_amount: sum(group.map((row) => row.amount)) });
     return this.web.page('Reports/Custodies/CustodyReport', {
       data: {

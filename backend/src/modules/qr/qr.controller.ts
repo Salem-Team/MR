@@ -3,9 +3,12 @@ import { Prisma, qr_codes } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
+import { Exports, PDF_FAILED } from '../../common/exports.service';
 import { both, Check, every, integer, matches, nullable, oneOf, parseTime, required, Rule, say, string, text, validForm } from '../../common/fields';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
+import { html } from '../../common/html';
 import { PublicFiles } from '../../common/public-files';
+import { secondText } from '../../common/dates';
 import { Screen } from '../../web/screen';
 import { escape } from '../../web/shell';
 import { NotFound } from '../../web/web-errors';
@@ -37,15 +40,17 @@ const FORM = {
   size: number('حجم رمز QR', 100, 1000, 'حجم رمز QR يجب أن يكون على الأقل 100 بكسل', 'حجم رمز QR يجب أن لا يتجاوز 1000 بكسل'), margin: number('الهامش', 0, 100, 'الهامش يجب أن يكون أكبر من أو يساوي صفر', 'الهامش يجب أن لا يتجاوز 100'),
   background_color: color('الخلفية', '#FFFFFF'), foreground_color: color('المقدمة', '#000000'), notes: nullable(string(1000)),
 };
+const COLUMNS: [title: string, width: number][] = [['العنوان', 16], ['النوع', 10], ['الحالة', 10], ['المسح', 8], ['تاريخ الإنشاء', 12], ['المحتوى', 24], ['رابط المسح', 20]];
+const PAPER = 'table { table-layout: fixed } td { overflow-wrap: break-word }';
 const DRAWN = ['content', 'type', 'size', 'margin', 'background_color', 'foreground_color', 'logo_size'] as const;
 const date: Check = say('تاريخ انتهاء الصلاحية غير صالح', (value) => (parseTime(value) ? null : 'x'));
 
-/** The codes of the user's company, known by whoever made each. The PDF, the download and codes sent with a logo stay in Laravel. */
+/** The codes of the user's company, known by whoever made each. Codes sent with a logo stay in Laravel. */
 @Controller('qr')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class QrController {
-  constructor(private readonly web: WebService, private readonly scope: ClientScope, private readonly images: QrImages, private readonly files: PublicFiles, private readonly forms: EventForms, private readonly calendar: CalendarService) {}
+  constructor(private readonly web: WebService, private readonly scope: ClientScope, private readonly images: QrImages, private readonly files: PublicFiles, private readonly forms: EventForms, private readonly calendar: CalendarService, private readonly exports: Exports) {}
   private now = () => this.calendar.now();
   private own = (): Sql => all(sql`q.deleted_at is null`, sql`exists (select 1 from users u where u.id = q.user_id and ${this.scope.own('u')})`);
 
@@ -59,12 +64,15 @@ export class QrController {
   }
   private look = (code: qr_codes) => ({ logoPath: code.logo_path, logoSize: code.logo_size, size: code.size, margin: code.margin, backgroundColor: code.background_color, foregroundColor: code.foreground_color, expiresAt: day(code.expires_at), notes: code.notes });
 
+  private chosen(): Sql {
+    const search = asked('search');
+    return all(this.own(), ...['type', 'status'].filter((name) => asked(name) && asked(name) !== 'all').map((name) => sql`q.${raw(name)} = ${asked(name)}`), ...(search ? [contains(search, 'q.title', 'q.content', 'q.notes')] : []));
+  }
   @Get()
   async index(@Res() _res: Response) {
     const { req } = web();
-    const search = asked('search');
     const own = this.own();
-    const where = all(own, ...['type', 'status'].filter((name) => asked(name) && asked(name) !== 'all').map((name) => sql`q.${raw(name)} = ${asked(name)}`), ...onDays('q.created_at', asked('date_from'), asked('date_to')), ...(search ? [contains(search, 'q.title', 'q.content', 'q.notes')] : []));
+    const where = all(this.chosen(), ...onDays('q.created_at', asked('date_from'), asked('date_to')));
     const perPage = perPageOf(req);
     const [codes, [count], [stats]] = await Promise.all([
       context().db.$queryRaw<qr_codes[]>`select q.* from qr_codes q where ${where} order by q.created_at desc, q.id desc limit ${perPage} offset ${(pageOf(req) - 1) * perPage}`,
@@ -109,6 +117,22 @@ export class QrController {
     const [code] = await context().db.$queryRaw<qr_codes[]>`select q.* from qr_codes q where q.id = ${BigInt(id)} and ${this.own()}`;
     if (!code) throw new NotFound();
     return code;
+  }
+  @Get('export') @RequirePermission(VIEW, 'qr.export')
+  async export(@Res() _res: Response) {
+    const codes = (await context().db.$queryRaw<qr_codes[]>`select q.* from qr_codes q where ${this.chosen()} order by q.created_at desc, q.id desc`).map((code) => this.shown(code));
+    const at = secondText(this.now());
+    const bytes = await this.exports.print('تقرير رموز QR', html`<h1>تقرير رموز QR</h1><p>عدد السجلات: ${codes.length} - وقت التصدير: ${at.slice(0, 16)}</p>
+<table><thead><tr>${COLUMNS.map(([title, width]) => html`<th style="width: ${width}%">${title}</th>`)}</tr></thead><tbody>${codes.length
+      ? codes.map((code) => html`<tr><td>${code.title}</td><td>${code.typeLabel}</td><td>${code.statusLabel}</td><td class="num">${code.scans ?? 0}</td><td class="num">${code.createdAt ?? '-'}</td><td>${code.content}</td><td>${code.scanUrl}</td></tr>`)
+      : html`<tr><td colspan="7">لا توجد بيانات للتصدير</td></tr>`}</tbody></table>`, PAPER, true);
+    return bytes ? this.exports.send(`qr-codes-report-${at.replace(/[-:]/g, '').replace(' ', '-')}`, 'pdf', bytes) : this.web.back({ error: PDF_FAILED });
+  }
+  @Get(':id/download')
+  async download(@Param('id') id: string, @Res() _res: Response) {
+    const code = await this.find(id);
+    const picture = code.qr_image_path && (await this.files.read(code.qr_image_path));
+    return picture ? this.web.download(await this.exports.named(`qr-code-${code.id}`, 'png'), 'image/png', picture) : this.web.backWithErrors({ qr: ['صورة رمز QR غير متوفرة'] });
   }
   @Get(':id')
   async show(@Param('id') id: string, @Res() _res: Response) {

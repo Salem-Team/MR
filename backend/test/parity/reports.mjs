@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { both, part, visits } from './steps.mjs';
-import { NEST_DB, sql } from './visitors.mjs';
+import { LARAVEL_DB, NEST_DB, sql } from './visitors.mjs';
 
 // Laravel counts people by a column these rows have not got, so each of its groups is of one. It also counts a day less from the day the clock went forward, and leaves the paid invoices out of the summary of money. Its trial balance names a day it did not use.
-const { people, enter, view } = visits({ other: [/\.props\.data\.(summary\.)?by_\w+\.\d+\.count: \d+ <> 1$/, /days_past_due: 252 <> 251$/, /\.data\.revenue\.paid_amount: \S+ <> 0$/, /\.data\.net_income: /, /\.data\.(start|end)_date: null <> /] });
+const { people, enter, view } = visits({ other: [/^\.cache: "no-cache, private" <> "public"$/, /\.props\.data\.(summary\.)?by_\w+\.\d+\.count: \d+ <> 1$/, /days_past_due: 252 <> 251$/, /\.data\.revenue\.paid_amount: \S+ <> 0$/, /\.data\.net_income: /, /\.data\.(start|end)_date: null <> /] });
 test('sign in', async () => { await enter('super', 'repall', 'repsome', 'repbranch', 'finbranch', 'worker'); });
 const YEAR = 'end_date=2026-12-30&start_date=2026-01-01'; const LONG = 'end_date=2027-12-31&start_date=2020-01-01'; const SPANS = ['', `?${YEAR}`, `?${LONG}`, '?start_date=2026-12-01', '?end_date=2026-12-15', '?end_date=2026-01-01&start_date=2026-12-31', '?end_date=&start_date='];
 const id = (text) => sql(NEST_DB, text);
@@ -24,6 +24,28 @@ part('people', async (t) => {
   await read(t, 'super', PAGES.slice(0, 4), SPANS);
   const [department, designation, employee, period] = [id('select department_id from users where tenant_id=1 and department_id is not null group by 1 order by count(*) desc limit 1'), id('select designation_id from users where designation_id is not null and tenant_id=1 limit 1'), '951', id('select fiscal_period_id from salaries where fiscal_period_id is not null limit 1') || '1'];
   await read(t, 'repall', PAGES.slice(0, 4), [`?department_id=${department}`, `?department_id=${department}&${LONG}`, `?designation_id=${designation}`, `?employee_id=${employee}&${LONG}`, `?fiscal_period_id=${period}`, `?end_date=2026-11-30&fiscal_period_id=${period}`, '?department_id=0', '?department_id=99999', '?department_id=']);
+});
+part('files', async (t) => {
+  const order = (body) => { for (const [name, [head, ...rows]] of Object.entries(body?.sheets ?? {})) body.sheets[name] = [head, ...rows.sort(byText)]; };
+  const department = id('select department_id from users where tenant_id=1 and department_id is not null group by 1 order by count(*) desc limit 1');
+  for (const who of ['super', 'repall', 'repsome', 'repbranch', 'finbranch', 'worker']) for (const query of ['', '?format=xlsx', '?format=csv', `?department_id=${department}`, '?department_id=99999']) await view(t, who, `/reports/hr/employee-summary/export${query}`, 'html', order);
+  await view(t, 'super', '/reports/hr/employee-summary/export?department_id=99999', 'inertia');
+  for (const who of ['super', 'repall', 'repbranch', 'worker']) for (const query of ['', `?${LONG}`, `?${YEAR}`, '?branch_id=2', '?employee_id=953']) await t.test(`custodies ${query} as ${who}`, async () => {
+    const files = [];
+    for (const visitor of people[who]) {
+      const db = visitor === people[who][1] ? NEST_DB : LARAVEL_DB;
+      sql(db, 'delete from notifications');
+      const answer = await visitor.send('GET', `/reports/custodies/export${query}`, { mode: 'html', headers: { Referer: `${visitor.base}/reports/custodies/report` } });
+      const files_ = { status: answer.status, location: answer.location };
+      if (who !== 'worker') {
+        let path = ''; for (let n = 0; n < 100 && !path; n++) { await new Promise((done) => setTimeout(done, 100)); path = sql(db, "select coalesce((select coalesce(data::jsonb->>'path', data::jsonb->>'action_url', data::jsonb->>'url') from notifications where data::text like '%download%' limit 1), '')"); }
+        const file = await visitor.send('GET', path.replace(/^https?:\/\/[^/]+/, ''), { mode: 'html' });
+        order(file.body); Object.assign(files_, { name: file.file, body: file.body });
+      }
+      files.push(files_);
+    }
+    assert.deepEqual(files[1], files[0]);
+  });
 });
 part('work', async (t) => {
   await read(t, 'super', PAGES.slice(4, 8), SPANS);

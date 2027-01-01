@@ -9,7 +9,7 @@ const ours = new Set(sql(NEST_DB, 'select id from users where tenant_id=1').spli
 const theirs = new Set(sql(NEST_DB, 'select id from users where tenant_id=2').split('\n').map(Number));
 const tidyFor = (who) => (body) => { const props = body?.props; for (const name of ['measurements', 'kpiTasks']) if (Array.isArray(props?.[name])) props[name].sort((a, b) => a.id - b.id);
   if (Array.isArray(props?.agents)) props.agents = props.agents.filter(({ id }) => (who === 'other' ? theirs : ours).has(id)); };
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/], hidden: [/^\.body\.props\.tasks\.\d+\.(assigned_user|code|is_overdue|overdue_days)/] });
+const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/, /^\.body\.notifications\.\d+\.id/], hidden: [/^\.body\.props\.tasks\.\d+\.(assigned_user|code|is_overdue|overdue_days)/] });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 test('sign in', async () => { await enter('desk', 'asker', 'helper', 'outsider', 'super', 'other', 'worker'); people.guest = pair(); });
 const at = (t, home) => (who, method, path, body, look = home) => step(t, who, method, path, body, { referer: home, look });
@@ -19,6 +19,10 @@ part('tickets', async (t) => {
   for (const who of EVERYONE) for (const path of ['', '/create', '/501', '/503', '/505', '/507', '/501/edit']) if (who !== 'worker' || path !== '/507') await view(t, who, `/tickets${path}`);
   for (const path of ['?search=طابعة', '?search=TKT202601010004', '?search=asker', '?search=%25', '?status=open', '?priority=high&status=all', '?type=bug', '?type=all', '?assigned_to=303', '?date_from=2020-01-01&date_to=2099-01-01', '?date_from=2099-01-01', '?date_to=2020-01-01', '?page=2&per_page=2', '?page=99', '?status=x', '/502', '/504', '/506', '/509', '/510', '/99999', '/506/edit']) await view(t, 'desk', `/tickets${path}`);
   for (const mode of ['html', 'json']) for (const who of ['desk', 'worker', 'guest']) await view(t, who, '/tickets', mode);
+});
+part('file', async (t) => {
+  for (const who of EVERYONE) for (const path of ['', '?status=open', '?priority=high&type=all']) await view(t, who, `/tickets/export${path}`, 'html');
+  for (const path of ['?search=طابعة', '?assigned_to=303', '?type=bug', '?date_from=2099-01-01', '?date_to=2099-01-01', '?format=csv']) for (const mode of ['html', 'inertia']) await step(t, 'desk', 'GET', `/tickets/export${path}`, undefined, { mode, referer: '/tickets', look: '/tickets' });
 });
 part('ticketing', async (t) => {
   const go = at(t, '/tickets');

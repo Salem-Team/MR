@@ -11,6 +11,8 @@ export function wallClockNow(timezone: string, now = new Date()): Date {
 
 /** 2026-12-30, from a date column or a wall-clock time. */
 export const dayText = (value: Date) => value.toISOString().slice(0, 10);
+/** 2026-12-31 14:05:09 */
+export const secondText = (value: Date) => value.toISOString().slice(0, 19).replace('T', ' ');
 
 /** Same text as Laravel's system_datetime(): 2026/12/3 12:30 ص */
 export function systemDateTime(value: Date): string {
