@@ -50,6 +50,7 @@ export class ClientScope {
 
   /** What the user may see at all, wherever clients are read. */
   async visibleTo(user: CurrentUser): Promise<Sql> {
+    if (user.isPortalClient) return sql`clients.id = ${user.clientId ?? -1n}`;
     if (!user.isSalesOnly) return sql`true`;
     const mine = any(sql`clients.assigned_to = ${user.id}`, this.helper(user.id), this.assignment(sql`a.user_id = ${user.id}`));
     return user.can('clients.view') ? mine : all(mine, any(not(await this.pastSales(user)), this.signed()));
@@ -180,7 +181,7 @@ export class ClientScope {
   isPotential = async (client: { id: bigint; tenant_id: bigint | null }) => this.matches(client.id, await this.potential(client.tenant_id));
   /** A salesperson keeps seeing a client who went on to other people, but changes nothing. */
   isReadOnly = async (client: { id: bigint }, user = currentUser()) => user.isSalesOnly && (await this.matches(client.id, await this.pastSales(user)));
-  isVisible = async (client: { id: bigint }, user: CurrentUser) => !user.isSalesOnly || (await this.matches(client.id, await this.visibleTo(user)));
+  isVisible = async (client: { id: bigint }, user: CurrentUser) => !(user.isSalesOnly || user.isPortalClient) || (await this.matches(client.id, await this.visibleTo(user)));
 
   /** Open stages this user holds: their own, or as a helper of the client who is allowed to act. */
   heldBy(user: CurrentUser, table = 'a'): Sql {
@@ -198,7 +199,7 @@ export class ClientScope {
   }
   private async mayOpen(user: CurrentUser, client: { id: bigint; tenant_id: bigint | null; branch_id: bigint | null }): Promise<boolean> {
     if (!(await this.reaches(user, client))) return false;
-    if (user.isAdmin || user.can('leads.view')) return true;
+    if (user.isAdmin || user.isPortalClient || user.can('leads.view')) return true;
     return !(await this.matches(client.id, await this.beforeVisit(client.tenant_id))) || this.matches(client.id, this.assignment(sql`a.completed_at is null and (${this.heldBy(user)})`));
   }
 

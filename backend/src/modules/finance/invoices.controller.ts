@@ -12,7 +12,7 @@ import { setting } from '../../common/settings';
 import { PublicFiles } from '../../common/public-files';
 import { file, kinds, maxKilobytes, storedAs, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
-import { NotFound } from '../../web/web-errors';
+import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
@@ -50,18 +50,20 @@ export class InvoicesController {
   @Get()
   async index(@Res() _res: Response) {
     const { req } = web();
-    const [perPage, search, status, client] = [perPageOf(req, 15), asked('search'), asked('status'), asked('client_id')];
+    const user = currentUser();
+    const [perPage, search, status, client] = [perPageOf(req, 15), asked('search'), asked('status'), user.isPortalClient ? '' : asked('client_id')];
+    const mine = all(this.scope.rows('invoices', 't'), user.isPortalClient ? sql`t.client_id = ${user.clientId ?? -1n}` : sql`true`);
     const { rows, total } = await this.lists.page<invoices>('invoices', all(
-      this.scope.rows('invoices', 't'), search ? contains(search, 't.invoice_number', 't.client_name', 't.client_email') : sql`true`, status ? sql`t.status = ${status}` : sql`true`, client ? sql`t.client_id = ${askedNumber('client_id') ?? 0n}` : sql`true`,
+      mine, search ? contains(search, 't.invoice_number', 't.client_name', 't.client_email') : sql`true`, status ? sql`t.status = ${status}` : sql`true`, client ? sql`t.client_id = ${askedNumber('client_id') ?? 0n}` : sql`true`,
     ), this.lists.newest(SORTS), perPage);
-    const stats = await this.lists.states('invoices', ...Object.keys(STATUSES));
-    const [late] = await context().db.$queryRaw<{ n: bigint }[]>`select count(*) as n from invoices t where ${this.scope.rows('invoices', 't')} and (t.status = 'overdue' or (t.status = 'sent' and t.due_date < ${this.lists.today()}::date))`;
+    const stats = await this.lists.statesOf('invoices', mine, ...Object.keys(STATUSES));
+    const [late] = await context().db.$queryRaw<{ n: bigint }[]>`select count(*) as n from invoices t where ${mine} and (t.status = 'overdue' or (t.status = 'sent' and t.due_date < ${this.lists.today()}::date))`;
     return this.web.page('Finance/Invoices/Index', {
       invoices: paginate(req, rows.map((row) => ({
         id: row.id, invoice_number: row.invoice_number, is_tax_invoice: row.is_tax_invoice, client_id: row.client_id, client_name: row.client_name, client_email: row.client_email, amount: Number(row.total), currency: row.currency, exchange_rate: Number(row.exchange_rate), status: row.status,
         invoice_date: dayText(row.invoice_date), due_date: row.due_date && dayText(row.due_date), created_at: row.created_at && dayText(row.created_at), created_at_formatted: dayMonthYear(row.created_at),
       })), total, perPage),
-      stats: { ...stats, overdue: Number(late!.n) }, clients: await this.lists.register('id, name, email, company, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id']), can: { ...this.lists.can('invoices'), export: currentUser().can('finance.invoices.export') },
+      stats: { ...stats, overdue: Number(late!.n) }, clients: user.isPortalClient ? [] : await this.lists.register('id, name, email, company, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id']), can: { ...this.lists.can('invoices'), export: currentUser().can('finance.invoices.export') },
     });
   }
 
@@ -96,6 +98,7 @@ export class InvoicesController {
   @Get(':id')
   async show(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(id);
+    if (currentUser().isPortalClient && (currentUser().clientId === null || row.client_id !== currentUser().clientId)) throw new Refused('Unauthorized: You can only view your own invoices');
     const { db } = context();
     const [user, { origin }, total] = [currentUser(), web(), Number(row.total)];
     const [contract, project, creator] = [

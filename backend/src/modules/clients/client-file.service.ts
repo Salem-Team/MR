@@ -29,6 +29,8 @@ export const CLIENT_STATUSES: Record<string, [label: string, color: string]> = {
 export const INVOICE: Record<string, string> = { draft: 'مسودة', sent: 'مرسلة', paid: 'مدفوعة', overdue: 'متأخرة', cancelled: 'ملغاة', partially_paid: 'مدفوعة جزئياً' };
 export const TICKET: Record<string, string> = { open: 'مفتوحة', pending: 'معلقة', resolved: 'محلولة', closed: 'مغلقة' };
 /** Log entries that speak of amounts, kept from people who may not see any. */
+/** What the client's own account does not get. */
+const INTERNAL = { custom_values: [], notes: null, priority: null, loss_reason: null, lead_sub_status: null, assigned_to: null, assignee_name: null, helper_ids: [], helper_names: [], creator_name: null, qualifier_name: null };
 const FINANCE_ACTIONS = ['contract_created', 'contract_updated', 'contract_deleted', 'invoice_created', 'invoice_updated', 'invoice_deleted', 'contract_emailed', 'contract_signed', 'client_file_created', 'client_file_updated', 'price_quote_sent', 'payment_received'];
 const WITHOUT_FINANCE: Prisma.client_activitiesWhereInput = {
   action: { notIn: FINANCE_ACTIONS },
@@ -209,19 +211,20 @@ export class ClientFile {
         id: row.id, contract_number: row.contract_number, subject: row.subject, value: money(row.value), currency: row.currency ?? currency, status: row.status, status_label: CONTRACT_STATUSES[row.status] ?? row.status, start_date: day(row.start_date), end_date: day(row.end_date), url: `/work/contracts/${row.id}`, edit_url: `/work/contracts/${row.id}/edit`,
       })),
     };
+    const isClient = user.isPortalClient;
     return {
-      can_history: canHistory, client: () => this.details(client), portal_credentials_view: () => this.credentials(client), edit_form: () => (isTrue(web().req.query.edit) && mayChange ? this.lists.editForm(client, mayReassign(user)) : null),
+      can_history: canHistory, client: async () => ({ ...(await this.details(client)), ...(isClient && INTERNAL) }), portal_credentials_view: () => this.credentials(client), edit_form: () => (isTrue(web().req.query.edit) && mayChange ? this.lists.editForm(client, mayReassign(user)) : null),
       documents: files.documents, tasks: tasks.tasks, ...amounts,
       projects: async () => (await db.projects.findMany({ where: own, ...latest })).map((row) => ({
         id: row.id, code: row.code, name: row.name, status: row.status, status_label: PROJECT_STATUSES[row.status] ?? row.status, progress: row.progress ?? 0, start_date: day(row.start_date), end_date: day(row.end_date), url: `/projects/${row.id}`, edit_url: `/projects/${row.id}/edit`,
       })),
       tickets: async () => (await db.tickets.findMany({ where: own, ...latest })).map((row) => ({ id: row.id, ticket_number: row.ticket_number, subject: row.subject, status: row.status, status_label: TICKET[row.status] ?? row.status, priority: row.priority, created_at: row.created_at && this.scope.iso(row.created_at), url: `/tickets/${row.id}` })),
       stats: async () => ({ ...sales.stats, projects_count: await count.projects(), tasks_count: tasks.count, ...(blind ? {} : { invoices_count: await count.invoices(), contracts_count: await count.contracts() }), tickets_count: await count.tickets(), documents_count: files.count }),
-      activities: () => (canHistory ? this.log({ client_id: client.id, AND: [{ action: { not: 'note' } }, ...(blind ? [WITHOUT_FINANCE] : [])] }) : []),
-      note_history: async () => (await this.log({ client_id: client.id, action: 'note' })).map(({ id, description, user: writer, created_at }) => ({ id, note: description, user_name: writer?.name ?? null, created_at })),
+      activities: () => (canHistory && !isClient ? this.log({ client_id: client.id, AND: [{ action: { not: 'note' } }, ...(blind ? [WITHOUT_FINANCE] : [])] }) : []),
+      note_history: async () => (isClient ? [] : await this.log({ client_id: client.id, action: 'note' })).map(({ id, description, user: writer, created_at }) => ({ id, note: description, user_name: writer?.name ?? null, created_at })),
       lead_statuses: () => this.statuses.active(), activity_types: () => this.lists.names('activity_type'), loss_reasons: () => this.lists.names('loss_reason'), sources: () => this.lists.names('lead_source'), priorities: () => this.lists.names('priority'),
       journey: () => this.view.steps(client.id), workflow: () => this.view.workflow(journey), visible_stages: journey.visible(user), can_workflow: this.view.mayWork(journey), stage_permissions: this.view.permissions(journey),
-      can_assign: mayChange && mayReassign(user), can_manage_workflow: user.isAdmin, can_set_entry: mayReassign(user), can_start_journey: user.isAdmin && !journey.rows.length, sales_owners: () => (mayChange ? this.owners(client) : []), ...sales.props,
+      can_assign: mayChange && mayReassign(user), can_manage_workflow: user.isAdmin, can_set_entry: mayReassign(user), can_start_journey: user.isAdmin && !journey.rows.length, sales_owners: () => (mayChange && !isClient ? this.owners(client) : []), ...sales.props,
     };
   }
 }

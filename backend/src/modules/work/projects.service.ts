@@ -53,7 +53,7 @@ export class Projects {
   own = (table: string) => this.scope.own(table);
   live = () => all(sql`projects.deleted_at is null`, this.own('projects'));
   /** What the lists show, as a condition on `projects`. */
-  visible = (): Sql => all(this.live(), currentUser().limitedToOwnProjects ? this.stock.ownProjects() : sql`true`);
+  visible = (): Sql => all(this.live(), currentUser().isPortalClient ? sql`projects.client_id = ${currentUser().clientId ?? -1n}` : currentUser().limitedToOwnProjects ? this.stock.ownProjects() : sql`true`);
   /** The project has a client this user sees, who meets the condition on `clients`. */
   client = async (where: Sql) => sql`exists (select 1 from clients where clients.id = projects.client_id and ${await this.scope.base()} and (${where}))`;
 

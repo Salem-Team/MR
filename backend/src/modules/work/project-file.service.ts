@@ -69,7 +69,7 @@ export class ProjectFile {
 
   private async contract(id: bigint) {
     const { db } = this.prisma;
-    const contract = await db.contracts.findFirst({ where: { project_id: id }, orderBy: { id: 'desc' } });
+    const contract = await db.contracts.findFirst({ where: { project_id: id, ...(currentUser().isPortalClient && { client_id: currentUser().clientId ?? -1n }) }, orderBy: { id: 'desc' } });
     if (!contract) return null;
     const user = currentUser();
     const client = user.canOpenClients ? contract.client_id : null;
@@ -142,13 +142,14 @@ export class ProjectFile {
   async page(row: projects) {
     const [project] = (await this.projects.load([row])) as [Loaded];
     const user = currentUser();
+    const staff = !user.isPortalClient;
     const { id, client, manager } = project;
     const [tasks, attachments, [stages]] = [await this.tasks(id), await this.attachments(id), await this.settings.stagesOf([row])];
     return {
       project: {
         id, code: row.code, name: row.name, cancel_warning: await this.commitments(id), description: row.description, government_entity: row.government_entity, city: row.city, work_type: row.work_type, unit_type: row.unit_type, unit_area: row.unit_area, site_address: row.site_address,
         client: client && { id: client.id, name: client.name, company: client.company, branch: client.branch }, status: row.status, status_label: PROJECT_STATUSES[row.status] ?? row.status, progress: shownProgress(project),
-        start_date: day(row.start_date), end_date: day(row.end_date), renewal_reminder_date: day(row.renewal_reminder_date), renewal_note: row.renewal_note, renewal_reminded_at: row.renewal_reminded_at, ...(await this.settings.shownWith(row)),
+        start_date: day(row.start_date), end_date: day(row.end_date), renewal_reminder_date: day(row.renewal_reminder_date), renewal_note: row.renewal_note, renewal_reminded_at: row.renewal_reminded_at, ...(await this.settings.shownWith(row)), ...(!staff && { custom_values: [] }),
         budget: hidesBudget(project) ? null : row.budget, currency: row.currency, project_manager: manager && { id: manager.id, name: manager.name }, team_members: project.team.map((member) => ({ id: member.id, name: member.name, role: member.role })),
         attachments: attachments.map((file) => ({ id: file.id, original_filename: file.original_filename, file_size: file.file_size, formatted_file_size: fileSize(file.file_size, true), mime_type: file.mime_type, ...attachmentLinks(file) })),
         created_at: row.created_at, updated_at: row.updated_at,
@@ -158,10 +159,10 @@ export class ProjectFile {
       ...(user.can('warehouses.movements.view') ? await this.costs.materials(id) : {}),
       ...(seesActual() ? { costs: await this.charged(project) } : {}),
       ...(!user.isMoneyBlind && user.can('finance.progress_claims.view') ? { subcontractors: await this.costs.subcontractors(project) } : {}),
-      design: await this.designs(row), designUsers: user.can('work.projects.edit') ? await this.projects.roster() : [],
-      taskStats: tasks.stats, tasks: user.can('work.tasks.view') ? tasks.list : null, taskAssignees: user.can('work.tasks.create') ? this.projects.assignable(project).map(({ id: person, name }) => ({ id: person, name })) : null,
-      project_form: asked('edit') && user.can('work.projects.edit') ? await this.form(project) : null, attachmentsAnalysis: tasks.files,
-      can: { edit: user.can('work.projects.edit'), upload: user.can('work.projects.edit'), task_edit: user.can('work.tasks.edit'), task_delete: user.can('work.tasks.delete') },
+      design: await this.designs(row), designUsers: staff && user.can('work.projects.edit') ? await this.projects.roster() : [],
+      taskStats: tasks.stats, tasks: user.can('work.tasks.view') ? tasks.list : null, taskAssignees: staff && user.can('work.tasks.create') ? this.projects.assignable(project).map(({ id: person, name }) => ({ id: person, name })) : null,
+      project_form: staff && asked('edit') && user.can('work.projects.edit') ? await this.form(project) : null, attachmentsAnalysis: tasks.files,
+      can: { edit: staff && user.can('work.projects.edit'), upload: user.can('work.projects.edit'), task_edit: staff && user.can('work.tasks.edit'), task_delete: staff && user.can('work.tasks.delete') },
     };
   }
   private async charged(project: Loaded) {

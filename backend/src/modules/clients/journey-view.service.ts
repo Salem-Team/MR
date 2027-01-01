@@ -36,7 +36,7 @@ export class JourneyView {
   /** The BOQ or cost plus contract of this client, or the page that starts one. null for anyone who may not see contracts. */
   async contractUrl({ client, meeting }: Journey): Promise<string | null> {
     const user = currentUser();
-    if (user.isMoneyBlind || !user.can('work.contracts.view')) return null;
+    if (user.isPortalClient || user.isMoneyBlind || !user.can('work.contracts.view')) return null;
     const type = meeting.cost_type === 'cost_plus' ? 'cost_plus' : 'boq';
     const contract = await this.prisma.db.contracts.findFirst({ where: { client_id: client.id, execution_type: type }, orderBy: { id: 'desc' }, select: { id: true } });
     if (contract) return `${web().origin}/work/contracts/${contract.id}/boq-document`;

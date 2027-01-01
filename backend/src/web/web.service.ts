@@ -68,8 +68,6 @@ export class WebService {
       throw error;
     }
     const found = await runInContext(base, () => this.signedIn(session, cookie(REMEMBER)));
-    // The client portal has rules of its own, and it has not moved.
-    if (found && (found.account.user.isPortalClient || found.account.user.role.toLowerCase() === 'client')) return null;
 
     const accept = (req.get('accept') ?? '').toLowerCase();
     const first = accept.split(',')[0]!;

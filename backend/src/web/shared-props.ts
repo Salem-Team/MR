@@ -93,7 +93,7 @@ export class SharedProps {
       is_superadmin: user.isSuperAdmin, isSuperAdmin: user.isSuperAdmin, full_ui_access: user.hasFullAccess,
       is_online: seen !== null && wallClockNow(this.env.timezone).getTime() - seen.getTime() <= 5 * 60_000,
       notification_preferences: preferences !== null && typeof preferences === 'object' ? preferences : [],
-      default_home_path: user.homePath,
+      default_home_path: user.homePath, ...(user.role === 'client' && { client_id: user.clientId }),
       permissions, has_assigned_custodies: custodies !== null, has_team: team !== null, show_roadmap_nav: roadmap,
     };
   }

@@ -21,6 +21,8 @@ export interface UserFacts {
   permissions: Set<string>;
   /** Restrictions held by the role in users.role, whatever roles are attached. */
   restrictions: Set<string>;
+  /** The client a portal account belongs to. */
+  clientId?: bigint | null;
 }
 
 /** Same rules as App\Models\User and AuthServiceProvider's Gate::before. */
@@ -52,6 +54,9 @@ export class CurrentUser {
   get isPortalClient() {
     return !this.isAdmin && this.roles.has('client');
   }
+
+  /** The one client a portal account may see. null: it belongs to none, and sees nothing. */
+  get clientId(): bigint | null { return this.facts.clientId ?? null; }
 
   /** A branch manager sees only this branch; null means no limit. */
   get branchScope(): bigint | null {

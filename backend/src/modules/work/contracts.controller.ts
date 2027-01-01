@@ -63,7 +63,8 @@ export class ContractsController {
   async index(@Res() _res: Response) {
     const { req } = web();
     const { db } = context();
-    const canView3d = currentUser().can('finance.price_quotes.view');
+    const isClient = currentUser().isPortalClient;
+    const canView3d = !isClient && currentUser().can('finance.price_quotes.view');
     if (canView3d && asked('kind') === '3d') return this.offers();
     const [search, status, perPage, mine] = [asked('search'), asked('status'), perPageOf(req, 15), this.contracts.mine()];
     const inStatus = status ? sql`contracts.status = ${status}` : sql`true`;
@@ -84,7 +85,7 @@ export class ContractsController {
         const { boq_document: _, ...shown } = row;
         return { ...shown, value: row.value && row.value.toFixed(2), fee_percent: row.fee_percent && row.fee_percent.toFixed(2), start_date: day(row.start_date), end_date: day(row.end_date), ...partiesOf(row) };
       }), Number(count!.n), perPage),
-      stats, filters: filtersOf(req, ['search', 'status']), can: { ...listCan('work.contracts'), boq_document: true }, kind, canView3d,
+      stats, filters: filtersOf(req, ['search', 'status']), can: { ...listCan('work.contracts'), boq_document: !isClient }, kind, canView3d,
       ...((req.get('x-inertia-partial-data') ?? '').split(',').includes('boqClients') && { boqClients: async () => db.$queryRaw<object[]>`select id, name from clients where ${await this.scope.base()} order by sort_order, id` }),
     });
   }
@@ -141,6 +142,7 @@ export class ContractsController {
     const contract = await this.contracts.open(id);
     const { db } = this.prisma;
     const user = currentUser();
+    const staff = !user.isPortalClient;
     const value = float(contract.value);
     const linked = contract.price_quote_id ? await db.price_quotes.findFirst({ where: { id: contract.price_quote_id } }) : null;
     // The quote it came from, else the client's newest one that is not for a 3D design.
@@ -148,7 +150,7 @@ export class ContractsController {
     const [schedules, attachments, partiesOf] = await Promise.all([this.contracts.schedules(contract), this.attachments(contract), this.parties([contract])]);
     const project = contract.project_id && user.can('work.projects.view') ? await db.projects.findFirst({ where: { id: contract.project_id }, select: { id: true, code: true } }) : null;
     return this.web.page('Work/Contracts/Show', {
-      quote_mismatch: contract.client_id && quote && value > 0 && Math.abs(value - float(quote.total)) > 0.01 ? { quote_number: quote.quote_number, total: float(quote.total), value } : null,
+      quote_mismatch: staff && contract.client_id && quote && value > 0 && Math.abs(value - float(quote.total)) > 0.01 ? { quote_number: quote.quote_number, total: float(quote.total), value } : null,
       contract: {
         ...this.shown(contract), ...partiesOf(contract), location_source_label: PLACES[contract.location_type ?? ''] ?? null, party_name: contract.party_name, party_type: contract.party_type, status_label: CONTRACT_STATUSES[contract.status] ?? contract.status,
         fee_percent: contract.fee_percent && float(contract.fee_percent), project, created_at: contract.created_at, updated_at: contract.updated_at, price_quote: linked && { id: linked.id, quote_number: linked.quote_number },
@@ -157,7 +159,7 @@ export class ContractsController {
         })),
         payment_schedule_total: round(sum(schedules.map((row) => float(row.amount)))), payment_schedule_matches_value: this.contracts.matches(contract, schedules), attachments,
       },
-      can: { edit: user.can(EDIT), activate: contract.status === 'draft' && user.can(EDIT), boq_document: isDocumented(contract.execution_type), open_project: user.can('work.projects.create') && this.contracts.mayOpenProject(contract) },
+      can: { edit: user.can(EDIT), activate: staff && contract.status === 'draft' && user.can(EDIT), boq_document: staff && isDocumented(contract.execution_type), open_project: staff && user.can('work.projects.create') && this.contracts.mayOpenProject(contract) },
     });
   }
   private shown = ({ id, contract_number, subject, title, location_link, location_type, type, value, currency, start_date, end_date, status, execution_type, description, terms }: contracts) => ({

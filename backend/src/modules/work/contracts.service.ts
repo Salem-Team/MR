@@ -9,7 +9,7 @@ import { parseDay, text } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
-import { NotFound } from '../../web/web-errors';
+import { NotFound, Refused } from '../../web/web-errors';
 import { boqTotals } from '../clients/boq';
 import { idOf } from '../clients/checks';
 import { ClientScope } from '../clients/client-scope';
@@ -39,6 +39,8 @@ export class Contracts {
   async open(id: string): Promise<contracts> {
     const contract = await this.prisma.db.contracts.findFirst({ where: { id: BigInt(id) } });
     if (!contract) throw new NotFound();
+    const user = currentUser();
+    if (user.isPortalClient && (user.clientId === null || contract.client_id !== user.clientId)) throw new Refused('Unauthorized: You can only view your own contracts.');
     return contract;
   }
   schedules = (contract: contracts, tx: Tx = context().db) => tx.contract_payment_schedules.findMany({ where: { ...this.papers.own(), contract_id: contract.id, deleted_at: null }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] });
@@ -302,5 +304,5 @@ export class Contracts {
   /** How the meeting with the client priced the work, if it did. */
   pricedBy = async (client: clients) => text((await this.journeys.load(client)).meeting.cost_type) || null;
   rows = (where: Prisma.Sql, tail: Prisma.Sql) => context().db.$queryRaw<contracts[]>`select contracts.* from contracts where ${where} ${tail}`;
-  mine = () => sql`contracts.deleted_at is null and ${this.scope.own('contracts')}`;
+  mine = () => sql`contracts.deleted_at is null and ${this.scope.own('contracts')}${currentUser().isPortalClient ? sql` and contracts.client_id = ${currentUser().clientId ?? -1n}` : Prisma.empty}`;
 }

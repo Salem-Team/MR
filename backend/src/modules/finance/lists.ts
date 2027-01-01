@@ -73,8 +73,9 @@ export class FinanceLists {
   /** The newest first, unless the address says otherwise. */
   newest = (columns: string[]) => { const column = columns.includes(asked('sort')) ? asked('sort') : 'created_at'; return sql`t.${raw(column)} ${raw(asked('direction') === 'asc' ? 'asc nulls first' : 'desc nulls last')}, t.id desc`; };
   /** How many papers of a table are in each of these states. */
-  async states(table: string, ...states: string[]) {
-    const rows = await context().db.$queryRaw<{ status: string; n: bigint }[]>`select t.status, count(*) as n from ${raw(table)} t where ${this.scope.rows(table, 't')} group by t.status`;
+  states = (table: string, ...states: string[]) => this.statesOf(table, this.scope.rows(table, 't'), ...states);
+  async statesOf(table: string, where: Sql, ...states: string[]) {
+    const rows = await context().db.$queryRaw<{ status: string; n: bigint }[]>`select t.status, count(*) as n from ${raw(table)} t where ${where} group by t.status`;
     const counts = new Map(rows.map((row) => [row.status, Number(row.n)]));
     return { total: [...counts.values()].reduce((all, n) => all + n, 0), ...Object.fromEntries(states.map((state) => [state, counts.get(state) ?? 0])) };
   }

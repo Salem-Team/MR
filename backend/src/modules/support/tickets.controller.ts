@@ -43,7 +43,7 @@ export class TicketsController {
 
   private seesAll = () => currentUser().isSuperAdmin || currentUser().can('tickets.view_all');
   /** Without "all tickets": those the user opened or was given. */
-  private visible = (): Sql => all(sql`t.deleted_at is null`, this.projects.own('t'), this.seesAll() ? sql`true` : any(sql`t.requester_id = ${currentUser().id}`, sql`t.assigned_to = ${currentUser().id}`));
+  private visible = (): Sql => all(sql`t.deleted_at is null`, this.projects.own('t'), currentUser().isPortalClient ? (currentUser().clientId === null ? sql`t.requester_id = ${currentUser().id}` : sql`t.client_id = ${currentUser().clientId}`) : this.seesAll() ? sql`true` : any(sql`t.requester_id = ${currentUser().id}`, sql`t.assigned_to = ${currentUser().id}`));
 
   private filters(): Sql {
     const search = asked('search');
@@ -64,6 +64,10 @@ export class TicketsController {
     const ticket = await this.prisma.db.tickets.findFirst({ where: { id: BigInt(id) } });
     if (!ticket) throw new NotFound();
     return ticket;
+  }
+  private ownClient({ client_id: client }: tickets) {
+    const user = currentUser();
+    if (user.isPortalClient && (client === null || client !== user.clientId)) throw new Refused('Unauthorized: You can only view your own client tickets.');
   }
   private agents = (roles: string[]) => this.prisma.db.users.findMany({ where: { role: { in: roles } }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
   private shown = (row: Row) => ({
@@ -107,9 +111,10 @@ export class TicketsController {
   async show(@Param('id') id: string, @Res() _res: Response) {
     const user = currentUser();
     const ticket = await this.find(id);
-    if (!this.seesAll() && ticket.requester_id !== user.id && ticket.assigned_to !== user.id) throw new Refused('Unauthorized: You can only view your own or assigned tickets.');
+    this.ownClient(ticket);
+    if (!user.isPortalClient && !this.seesAll() && ticket.requester_id !== user.id && ticket.assigned_to !== user.id) throw new Refused('Unauthorized: You can only view your own or assigned tickets.');
     const [[row], messages, agents] = await Promise.all([
-      this.rows(sql`t.id = ${ticket.id}`), context().db.ticket_messages.findMany({ where: { ticket_id: ticket.id }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], include: { users: { select: { id: true, name: true, email: true, role: true } } } }),
+      this.rows(sql`t.id = ${ticket.id}`), context().db.ticket_messages.findMany({ where: { ticket_id: ticket.id, ...(user.isPortalClient && { is_internal: false }) }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], include: { users: { select: { id: true, name: true, email: true, role: true } } } }),
       user.isSuperAdmin || HELPERS.includes(user.role) ? this.agents(HELPERS) : null,
     ]);
     return this.web.page('Tickets/Show', {
@@ -148,6 +153,7 @@ export class TicketsController {
   async store(@Res() _res: Response) {
     const { description = '', ...form } = await this.form(true);
     const user = currentUser();
+    if (user.isPortalClient && user.clientId !== null) form.client_id = user.clientId;
     const now = this.projects.now();
     const day = `TKT${dayText(now).replaceAll('-', '')}`;
     const id = await this.records.transaction(async (work) => {
@@ -181,10 +187,11 @@ export class TicketsController {
   @Post(':id/reply') @HttpCode(200) @RequirePermission(VIEW, EDIT)
   async reply(@Param('id') id: string, @Res() _res: Response) {
     const ticket = await this.find(id);
+    this.ownClient(ticket);
     const form = await validForm({ message: required(string(), long('نص الرد طويل جداً')), is_internal: sometimes(flag) }, { message: 'نص الرد مطلوب.' });
     const [user, now] = [currentUser(), this.projects.now()];
     await this.records.transaction(async ({ tx }) => {
-      await tx.ticket_messages.create({ data: { ticket_id: ticket.id, user_id: user.id, message: text(form.message), is_internal: flagged(form.is_internal), created_at: now, updated_at: now } });
+      await tx.ticket_messages.create({ data: { ticket_id: ticket.id, user_id: user.id, message: text(form.message), is_internal: !user.isPortalClient && flagged(form.is_internal), created_at: now, updated_at: now } });
       // An answer from who asked opens it again.
       await tx.tickets.updateMany({ where: { id: ticket.id }, data: { last_response_at: now, updated_at: now, ...(['closed', 'resolved'].includes(ticket.status) && ticket.requester_id === user.id && REOPENED) } });
     });

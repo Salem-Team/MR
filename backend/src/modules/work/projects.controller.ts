@@ -88,7 +88,7 @@ export class ProjectsController {
       ...(wantsIds() ? { all_ids: async () => (await db.$queryRaw<{ id: bigint }[]>`select projects.id from projects where ${where} ${order} limit ${MOST_IDS}`).map((row) => row.id) } : {}),
       canExport: user.can('work.projects.export'),
       projects: paginate(req, loaded.map(({ manager, team, tasks, client, ...row }) => ({
-        ...row, ...(hidesBudget(row) ? { budget: null, consumed_budget_amount: null } : { consumed_budget_amount: row.consumed_budget_amount.toFixed(2) }),
+        ...row, ...(user.isPortalClient && { custom_fields: undefined }), ...(hidesBudget(row) ? { budget: null, consumed_budget_amount: null } : { consumed_budget_amount: row.consumed_budget_amount.toFixed(2) }),
         start_date: day(row.start_date), end_date: day(row.end_date), renewal_reminder_date: day(row.renewal_reminder_date), progress: progressOf(row, tasks), client, project_manager: manager && { id: manager.id, name: manager.name },
         team_members: team.map(({ id, name, project_id, role, created_at, updated_at }) => ({ id, name, pivot: { project_id, user_id: id, role, created_at, updated_at } })), tasks: tasks.map((task) => ({ ...task, ...of(task) })),
       })), Number(count!.n), perPage),

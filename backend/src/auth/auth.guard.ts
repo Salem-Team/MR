@@ -28,6 +28,14 @@ export const RequireAnyPermission = (...slugs: string[]) => SetMetadata(PERMISSI
 export const OWN_RULE = '';
 /** Someone kept from money may not open these, whatever else they may do. */
 const MONEY = /^\/(work\/contracts|finance\/(invoices|payments|treasury|client-claims|subcontractor-claims|progress-claims|suppliers|supplier-invoices|liabilities|cheques|facilities|guarantees|letters-of-credit|bank-instruments|bank-instrument-movements|client-files|government-invoices|estimates))(\/|$)/;
+/** All that a client's own account may open: RestrictPortalClient. Any other page is closed to them until it is added here. */
+const PORTAL: [string[], RegExp][] = [
+  [['GET'], /^\/leads\/\d+(\/(boq(\/export)?|export))?$/], [['GET'], /^\/projects(\/\d+)?$/], [['GET'], /^\/work\/contracts(\/\d+(\/print)?)?$/], [['GET'], /^\/finance\/(invoices(\/\d+)?|reports\/client-statement)$/],
+  [['GET', 'POST'], /^\/tickets$/], [['GET'], /^\/tickets\/(create|\d+)$/], [['POST'], /^\/tickets\/\d+\/reply$/], [['GET'], /^\/account\/(settings|security)$/], [['POST'], /^\/logout$/],
+  [['GET'], /^\/notifications(\/history)?$/], [['POST'], /^\/notifications\/(read-all|[\w-]+\/read)$/], [['DELETE'], /^\/notifications\/[\w-]+$/],
+  [['GET', 'POST'], /^\/(forgot-password|two-factor-challenge|user\/confirm-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/], [['PUT'], /^\/user\/password$/],
+  [['GET', 'POST', 'DELETE'], /^\/user\/(confirmed-password-status|(confirmed-)?two-factor-[\w-]+)$/],
+];
 const OPENED = 'opened';
 /** The HR settings screen opens these pages, so managing the settings gives these permissions on them, and only on them. */
 export const OpenedByHrSettings = (...slugs: string[]) => SetMetadata(OPENED, slugs);
@@ -80,6 +88,7 @@ export class AuthGuard implements CanActivate {
       const [key, limit] = account ? [`user:${account.user.id}`, limits.user] : req.path === '/login' ? [`login:${ip}`, limits.guestLogin] : [`ip:${ip}`, limits.guest];
       if (this.limiter.hit(`web:${context().company?.slug ?? ''}:${key}`, limit) < 0) throw new TooManyRequests(limit);
     }
+    if (account?.user.isPortalClient) this.keepInPortal(account.user);
     if (access === 'public') context().user ??= await visitor();
     if (access === 'guest' && account) throw new RedirectTo(account.user.homePath);
 
@@ -92,6 +101,12 @@ export class AuthGuard implements CanActivate {
     // Laravel answers these two rules differently: the second sends a form back with a message.
     if (needs?.length && !(account && meets(account.user, needs))) throw needs.some((group) => group.length > 1) ? new Refused() : new Denied();
     return true;
+  }
+  private keepInPortal({ clientId }: CurrentUser) {
+    const { req, expectsJson } = web();
+    if (PORTAL.some(([methods, path]) => methods.includes(req.method) && path.test(req.path))) return;
+    if (clientId !== null && req.method === 'GET' && !expectsJson) throw new RedirectTo(`/leads/${clientId}`);
+    throw new Refused();
   }
   /** Someone who may not open a client's file works from the technical office's page instead. The BOQ and their own stage stay open to them. */
   private keepOutOfProfiles({ method, path }: Request) {

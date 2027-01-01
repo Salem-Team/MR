@@ -170,8 +170,9 @@ export class ClientLists {
       this.helpers([client]), db.branches.findMany({ orderBy: { name: 'asc' }, select: { ...NAMED, code: true } }), this.kindOf(client).then((kind) => this.forms.get(kind)), this.statuses.active(), this.sellers(),
     ]);
     const options = await Promise.all(['lead_source', 'loss_reason', 'priority', 'unit_type', 'unit_finishing'].map(async (type) => [type, await this.names(type)] as const));
+    const { notes: _n, priority: _p, loss_reason: _l, lead_sub_status_id: _s, assigned_to: _a, custom_fields: _c, ...known } = client;
     return {
-      client: { ...client, helper_ids: helpers.get(client.id)!.map(({ id }) => id), follow_up_at: client.follow_up_at && this.scope.iso(client.follow_up_at) }, branches, client_form: form, lead_statuses: statuses, sales_users: sellers,
+      client: { ...(user.isPortalClient ? known : client), helper_ids: helpers.get(client.id)!.map(({ id }) => id), follow_up_at: client.follow_up_at && this.scope.iso(client.follow_up_at) }, branches, client_form: form, lead_statuses: statuses, sales_users: sellers,
       crm_options: { ...Object.fromEntries(options), area: await this.forms.areas() }, branch_selection_locked: user.branchScope !== null, locked_branch_id: user.branchScope, can_helpers: mayHelp,
     };
   }

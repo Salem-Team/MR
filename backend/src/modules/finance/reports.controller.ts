@@ -249,13 +249,15 @@ export class FinanceReportsController {
   async clientStatement(@Res() _res: Response) {
     if (currentUser().isMoneyBlind) throw new Refused('', true);
     const books = await this.lists.books();
-    const client = askedNumber('client_id');
+    const user = currentUser();
+    const client = user.isPortalClient ? user.clientId : askedNumber('client_id');
     // Opened from a client's page, with no days, it shows all they ever had.
-    const start = askedDay('start_date') ?? (client && !asked('start_date') ? '2000-01-01' : monthStart(books.today));
-    const end = askedDay('end_date') ?? monthEnd(books.today);
+    const asking = !user.isPortalClient || client !== null;
+    const start = (asking ? askedDay('start_date') : null) ?? (client && !asked('start_date') ? '2000-01-01' : monthStart(books.today));
+    const end = (asking ? askedDay('end_date') : null) ?? monthEnd(books.today);
     const { page } = await this.shell.current();
     return this.web.page('Finance/Reports/ClientStatement', {
-      data: client && (await this.lists.money(books).clientStatement(client, { start, end })), clients: await this.lists.clientRegister(), office_logo_url: (page.props.branding as { logoLightUrl?: string } | undefined)?.logoLightUrl ?? null,
+      data: client && (await this.lists.money(books).clientStatement(client, { start, end })), clients: user.isPortalClient ? [] : await this.lists.clientRegister(), office_logo_url: (page.props.branding as { logoLightUrl?: string } | undefined)?.logoLightUrl ?? null,
       filters: { client_id: client ? String(client) : '', start_date: start, end_date: end },
     });
   }
