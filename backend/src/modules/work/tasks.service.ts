@@ -71,8 +71,9 @@ export class Tasks {
       this.projects.taskFacts(), this.prisma.db.projects.findMany({ where: { id: { in: rows.map((row) => row.project_id) } }, select: { id: true, name: true, code: true, client_id: true } }), this.projects.users(rows.map((row) => row.assigned_to)),
     ]);
     const clients = await this.projects.clients(projects.map((project) => project.client_id));
+    const byId = new Map(projects.map((project) => [project.id, project]));
     return rows.map((row) => {
-      const project = projects.find((one) => one.id === row.project_id);
+      const project = byId.get(row.project_id);
       const person = people.get(row.assigned_to!);
       return { ...this.dated(row), ...of(row), project: project ? { ...project, client: clients.get(project.client_id!) ?? null } : null, assigned_user: person ? { id: person.id, name: person.name } : null };
     });

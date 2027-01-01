@@ -1,0 +1,3195 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "MR ERP API",
+  "version": "1"
+ },
+ "components": {
+  "securitySchemes": {
+   "token": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ },
+ "paths": {
+  "/api/auth/login": {
+   "post": {
+    "operationId": "ApiAuth_login__api_auth_login",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/auth/logout": {
+   "post": {
+    "operationId": "ApiAuth_logout__api_auth_logout",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/auth/refresh": {
+   "post": {
+    "operationId": "ApiAuth_refresh__api_auth_refresh",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/auth/register": {
+   "post": {
+    "operationId": "ApiAuth_register__api_auth_register",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/auth/two-factor-challenge": {
+   "post": {
+    "operationId": "ApiAuth_challenge__api_auth_two_factor_challenge",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/auth/user": {
+   "get": {
+    "operationId": "ApiAuth_user__api_auth_user",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/crm/activity-timeline": {
+   "get": {
+    "operationId": "ApiCrm_timeline__api_crm_activity_timeline",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/crm/dashboard": {
+   "get": {
+    "operationId": "ApiCrm_dashboard__api_crm_dashboard",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/crm/recent-transactions": {
+   "get": {
+    "operationId": "ApiCrm_transactions__api_crm_recent_transactions",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/crm/statistics": {
+   "get": {
+    "operationId": "ApiCrm_statistics__api_crm_statistics",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/deployment/manifest": {
+   "get": {
+    "operationId": "ApiHealth_manifest__api_deployment_manifest",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     }
+    }
+   }
+  },
+  "/api/health": {
+   "get": {
+    "operationId": "ApiHealth_index__api_health",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     }
+    }
+   }
+  },
+  "/api/health/api-health": {
+   "get": {
+    "operationId": "ApiHealth_short__api_health_api_health",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/health/detailed": {
+   "get": {
+    "operationId": "ApiHealth_detailed__api_health_detailed",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/health/metrics": {
+   "get": {
+    "operationId": "ApiHealth_metrics__api_health_metrics",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/health/system-status": {
+   "get": {
+    "operationId": "ApiHealth_status__api_health_system_status",
+    "tags": [
+     "ApiHealth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/internal/sync": {
+   "post": {
+    "operationId": "ApiSync_sync__api_internal_sync",
+    "tags": [
+     "ApiSync"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/attachments": {
+   "post": {
+    "operationId": "TaskParts_upload__api_tasks_id_attachments",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/attachments/{attachment}": {
+   "delete": {
+    "operationId": "TaskParts_remove__api_tasks_id_attachments_attachment",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/attachments/{attachment}/download": {
+   "get": {
+    "operationId": "TaskParts_download__api_tasks_id_attachments_attachment_download",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/attachments/{attachment}/toggle-completion": {
+   "post": {
+    "operationId": "TaskActions_toggleAttachment__api_tasks_id_attachments_attachment_toggle_completion",
+    "tags": [
+     "TaskActions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/attachments/{attachment}/view": {
+   "get": {
+    "operationId": "TaskParts_view__api_tasks_id_attachments_attachment_view",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/comments": {
+   "post": {
+    "operationId": "TaskActions_comment__api_tasks_id_comments",
+    "tags": [
+     "TaskActions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/comments/{comment}": {
+   "put": {
+    "operationId": "TaskParts_changeComment__api_tasks_id_comments_comment",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "comment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "TaskParts_removeComment__api_tasks_id_comments_comment",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "comment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/comments/{comment}/attachments/{attachment}/download": {
+   "get": {
+    "operationId": "TaskParts_downloadFromComment__api_tasks_id_comments_comment_attachments_attachment_download",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "comment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/comments/{comment}/attachments/{attachment}/view": {
+   "get": {
+    "operationId": "TaskParts_viewOfComment__api_tasks_id_comments_comment_attachments_attachment_view",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "comment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/dependencies": {
+   "post": {
+    "operationId": "TaskParts_depend__api_tasks_id_dependencies",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/dependencies/{dependency}": {
+   "delete": {
+    "operationId": "TaskParts_release__api_tasks_id_dependencies_dependency",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dependency",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks": {
+   "post": {
+    "operationId": "TaskActions_addSubtask__api_tasks_id_subtasks",
+    "tags": [
+     "TaskActions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}": {
+   "put": {
+    "operationId": "TaskParts_changeSubtask__api_tasks_id_subtasks_subtask",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "TaskParts_removeSubtask__api_tasks_id_subtasks_subtask",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.delete"
+     ],
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}/attachments": {
+   "post": {
+    "operationId": "TaskParts_uploadToSubtask__api_tasks_id_subtasks_subtask_attachments",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}/attachments/{attachment}": {
+   "delete": {
+    "operationId": "TaskParts_removeFromSubtask__api_tasks_id_subtasks_subtask_attachments_attachment",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}/attachments/{attachment}/download": {
+   "get": {
+    "operationId": "TaskParts_downloadFromSubtask__api_tasks_id_subtasks_subtask_attachments_attachment_download",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}/attachments/{attachment}/view": {
+   "get": {
+    "operationId": "TaskParts_viewOfSubtask__api_tasks_id_subtasks_subtask_attachments_attachment_view",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/subtasks/{subtask}/toggle": {
+   "post": {
+    "operationId": "TaskActions_toggleSubtask__api_tasks_id_subtasks_subtask_toggle",
+    "tags": [
+     "TaskActions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "subtask",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/tags": {
+   "post": {
+    "operationId": "TaskParts_tag__api_tasks_id_tags",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/tags/{tag}": {
+   "delete": {
+    "operationId": "TaskParts_untag__api_tasks_id_tags_tag",
+    "tags": [
+     "TaskParts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tag",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/tasks/{id}/toggle-completion": {
+   "post": {
+    "operationId": "TaskActions_toggle__api_tasks_id_toggle_completion",
+    "tags": [
+     "TaskActions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/login": {
+   "post": {
+    "operationId": "ApiAuth_login__api_v1_auth_login",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/logout": {
+   "post": {
+    "operationId": "ApiAuth_logout__api_v1_auth_logout",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/refresh": {
+   "post": {
+    "operationId": "ApiAuth_refresh__api_v1_auth_refresh",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/register": {
+   "post": {
+    "operationId": "ApiAuth_register__api_v1_auth_register",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/sessions": {
+   "get": {
+    "operationId": "ApiSessions_index__api_v1_auth_sessions",
+    "tags": [
+     "ApiSessions"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/sessions/{id}": {
+   "delete": {
+    "operationId": "ApiSessions_destroy__api_v1_auth_sessions_id",
+    "tags": [
+     "ApiSessions"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/two-factor-challenge": {
+   "post": {
+    "operationId": "ApiAuth_challenge__api_v1_auth_two_factor_challenge",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/auth/user": {
+   "get": {
+    "operationId": "ApiAuth_user__api_v1_auth_user",
+    "tags": [
+     "ApiAuth"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/branches": {
+   "get": {
+    "operationId": "Branches_list__api_v1_branches",
+    "tags": [
+     "Branches"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "Branches_create__api_v1_branches",
+    "tags": [
+     "Branches"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/branches/{id}": {
+   "get": {
+    "operationId": "ApiBranch_show__api_v1_branches_id",
+    "tags": [
+     "ApiBranch"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "Branches_replace__api_v1_branches_id",
+    "tags": [
+     "Branches"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "Branches_update__api_v1_branches_id",
+    "tags": [
+     "Branches"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "Branches_remove__api_v1_branches_id",
+    "tags": [
+     "Branches"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "branches.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/clients": {
+   "get": {
+    "operationId": "ApiClients_index__api_v1_clients",
+    "tags": [
+     "ApiClients"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "ApiClients_store__api_v1_clients",
+    "tags": [
+     "ApiClients"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/clients/{id}": {
+   "get": {
+    "operationId": "ApiClients_show__api_v1_clients_id",
+    "tags": [
+     "ApiClients"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "ApiClients_update__api_v1_clients_id",
+    "tags": [
+     "ApiClients"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "ApiClients_patch__api_v1_clients_id",
+    "tags": [
+     "ApiClients"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "ApiClients_destroy__api_v1_clients_id",
+    "tags": [
+     "ApiClients"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "clients.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/contracts": {
+   "get": {
+    "operationId": "ApiContracts_index__api_v1_contracts",
+    "tags": [
+     "ApiContracts"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "ApiContracts_store__api_v1_contracts",
+    "tags": [
+     "ApiContracts"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/contracts/{id}": {
+   "get": {
+    "operationId": "ApiContracts_show__api_v1_contracts_id",
+    "tags": [
+     "ApiContracts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "ApiContracts_update__api_v1_contracts_id",
+    "tags": [
+     "ApiContracts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "ApiContracts_patch__api_v1_contracts_id",
+    "tags": [
+     "ApiContracts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "ApiContracts_destroy__api_v1_contracts_id",
+    "tags": [
+     "ApiContracts"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.contracts.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/crm/activity-timeline": {
+   "get": {
+    "operationId": "ApiCrm_timeline__api_v1_crm_activity_timeline",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/crm/dashboard": {
+   "get": {
+    "operationId": "ApiCrm_dashboard__api_v1_crm_dashboard",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/crm/recent-transactions": {
+   "get": {
+    "operationId": "ApiCrm_transactions__api_v1_crm_recent_transactions",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/crm/statistics": {
+   "get": {
+    "operationId": "ApiCrm_statistics__api_v1_crm_statistics",
+    "tags": [
+     "ApiCrm"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "finance.dashboard.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/employees": {
+   "get": {
+    "operationId": "ApiEmployees_index__api_v1_employees",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "ApiEmployees_store__api_v1_employees",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/employees/{id}": {
+   "get": {
+    "operationId": "ApiEmployees_show__api_v1_employees_id",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "ApiEmployees_update__api_v1_employees_id",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "ApiEmployees_patch__api_v1_employees_id",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "ApiEmployees_destroy__api_v1_employees_id",
+    "tags": [
+     "ApiEmployees"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "hr.employees.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/projects": {
+   "get": {
+    "operationId": "ApiProjects_index__api_v1_projects",
+    "tags": [
+     "ApiProjects"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "ApiProjects_store__api_v1_projects",
+    "tags": [
+     "ApiProjects"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{id}": {
+   "get": {
+    "operationId": "ApiProjects_show__api_v1_projects_id",
+    "tags": [
+     "ApiProjects"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "ApiProjects_update__api_v1_projects_id",
+    "tags": [
+     "ApiProjects"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "ApiProjects_patch__api_v1_projects_id",
+    "tags": [
+     "ApiProjects"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "ApiProjects_destroy__api_v1_projects_id",
+    "tags": [
+     "ApiProjects"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{id}/attachments/{attachment}/download-url": {
+   "get": {
+    "operationId": "ApiProjects_link__api_v1_projects_id_attachments_attachment_download_url",
+    "tags": [
+     "ApiProjects"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "attachment",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.projects.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   }
+  },
+  "/api/v1/tasks": {
+   "get": {
+    "operationId": "ApiTasks_index__api_v1_tasks",
+    "tags": [
+     "ApiTasks"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "post": {
+    "operationId": "ApiTasks_store__api_v1_tasks",
+    "tags": [
+     "ApiTasks"
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.create"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{id}": {
+   "get": {
+    "operationId": "ApiTasks_show__api_v1_tasks_id",
+    "tags": [
+     "ApiTasks"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.view"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     }
+    }
+   },
+   "put": {
+    "operationId": "ApiTasks_update__api_v1_tasks_id",
+    "tags": [
+     "ApiTasks"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "patch": {
+    "operationId": "ApiTasks_patch__api_v1_tasks_id",
+    "tags": [
+     "ApiTasks"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.edit"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   },
+   "delete": {
+    "operationId": "ApiTasks_destroy__api_v1_tasks_id",
+    "tags": [
+     "ApiTasks"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "token": []
+     }
+    ],
+    "x-permissions": [
+     [
+      "work.tasks.delete"
+     ]
+    ],
+    "responses": {
+     "200": {
+      "description": "Done"
+     },
+     "401": {
+      "description": "Not signed in"
+     },
+     "403": {
+      "description": "Not allowed"
+     },
+     "422": {
+      "description": "The form has faults: errors by field"
+     }
+    }
+   }
+  },
+  "/nest/health": {
+   "get": {
+    "operationId": "Health_check__nest_health",
+    "tags": [
+     "Health"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     }
+    }
+   }
+  },
+  "/nest/health/ready": {
+   "get": {
+    "operationId": "Health_ready__nest_health_ready",
+    "tags": [
+     "Health"
+    ],
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "Done"
+     }
+    }
+   }
+  }
+ }
+}

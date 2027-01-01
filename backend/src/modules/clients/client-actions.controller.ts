@@ -375,7 +375,7 @@ export class ClientActionsController {
     const client = await this.scope.find(id);
     const { db } = context();
     const document = await db.client_documents.findUnique({ where: { id: BigInt(documentId) } });
-    if (!document) throw new NotFound();
+    if (!document || document.tenant_id !== client.tenant_id) throw new NotFound();
     if (!(await this.scope.may('view', client))) throw new Denied();
     if (document.client_id !== client.id) throw new Refused('المستند لا ينتمي لهذا العميل.');
     const user = currentUser();

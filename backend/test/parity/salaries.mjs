@@ -95,7 +95,7 @@ part('asking', async (t) => {
   await step(t, 'mona', 'PATCH', at, ask, look);
   for (const row of [101, 201, 203, 205, 99999]) { await view(t, 'mona', `${V}/${row}/edit`); await step(t, 'mona', 'PUT', `${V}/${row}`, ask, { referer: V }); await step(t, 'mona', 'DELETE', `${V}/${row}`, undefined, { referer: V }); }
   await step(t, 'chief', 'DELETE', at, undefined, { referer: V });
-  both(`insert into journal_entries (entry_number,entry_date,description,status,total_debit,total_credit,reference_type,reference_id,created_by,tenant_id,created_at,updated_at) select 'JE-T','2027-01-01','x','posted',1,1,'salary_advance_request',${id},121,1,now(),now()`);
+  both(`with e as (insert into journal_entries (entry_number,entry_date,description,status,total_debit,total_credit,reference_type,reference_id,created_by,tenant_id,created_at,updated_at) select 'JE-T','2027-01-01','x','posted',1,1,'salary_advance_request',${id},121,1,now(),now() returning id) insert into journal_entry_lines (journal_entry_id,account_id,debit_amount,credit_amount,line_order,created_at,updated_at) select e.id,a.id,x.d,x.c,x.n,now(),now() from e, (select min(id) id from chart_of_accounts where tenant_id = 1) a, (values (1,0,1),(0,1,2)) x(d,c,n)`);
   await step(t, 'mona', 'DELETE', at, undefined, { referer: V }); both("delete from journal_entries where entry_number='JE-T'"); await step(t, 'mona', 'DELETE', at, undefined, { referer: V });
 });
 

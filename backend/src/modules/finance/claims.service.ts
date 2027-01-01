@@ -10,6 +10,7 @@ import { FinanceLists } from './lists';
 import { PapersService } from './papers.service';
 import { StockPostings } from './stock-postings.service';
 import { SupplierPapers } from './supplier-papers.service';
+import { inTurn } from '../../prisma/queue';
 
 const { sql } = Prisma;
 export interface ClaimItem { description: string; unit: string | null; contract_quantity: number; previous_quantity: number; quantity: number; unit_price: number; amount: number }
@@ -49,6 +50,7 @@ export class ClaimsService {
   async add({ tx }: Work, given: ClaimData): Promise<progress_claims> {
     const prefix = `${given.direction === 'client' ? 'MC-' : 'SC-'}${this.records.now().getUTCFullYear()}-`;
     // One series for the whole database. A deleted claim keeps its number.
+    await inTurn(tx, 'progress_claims');
     const [last] = await tx.$queryRaw<{ number: string }[]>`select number from progress_claims where starts_with(number, ${prefix}) order by id desc limit 1 for update`;
     const number = prefix + String((parseInt(last?.number.slice(prefix.length) ?? '', 10) || 0) + 1).padStart(4, '0');
     return tx.progress_claims.create({ data: this.papers.stamped({ ...this.counted(given), number, status: 'draft' }) as unknown as Prisma.progress_claimsUncheckedCreateInput });

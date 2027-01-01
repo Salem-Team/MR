@@ -20,6 +20,8 @@ export const SEGMENTS = ['unassigned', 'overdue', 'no_action', 'no_contact', 'du
 const DAY = 86_400_000;
 /** A time for raw SQL, sent as text: as a date PostgreSQL would shift it by the connection's own zone. */
 export const at = (time: Date) => sql`${time.toISOString().slice(0, 23)}::timestamp`;
+/** A company with no stages yet has nothing before the one asked about. */
+const past = (early: string[]) => (early.length ? sql`a.stage not in (${join(early)})` : sql`true`);
 
 /** Which clients a user sees and how the lists narrow them, as conditions on the table `clients`. */
 @Injectable()
@@ -79,14 +81,14 @@ export class ClientScope {
     const meta = (key: string, value: boolean) => sql`(a.meta->${key}::text)::jsonb = ${String(value)}::jsonb`;
     return all(
       this.assignment(sql`true`),
-      not(this.assignment(sql`a.stage not in (${join(early)}) or (a.stage = ${early.at(-1)} and a.completed_at is not null and (${any(meta('returned', false), meta('finished', true), meta('sent_to_client', true))}))`)),
+      not(this.assignment(sql`${past(early)} or (a.stage = ${early.at(-1) ?? null} and a.completed_at is not null and (${any(meta('returned', false), meta('finished', true), meta('sent_to_client', true))}))`)),
       not(this.signed()),
     );
   }
 
   async beforeVisit(tenantId: bigint | null): Promise<Sql> {
     const early = stagesUpTo(await this.stages.all(tenantId), 'booking');
-    return all(this.assignment(sql`true`), not(this.assignment(sql`a.stage not in (${join(early)})`)));
+    return all(this.assignment(sql`true`), not(this.assignment(past(early))));
   }
 
   /** '1' lists leads, 'all' everything, anything else the clients. */

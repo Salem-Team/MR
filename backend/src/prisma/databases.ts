@@ -42,6 +42,12 @@ const columns = new Map(Prisma.dmmf.datamodel.models.map((model) => [model.name,
 
 type Args = { where?: Record<string, unknown>; data?: unknown; create?: Record<string, unknown> };
 
+/** Names each row of an `in` list once: a long list with the same few rows in it would pass the number of values PostgreSQL takes in one query. */
+export const once = (where: Record<string, unknown>) => Object.fromEntries(Object.entries(where).map(([key, value]) => {
+  const list = (value as { in?: unknown } | null | undefined)?.in;
+  return [key, Array.isArray(list) ? { ...(value as object), in: [...new Set<unknown>(list)] } : value];
+}));
+
 /**
  * Adds the caller's tenant and "not deleted" to every operation, so a query cannot forget them.
  * It cannot see inside `include`, `_count` or raw SQL: filter those with `owned()`.
@@ -50,11 +56,11 @@ export function scopeArgs(model: string, operation: string, args: Args, tenantId
   const has = columns.get(model)!;
   const tenant = has.has('tenant_id') && tenantId !== null ? { tenant_id: tenantId } : {};
   const live = has.has('deleted_at') ? { deleted_at: null } : {};
-  const scoped = { ...args };
+  const scoped = { ...args, ...(args.where && { where: once(args.where) }) };
 
   if (operation === 'create') scoped.data = { ...(args.data as object), ...tenant };
   else if (operation.startsWith('createMany')) scoped.data = [args.data].flat().map((row) => ({ ...(row as object), ...tenant }));
-  else scoped.where = { AND: [args.where ?? {}, live], ...pickUnique(args.where), ...tenant };
+  else scoped.where = { AND: [scoped.where ?? {}, live], ...pickUnique(args.where), ...tenant };
   if (operation === 'upsert') scoped.create = { ...args.create, ...tenant };
   return scoped;
 }

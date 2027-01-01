@@ -102,8 +102,9 @@ export class TasksController {
       throw new RedirectTo(`/leads/${clientId}`, { error: currentUser().limitedToOwnProjects
         ? 'لا توجد لديك مشاريع مرتبطة بهذا العميل ضمن نطاق عملك. اطلب من المسؤول إضافتك لفريق المشروع.' : 'أنشئ مشروعاً للعميل أولاً من تبويب «المشاريع» قبل إضافة مهام.' });
     }
+    const withProjects = new Set(projects.map((project) => project.client_id));
     return this.web.page('Work/Tasks/Create', {
-      projects, clients: (await this.pick(clientId)).filter(({ id }) => id === clientId || projects.some((project) => project.client_id === id)), tags: await this.tags(), preselected_client_id: clientId,
+      projects, clients: (await this.pick(clientId)).filter(({ id }) => id === clientId || withProjects.has(id)), tags: await this.tags(), preselected_client_id: clientId,
       preselected_project_id: projects.some((project) => project.id === projectId) ? projectId : null, default_task_name: client ? `مهمة — ${client.company ? `${client.name} (${client.company})`.trim() : client.name}` : null,
     });
   }

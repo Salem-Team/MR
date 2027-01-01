@@ -12,6 +12,7 @@ import { ChartService, ownOrShared } from './chart.service';
 import { LedgerService, NON_CASH } from './ledger.service';
 import { inPounds, ISSUED, PaperPostings, SPENT } from './paper-postings.service';
 import { VoucherService } from './voucher.service';
+import { inTurn } from '../../prisma/queue';
 
 const { raw } = Prisma;
 type Data<T> = Partial<Record<keyof T, unknown>>;
@@ -39,6 +40,7 @@ export class PapersService {
 
   /** The next number of the year, in a series of the company's own or one that all of them share. One another company took is passed over, as numbers are unique in the whole database. */
   async nextNumber(tx: Tx, table: 'invoices' | 'payments' | 'expenses' | 'credit_notes' | 'petty_cashes' | 'government_invoices' | 'price_quotes' | 'client_file_invoices' | 'client_file_invoice_payments', column: string, start: string, shared = false): Promise<string> {
+    await inTurn(tx, table);
     const year = this.records.now().getUTCFullYear();
     const prefix = `${start}${year}-`;
     const { tenantId } = currentUser();
@@ -152,6 +154,7 @@ export class PapersService {
   async canIssueTax() { const { name, vat_number: number } = await this.seller(); return name !== '' && VAT_NUMBER.test(number); }
   /** A series of its own, one for the whole database. The number of a deleted invoice is not used again. */
   private async nextTaxNumber(tx: Tx): Promise<string> {
+    await inTurn(tx, 'invoices');
     const prefix = text(await setting('tax_invoice.prefix'));
     const taken = (await tx.$queryRaw<{ number: string }[]>`select invoice_number as number from invoices where is_tax_invoice and starts_with(invoice_number, ${prefix}) order by id desc for update`).map((row) => row.number.slice(prefix.length)).filter((rest) => /^\d+$/.test(rest));
     return prefix + String(Math.max(Math.max(...taken.map(Number), 0) + 1, Math.trunc(float(await setting('tax_invoice.start_number'))))).padStart(5, '0');

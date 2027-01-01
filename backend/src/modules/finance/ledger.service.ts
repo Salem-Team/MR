@@ -9,6 +9,7 @@ import { setting } from '../../common/settings';
 import { all, at, ClientScope } from '../clients/client-scope';
 import type { Tx, Work } from '../clients/records.service';
 import { ChartService, ownOrShared } from './chart.service';
+import { booksInTurn } from '../../prisma/queue';
 
 const { sql } = Prisma;
 const ENTRY = 'App\\Models\\Finance\\JournalEntry';
@@ -237,8 +238,8 @@ export class LedgerService {
 
   private plain = (row: object) => this.scope.plain(row);
 
-  /** shortcut: the last number plus one, as Laravel does; two entries in the same instant collide on the unique index and one fails. Use a counter when that shows. */
   async nextNumber(tx: Tx): Promise<string> {
+    await booksInTurn(tx);
     const prefix = `JE-${dayText(this.now()).slice(0, 7).replace('-', '')}-`;
     const [last] = await tx.$queryRaw<{ entry_number: string }[]>`select entry_number from journal_entries where entry_number like ${`${prefix}%`} order by length(entry_number) desc, entry_number desc limit 1`;
     return prefix + String((last ? parseInt(last.entry_number.slice(prefix.length), 10) || 0 : 0) + 1).padStart(4, '0');
@@ -253,6 +254,7 @@ export class LedgerService {
   async book(work: Work, data: EntryData, lines: Line[], center: bigint | null = null): Promise<void> {
     const { tx } = work;
     const { id: userId, tenantId } = currentUser();
+    await booksInTurn(tx);
     const day = new Date(dayText(data.date ?? this.now()));
     const period = await this.periodForPosting(work, day);
     const first = center ?? lines[0]?.center ?? null;
@@ -372,6 +374,7 @@ export class LedgerService {
   async postDraft(work: Work, { id }: Pick<journal_entries, 'id'>): Promise<void> {
     const { tx } = work;
     // Two people pressing at once: the second waits, then finds it posted, so no balance moves twice.
+    await booksInTurn(tx);
     await tx.$queryRaw`select id from journal_entries where id = ${id} for update`;
     const entry = await tx.journal_entries.findUniqueOrThrow({ where: { id }, include: { journal_entry_lines: { orderBy: [{ line_order: 'asc' }, { id: 'asc' }] } } });
     if (entry.status === 'posted') throw new Rejected('القيد مرحل بالفعل');

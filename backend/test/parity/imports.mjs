@@ -56,7 +56,7 @@ part('bank', async (t) => {
 });
 part('accounts', async (t) => {
   // Laravel shows every company's accounts to every other.
-  both('delete from journal_entry_lines where account_id in (select id from chart_of_accounts where tenant_id = 2); delete from chart_of_accounts where tenant_id = 2');
+  both('delete from journal_entries where id in (select journal_entry_id from journal_entry_lines where account_id in (select id from chart_of_accounts where tenant_id = 2)); delete from chart_of_accounts where tenant_id = 2');
   const HEAD = ['رقم الحساب', 'اسم الحساب *', 'رقم الحساب العام', 'النوع', 'الرصيد الافتتاحي', 'الفرع', 'مركز التكلفة', 'الحالة', 'نوع التحليل', 'نوع النشاط', 'اسم النشاط الآخر', 'يظهر في', 'يقبل التكاليف', 'الوصف']; const MORE = ['رقم الحساب', 'التحليل العام', 'التحليل الخاص'];
   const row = (over) => { const { code = '', name = '', parent = '', type = '', opening = '', branch = '', center = '', active = '', analysis = '', activity = '', other = '', shown = '', costs = '', words = '' } = over; return [code, name, parent, type, opening, branch, center, active, analysis, activity, other, shown, costs, words]; };
   const file = (rows, more) => book({ 'دليل': [HEAD, ...rows], ...(more && { 'التحليلات': [MORE, ...more] }) });

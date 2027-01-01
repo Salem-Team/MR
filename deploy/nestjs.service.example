@@ -1,0 +1,32 @@
+# systemd unit of the NestJS server. Copy to /etc/systemd/system/mr-nest.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mr-nest
+# Staging is a unit of its own (mr-nest-staging) with its own folder, user, settings file, database and port.
+[Unit]
+Description=MR ERP (NestJS)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+# The same user as PHP: both write Laravel's storage folder.
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/dar-elkhebra/current/backend
+# Outside the release and readable by root only: systemd reads it before it gives up its rights.
+EnvironmentFile=/etc/mr-nest/production.env
+Environment=NODE_ENV=production LOG_FORMAT=json
+ExecStart=/usr/bin/node --enable-source-maps dist/src/main.js
+Restart=always
+RestartSec=2
+# Requests under way are finished before it stops.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+LimitNOFILE=65535
+UMask=0002
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/dar-elkhebra/shared/storage
+
+[Install]
+WantedBy=multi-user.target

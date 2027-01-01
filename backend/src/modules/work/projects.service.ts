@@ -93,9 +93,9 @@ export class Projects {
       this.prisma.db.tasks.findMany({ where: { project_id: { in: ids }, status: { not: 'cancelled' } }, orderBy: { id: 'asc' }, select: { id: true, project_id: true, status: true, progress: true } }),
       this.prisma.db.contracts.findMany({ where: { project_id: { in: ids } }, distinct: ['project_id'], select: { project_id: true } }),
     ]);
+    const [teams, work, signed] = [Map.groupBy(team, (member) => member.project_id), Map.groupBy(list, (task) => task.project_id), new Set(contracts.map((contract) => contract.project_id))];
     return rows.map((row) => ({
-      ...row, client: clients.get(row.client_id!) ?? null, manager: managers.get(row.project_manager_id!) ?? null, team: team.filter((member) => member.project_id === row.id),
-      tasks: list.filter((task) => task.project_id === row.id), contracts_exists: contracts.some((contract) => contract.project_id === row.id),
+      ...row, client: clients.get(row.client_id!) ?? null, manager: managers.get(row.project_manager_id!) ?? null, team: teams.get(row.id) ?? [], tasks: work.get(row.id) ?? [], contracts_exists: signed.has(row.id),
     }));
   }
 

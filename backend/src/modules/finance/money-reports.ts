@@ -16,7 +16,7 @@ const EXPENSE_METHODS: Record<string, string> = { cash: 'نقد', bank_transfer:
 const METHODOLOGY = 'الربحية = المحصّل فعلياً من العميل في الفترة (دفعات كاملة وجزئية ودفعات فواتير ملفات العملاء) − (مصاريف المشروع المعتمدة/المدفوعة + مصروفات العهد + المرتبات + المواد والتكاليف الأخرى المرحّلة على مركز تكلفة المشروع + ضريبة ورسوم الفواتير). الهامش = الربح ÷ صافي الإيراد التشغيلي (قبل الضريبة). «الموازنة» و«فعليها» لمركز تكلفة المشروع عن مدة الموازنة نفسها.';
 const OPEN = sql`i.status in ('sent', 'partially_paid', 'overdue')`;
 export const egp = (amount: unknown, rate: unknown) => round(Number(amount ?? 0) * Number(rate ?? 1));
-export const groupBy = <T, K>(rows: T[], key: (row: T) => K) => { const groups = new Map<K, T[]>(); for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]); return groups; };
+export const groupBy = <T, K>(rows: T[], key: (row: T) => K) => Map.groupBy(rows, key);
 type Totals = Record<'client_total' | 'tax_and_fees' | 'net_revenue' | 'expenses' | 'direct_expenses' | 'custody_expenses' | 'salaries' | 'other_costs' | 'deductions' | 'invoice_count' | 'revenue' | 'costs' | 'profit' | 'margin', number>;
 export interface ProjectRow extends Totals { project_id: bigint; project_name: string; client_name: string | null; budget_amount: number | null; budget_actual: number | null }
 const bucketOf = (late: number) => (late > 90 ? 'over_90' : late > 60 ? '61_90' : late > 30 ? '31_60' : 'current');

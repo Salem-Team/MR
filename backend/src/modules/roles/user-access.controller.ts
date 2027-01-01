@@ -12,7 +12,7 @@ import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { accessChanged, profileChanged, signInChanged } from './access-cache';
 import { syncRoles } from './job-titles';
-import { brief, byModule, inSubscription, RolesService } from './roles.service';
+import { brief, byModule, inSubscription, RolesService, sameCompany } from './roles.service';
 
 type Override = { permission_id: string | number; granted?: boolean | number | string };
 interface AccessForm { roles?: (string | number)[]; permissions?: string[]; permission_overrides?: Override[]; reset_permissions?: boolean; status?: 'active' | 'inactive' }
@@ -26,7 +26,7 @@ export class UserAccessController {
   constructor(private readonly web: WebService, private readonly roles: RolesService, private readonly users: UsersService, private readonly activity: ActivityService) {}
 
   private async find(id: string) {
-    const user = await context().db.users.findFirst({ where: { id: BigInt(id), deleted_at: null }, select: { id: true, name: true, email: true, role: true, status: true, permissions: true } });
+    const user = await context().db.users.findFirst({ where: { id: BigInt(id), deleted_at: null, ...sameCompany() }, select: { id: true, name: true, email: true, role: true, status: true, permissions: true } });
     if (!user) throw new NotFound();
     return user;
   }

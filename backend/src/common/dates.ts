@@ -3,10 +3,25 @@
  * So a Date from the database carries the wall clock in its UTC fields.
  */
 export function wallClockNow(timezone: string, now = new Date()): Date {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-    timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
-  }).formatToParts(now).map((p) => [p.type, Number(p.value)])) as Record<string, number>;
-  return new Date(Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute, parts.second));
+  const seconds = Math.floor(now.getTime() / 1000) * 1000;
+  // A zone only changes its hours on a quarter of an hour, so every time within one is moved by the same amount. Working it out costs too much to do for each row of a list.
+  const quarter = Math.floor(seconds / QUARTER) * QUARTER;
+  const key = `${timezone} ${quarter}`;
+  let moved = zoneShifts.get(key);
+  if (moved === undefined) {
+    if (zoneShifts.size > 50_000) zoneShifts.clear();
+    zoneShifts.set(key, (moved = readClock(timezone, new Date(quarter)) - quarter));
+  }
+  return new Date(seconds + moved);
+}
+const QUARTER = 900_000;
+const zoneShifts = new Map<string, number>();
+const clocks = new Map<string, Intl.DateTimeFormat>();
+function readClock(timezone: string, at: Date): number {
+  let clock = clocks.get(timezone);
+  if (!clock) clocks.set(timezone, (clock = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })));
+  const parts = Object.fromEntries(clock.formatToParts(at).map((p) => [p.type, Number(p.value)])) as Record<string, number>;
+  return Date.UTC(parts.year!, parts.month! - 1, parts.day, parts.hour, parts.minute, parts.second);
 }
 
 /** 2026-12-30, from a date column or a wall-clock time. */

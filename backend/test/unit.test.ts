@@ -300,3 +300,14 @@ test('a company shows its own look only, and white words stay readable', () => {
   assert.equal(brand.displayName, 'أ & ب'); assert.match(brand.logoLightUrl, /^data:image\/svg\+xml;base64,/);
   assert.notEqual(panelColor('#ffffff'), '#ffffff'); assert.equal(panelColor('#001a5c'), '#001a5c');
 });
+
+test('the wall clock follows the zone through both changes of the hour', () => {
+  const read = (zone: string, at: Date) => at.toLocaleString('sv-SE', { timeZone: zone });
+  // Cairo moves its clocks in April and October; Nepal stands at a quarter.
+  for (const zone of ['Africa/Cairo', 'Asia/Kathmandu', 'UTC']) for (const start of ['2026-04-23T20:00:00Z', '2026-10-29T19:00:00Z', '2027-01-01T10:59:59.999Z']) {
+    for (let minutes = 0; minutes < 300; minutes += 7) {
+      const at = new Date(Date.parse(start) + minutes * 60_000);
+      assert.equal(wallClockNow(zone, at).toISOString().slice(0, 19).replace('T', ' '), read(zone, at));
+    }
+  }
+});

@@ -10,6 +10,7 @@ import { FinanceLists } from './lists';
 import { METHOD_LABELS, UNKNOWN } from './paper-form';
 import { changesOf, PapersService } from './papers.service';
 import { VoucherService } from './voucher.service';
+import { inTurn } from '../../prisma/queue';
 
 const PAYMENT = 'client_file_invoice_payment';
 const STATUSES: Record<string, [label: string, color: string]> = { draft: ['مسودة', 'warning'], sent: ['مُرسلة', 'info'], partially_paid: ['مدفوعة جزئياً', 'orange'], paid: ['مدفوعة', 'success'], cancelled: ['ملغاة', 'error'] };
@@ -85,6 +86,7 @@ export class ClientFilesService {
     return (await db.client_files.count({ where: { file_number: number, ...(except !== null && { id: { not: except } }), ...((await this.perBranch(db)) && { branch_id: await this.branchOf(db, clientId) }) } })) > 0;
   }
   async nextFileNumber(tx: Tx, branch: bigint | null) {
+    await inTurn(tx, 'client_files');
     const prefix = `${this.records.now().getUTCFullYear()}-`;
     const rows = await tx.$queryRaw<{ file_number: string; branch_id: bigint | null }[]>`select file_number, branch_id from client_files where starts_with(file_number, ${prefix}) for update`;
     const own = (await this.perBranch(tx)) ? rows.filter((row) => row.branch_id === branch) : rows;

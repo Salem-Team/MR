@@ -16,6 +16,26 @@ SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
+CREATE FUNCTION public.check_posted_entry() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO public
+    AS $$
+declare
+    entry bigint;
+    debit numeric;
+    credit numeric;
+    n int;
+begin
+    if tg_table_name = 'journal_entries' then entry := new.id;
+    elsif tg_op = 'DELETE' then entry := old.journal_entry_id;
+    else entry := new.journal_entry_id;
+    end if;
+    if not exists (select 1 from journal_entries where id = entry and status = 'posted') then return null; end if;
+    select coalesce(sum(debit_amount), 0), coalesce(sum(credit_amount), 0), count(*) into debit, credit, n from journal_entry_lines where journal_entry_id = entry;
+    if n = 0 or debit <> credit then
+        raise exception 'posted entry % is not balanced: % debit, % credit', entry, debit, credit using errcode = 'check_violation';
+    end if;
+    return null;
+end $$;
 CREATE TABLE public.account_analyses (
     id bigint NOT NULL,
     tenant_id bigint,
@@ -6772,6 +6792,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 391	2026_12_30_400000_normalize_journal_entry_dates	1
 392	2026_12_31_100000_allow_on_leave_and_terminated_user_status	1
 393	2026_12_31_200000_add_exchange_rate_to_finance_documents	1
+394	2027_01_01_100000_guard_posted_entries_and_index_child_rows	1
 \.
 
 COPY public.module_settings (id, key, value, created_at, updated_at) FROM stdin;
@@ -9720,7 +9741,7 @@ SELECT pg_catalog.setval('public.liability_payments_id_seq', 1, false);
 
 SELECT pg_catalog.setval('public.medical_insurance_plans_id_seq', 1, false);
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 393, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 394, true);
 
 SELECT pg_catalog.setval('public.module_settings_id_seq', 1, false);
 
@@ -10787,6 +10808,18 @@ ALTER TABLE ONLY public.workflow_stages
 ALTER TABLE ONLY public.workflow_stages
     ADD CONSTRAINT workflow_stages_tenant_id_key_unique UNIQUE (tenant_id, key);
 
+CREATE INDEX bank_instrument_movements_bank_instrument_id_child_index ON public.bank_instrument_movements USING btree (bank_instrument_id);
+CREATE INDEX bank_statement_lines_reconciliation_id_child_index ON public.bank_statement_lines USING btree (reconciliation_id);
+CREATE INDEX client_boq_items_client_boq_id_child_index ON public.client_boq_items USING btree (client_boq_id);
+CREATE INDEX client_material_returns_client_id_child_index ON public.client_material_returns USING btree (client_id);
+CREATE INDEX client_materials_client_id_child_index ON public.client_materials USING btree (client_id);
+CREATE INDEX contracts_project_id_child_index ON public.contracts USING btree (project_id);
+CREATE INDEX liability_payments_liability_id_child_index ON public.liability_payments USING btree (liability_id);
+CREATE INDEX penalties_user_id_child_index ON public.penalties USING btree (user_id);
+CREATE INDEX petty_cashes_project_id_child_index ON public.petty_cashes USING btree (project_id);
+CREATE INDEX project_boqs_project_id_child_index ON public.project_boqs USING btree (project_id);
+CREATE INDEX stock_count_lines_stock_count_id_child_index ON public.stock_count_lines USING btree (stock_count_id);
+CREATE INDEX supply_orders_client_id_child_index ON public.supply_orders USING btree (client_id);
 CREATE INDEX account_analyses_tenant_id_index ON public.account_analyses USING btree (tenant_id);
 
 CREATE INDEX account_balances_fiscal_period_id_account_id_index ON public.account_balances USING btree (fiscal_period_id, account_id);
@@ -13216,4 +13249,5 @@ ALTER TABLE ONLY public.warehouses
 
 ALTER TABLE ONLY public.work_sites
     ADD CONSTRAINT work_sites_tenant_id_foreign FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
+CREATE CONSTRAINT TRIGGER posted_entry_is_balanced AFTER INSERT OR UPDATE OF status ON public.journal_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((new.status)::text = 'posted'::text)) EXECUTE FUNCTION public.check_posted_entry();
+CREATE CONSTRAINT TRIGGER posted_lines_are_balanced AFTER INSERT OR DELETE OR UPDATE OF debit_amount, credit_amount, journal_entry_id ON public.journal_entry_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_posted_entry();

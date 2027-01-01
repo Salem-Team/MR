@@ -66,9 +66,34 @@ jobs:
       - name: Run PHP tests
         run: php artisan test
 
+  # The NestJS server: types, lint and the tests that need no database. Comparing with Laravel and test/guard need PostgreSQL and run by hand: docs/DEPLOYMENT_NESTJS.md.
+  backend:
+    runs-on: [self-hosted, linux, dar-elkhebra-vps]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npx prisma generate && npm run lint
+
+      - name: Build and test
+        run: npm test
+
   build:
     runs-on: [self-hosted, linux, dar-elkhebra-vps]
-    needs: [test, integration_smoke, security]
+    needs: [test, integration_smoke, security, backend]
     steps:
       - uses: actions/checkout@v4
 

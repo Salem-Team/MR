@@ -13,7 +13,7 @@ import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { accessChanged } from './access-cache';
 import { followRoles, roleCreated, roleDeleted, roleRenamed, titleInUse } from './job-titles';
-import { brief, byModule, RolesService } from './roles.service';
+import { brief, byModule, RolesService, sameCompany } from './roles.service';
 
 class RoleForm {
   @Required() @Text(255) name!: string;
@@ -64,7 +64,7 @@ export class RolesController {
     const { db } = context();
     const { tenantId } = currentUser();
     const [users, held, branches] = await Promise.all([
-      db.users.findMany({ where: { deleted_at: null }, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, profile_picture: true, status: true, role: true, permissions: true, branch_id: true } }),
+      db.users.findMany({ where: { deleted_at: null, ...sameCompany() }, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, profile_picture: true, status: true, role: true, permissions: true, branch_id: true } }),
       db.$queryRaw<{ user_id: bigint; id: bigint; name: string; name_ar: string | null; slug: string }[]>`
         select ur.user_id, r.id, r.name, r.name_ar, r.slug from user_role ur join roles r on r.id = ur.role_id and r.deleted_at is null order by ur.id`,
       db.branches.findMany({ where: { deleted_at: null, ...(tenantId === null ? {} : { tenant_id: tenantId }) }, select: { id: true, name: true } }),
@@ -236,7 +236,7 @@ export class RolesController {
     if (id === undefined || id === null || id === '') throw new ValidationError({ user_id: ['المستخدم مطلوب.'] });
     const { db } = context();
     const target = rowId(id);
-    const user = target === null ? null : await db.users.findUnique({ where: { id: target }, select: { id: true, deleted_at: true } });
+    const user = target === null ? null : await db.users.findFirst({ where: { id: target, ...sameCompany() }, select: { id: true, deleted_at: true } });
     if (!user) throw new ValidationError({ user_id: ['القيمة المختارة في المستخدم غير موجودة.'] });
     if (user.deleted_at) throw new NotFound();
     return user.id;

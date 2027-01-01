@@ -5,4 +5,4 @@ export default tseslint.config({ ignores: ['src/web/route.umd.js'] }, ...tseslin
 }, {
   // @Res() tells Nest the handler answers by itself, even when it never touches the object.
   rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', ignoreRestSiblings: true }] },
-}, { files: ['test/parity/*.mjs'], ...tseslint.configs.disableTypeChecked }, { files: ['test/**'], rules: { '@typescript-eslint/no-floating-promises': 'off' } });
+}, { files: ['test/parity/*.mjs', 'test/guard/*.mjs'], ...tseslint.configs.disableTypeChecked }, { files: ['test/**'], rules: { '@typescript-eslint/no-floating-promises': 'off' } });

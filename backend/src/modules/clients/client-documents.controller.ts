@@ -86,7 +86,7 @@ export class ClientDocumentsController {
   private async open(id: string, documentId: string) {
     const client = await this.scope.find(id);
     const document = await context().db.client_documents.findUnique({ where: { id: BigInt(documentId) } });
-    if (!document) throw new NotFound();
+    if (!document || document.tenant_id !== client.tenant_id) throw new NotFound();
     if (!(await this.scope.may('update', client))) throw new Denied();
     if (document.client_id !== client.id) throw new Refused('المستند لا ينتمي لهذا العميل.');
     return { client, document };

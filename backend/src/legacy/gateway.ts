@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { Logger, NotFoundException } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { Company, RequestContext, runInContext } from '../common/context';
+import { trail } from '../common/log';
 import type { Env } from '../config/env';
 import { Tenancy } from '../tenancy/tenancy';
 import type { ClosedPages } from '../web/closed';
 import type { WebService } from '../web/web.service';
 
 /** Asked by whatever watches the server, without signing in. */
-const PROBES = /^\/(nest\/health|health(\/(db|cache))?|ok|ping)$/;
+const PROBES = /^\/(nest\/health(\/ready)?|health(\/(db|cache))?|ok|ping)$/;
 
 /** Routes NestJS owns. Everything else is still Laravel's. Add a route here only after its parity test passes. */
 const MIGRATED: [methods: string[], path: RegExp][] = [
@@ -221,6 +222,9 @@ const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-aut
 
 const idIn = (path: string) => { const id = /\/(\d{1,18})(\/|$)/.exec(path)?.[1]; return id ? BigInt(id) : undefined; };
 
+/** The log of the request says whose it was. */
+const enter = (context: RequestContext, next: NextFunction) => { const own = trail(); if (own) own.context = context; runInContext(context, next); };
+
 /** From Host only: req.hostname would accept a forged X-Forwarded-Host and open another company. */
 const hostOf = (req: Request) => (req.get('host') ?? '').replace(/:\d+$/, '');
 
@@ -246,14 +250,14 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
       if (found.panel) {
         // Its addresses are also those of a company's screens, so they get a place of their own.
         req.url = `/~panel${req.url}`;
-        return runInContext({ ...(await web.open({ ...found, panel: { admin: null, remembered: false } }, req, res))!, routeId: idIn(req.path) }, next);
+        return enter({ ...(await web.open({ ...found, panel: { admin: null, remembered: false } }, req, res))!, routeId: idIn(req.path) }, next);
       }
       const place: RequestContext = { company: found.company, db: found.db };
       const health = PROBES.test(req.path);
-      if (isMigrated(method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) return runInContext({ ...place, routeId: idIn(req.path) }, next);
+      if (isMigrated(method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) return enter({ ...place, routeId: idIn(req.path) }, next);
       if (listed(OPEN_API, method, req.path) || (listed(API, method, req.path) && (/^Bearer /i.test(req.get('authorization') ?? '') || (req.headers.cookie ?? '').includes(`${env.api.cookie.name}=`)))) {
         const opened = await web.openApi(place, req, res);
-        if (opened) return runInContext({ ...opened, routeId: idIn(req.path) }, next);
+        if (opened) return enter({ ...opened, routeId: idIn(req.path) }, next);
       }
       // The same address asked for as a file is Laravel's.
       const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
@@ -261,7 +265,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
         const opened = await web.open(place, req, res);
         // A partner's calendar is that of the client portal.
         if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path))) {
-          return runInContext({ ...opened, routeId: idIn(req.path) }, next);
+          return enter({ ...opened, routeId: idIn(req.path) }, next);
         }
       }
     } catch (error) {
@@ -282,6 +286,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
   }
 
   function forward(req: Request, res: Response) {
+    const own = trail(); if (own) own.laravel = true;
     const target = new URL(env.legacyUrl);
     const headers = { ...req.headers };
     for (const name of HOP_BY_HOP) delete headers[name];

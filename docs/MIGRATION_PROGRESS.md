@@ -52,10 +52,10 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Indicators (KPIs): the list with a chosen time, an indicator, its report, periods, measurements, tasks and calculating, all ten kinds of rule | VERIFIED | Same test |
 | Custodies: the list, my own, one with its history, the form, both approvals, closing, settling with two signatures, renewing, editing and deciding on expenses, the file of an employee, with their entries and vouchers | VERIFIED | `test/parity/custodies.mjs`: 0 unexplained differences in 345 checks, 8 kinds of user, then every row both systems wrote, entries and vouchers included |
 | Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
-| Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
+| Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets` |
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash` |
-| Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office`. Its Excel files stay in Laravel |
-| QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr`. The PDF, the download and a code sent with a logo file stay in Laravel |
+| Technical office: studies, overview, shortages, a client's materials, asking for a supply order, changing, cancelling and receiving it | TESTED | `npm run test:parity:office` |
+| QR codes: list, each code, statistics, adding, changing, deleting, cleaning, meetings, the page a phone lands on, and the picture itself | TESTED | `npm run test:parity:qr` |
 | Own account: settings, security log, profile with its four tabs, name and phone, notification choices, browser notifications (subscribing), password, second sign-in step | TESTED | `npm run test:parity:account`: 0 differences in 311 checks against Laravel. Sending a trial browser notification stays in Laravel |
 | Errors and alerts of the system, errors that browsers report, alerts of the assistant, invitations, pages of errors, health checks | TESTED | Same test. The two dashboards of the checking programs and starting them stay in Laravel |
 | A client's journey with files or money: finishing a stage, the fields of a stage, money received for a visit, a 3D design and a stage, documents, the inspection card and its PDF; deleting, restoring and wiping clients, one or many | TESTED | `npm run test:parity:journey`: 0 unexplained differences in 224 checks, then every row both systems wrote. The PDFs were compared by headers and size only, not by eye |
@@ -81,10 +81,46 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Everything together | VERIFIED | 1 January 2027: every comparison suite in `test/parity` was run after the gateway and the page layout had moved. Suites that differed were corrected (rules of the comparison, and test data made before new permissions or before midnight) and run again: no difference is left that is not listed here |
 | Security review | TESTED | By reading: a route without a permission is refused, names put into SQL come from fixed lists, programs are started without a shell. No outside test was made. `npm audit`: 4 high findings, all inside Prisma's own tools |
 | Unused addresses under `/hr`, see "Still in Laravel" | NOT STARTED | No screen calls them |
-| Production data, load, Docker, restore test | NOT STARTED | Production data is BLOCKED: it needs a copy |
+| Companies kept apart | TESTED | `npm run guard:isolation` on six databases: 635 pairs of requests answered as for a row that does not exist, 286 lists without the other company's rows, about 1,375 forms that could not name them. About 65 of 160 tables are empty in the trial data, so their rows were not tried |
+| Many people at once | TESTED | `npm run guard:races`, 9 checks: numbers, payments, cash, stock, posting |
+| Money against exact decimals | TESTED | `backend/test/access.test.ts`; see "Money" in `ARCHITECTURE_NESTJS.md` |
+| Who may open each address | TESTED | `backend/test/access.test.ts`: an address without a permission has to be on `test/open-routes.json` |
+| Posted entries balance, enforced by the database | TESTED | Migration `2027_01_01_100000`, PostgreSQL only. It adds 12 indexes as well and changes no row |
+| Log with request ids, readiness check | TESTED | `backend/src/common/log.ts`, `/nest/health/ready` |
+| API description | IMPLEMENTED | `backend/openapi.json`, made from the routes. What a body holds is not described |
+| Backup restored | TESTED | `deploy/restore-check.sh`, trial data only |
+| Service, nginx, CI job | IMPLEMENTED | `deploy/`, `.github/workflows/ci.yml`. nginx's file passes `nginx -t`; none of it ran on a server |
+| Production data | BLOCKED | Needs a copy |
+| Docker, real Redis, load of many people over time | NOT STARTED | |
+
+## Hardening, 1 January 2027
+
+Read next: `ARCHITECTURE_NESTJS.md`, `LEGACY_AUDIT.md`, `DEPLOYMENT_NESTJS.md`.
+
+Found by the new checks and put right in NestJS:
+
+- An administrator could open and change the permissions of another company's user when both share a database. **Laravel still allows it** (`app/Http/Controllers/HR/UserAccessController.php`).
+- Of 12 invoices made in the same instant 11 failed, as did expenses: they took the same number. They take turns now.
+- `/leads` failed for a company without journey stages, and the board of tasks failed above about 30,000 tasks.
+
+Speed, 254 pages, one person, 20,000 clients, 30,000 invoices, 50,000 payments, 110,000 entries, 40,000 tasks, on a Mac:
+
+| | Before | After |
+|---|---|---|
+| Half of the pages under | 23 ms | 21 ms |
+| 95% under | 551 ms | 370 ms |
+| `/reports/projects/tasks` | 1,898 ms | 483 ms |
+| `/reports/projects/performance` | 1,836 ms | 326 ms |
+| `/projects/execution` | 1,770 ms | 625 ms |
+| `/projects/overview` | 1,688 ms | 914 ms |
+| `/projects/phases` | 1,687 ms | 366 ms |
+| `/work/tasks/kanban` | failed | 1,533 ms, 42 MB |
+
+The comparison with Laravel was run again after these changes, 240 parts. 218 were equal at once. The other 22 were run again and agree. The causes: a second passing between two answers, set-up rows that the new balance guard refused, a wrong trial database, the roles screen above, and lists for which Laravel asks no order. `LOOSE=1` lets the last kind through and prints where: the project reports, the tasks report, equal names on `/roles`. Laravel's list of contracts is cut into pages without any order, so what a page holds is chance there; NestJS orders it by number.
 
 ## Different from Laravel on purpose
 
+- The roles and access screens show and change only the people of one's own company.
 - A terminated, suspended or inactive user's token stops working (401 instead of 200).
 - A user without a tenant is refused unless super admin.
 - A manager from another tenant is refused when saving a branch.
@@ -280,7 +316,6 @@ Stock:
 Finance:
 
 - `finance.suppliers.edit` is not among the permissions that can be given, so only a super admin can edit a supplier from the finance screens.
-- Saving the edit of a petty expense is still in Laravel, which does not check whose company it is.
 
 Projects and tasks:
 
@@ -326,15 +361,16 @@ Tickets and indicators:
 
 ## Known limits
 
+- The board of tasks and the tasks report send every row, as in Laravel: 42 MB and 11 MB at 40,000 tasks. Cutting them into pages changes the screens.
+- A list that names more than 32,767 different rows in one query fails.
 - Whoever may change a client's data but not the portal password gets "not allowed" for sending a password after the other changes are saved, as in Laravel.
 - Browser push notices are not sent for what is done on the moved screens. The notice inside the system is.
 
 - The rate limit counts per process and apart from Laravel's.
 - API requests signed in by browser session go to Laravel even on finished routes.
-- The page around each screen (scripts, colours, company name) is read from Laravel's sign-in page every 30 seconds, so screens stop if Laravel is down.
-- Client portal users, file uploads and sessions holding PHP objects go to Laravel, even on moved screens.
+- Sessions holding PHP objects go to Laravel, even on moved screens.
 - Without `APP_KEY`, NestJS leaves every screen to Laravel. With it, `APP_KEY`, the storage folder, session, cookie, cache, Redis and login limit settings must be the same as Laravel's (`backend/.env.example`), and both must run as the same system user to share the storage folder.
-- Role names and permissions are shared by everyone in one company database, and the roles screen lists all its users, as in Laravel.
+- Role names and permissions are shared by everyone in one company database, as in Laravel. The roles and access screens show one company's people only.
 - NestJS refuses to start if adaptive security, sliding tokens or token fingerprinting is on, because it does not support them yet. Its environment must match Laravel's.
 - Laravel must list `127.0.0.1` in its trusted proxies, or it logs NestJS as the visitor's address.
 - `npm audit` reports 4 high findings, all inside the Prisma 6 command-line tool (`deepmerge-ts`, `effect`). The fix is Prisma 8, outside the requested version.
@@ -356,8 +392,7 @@ Tickets and indicators:
 - The comparison of custodies ran on 31 December 2026 with trial rows only, and the screens were not opened in a browser.
 - The limit of ten forms a minute is counted apart from Laravel's, and per process. Every form a visitor sends reads the numbers of all clients, as in Laravel.
 - The pages need the `SEO_*` settings of Laravel in `backend/.env` too, where Laravel has any.
-- The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; saving the form still runs Laravel's.
-- HR settings are shown by NestJS and saved by Laravel (`/system/settings/modules/hr`).
+- The comparison of contracts ran on 31 December 2026 with trial rows only. The hooks of a saved contract run here for what is done here; 
 - The HR comparison ran on 31 December 2026 with trial rows only. A report reads all its rows before it cuts them into pages.
 - Calendar: other open screens are not refreshed by a change made through NestJS, until real-time messages move.
 - Calendar: a day is read as `2026-12-31` or a time of it. PHP also understands words such as `tomorrow`.
@@ -365,7 +400,6 @@ Tickets and indicators:
 - `qrcode` and `sharp` were added for pictures, `jsqr` for the tests. `sharp` brings a ready-made binary for the server's system: install packages on the server, not by copying `node_modules`.
 - Request times on the observability page are those of the pages Laravel still answers. NestJS does not count its own yet.
 - PDFs need Chromium on the server (`EXPORT_CHROMIUM_BINARY`). Laravel falls back to DomPDF; here the request fails with a clear message.
-ملفات التقارير (Excel/CSV) لسه في Laravel.
 - Two counters live in the process: requests a minute, and the page layout. Run one NestJS process, or move them to Redis first.
 - `psql` and `pg_dump` must be on the path of the server, and Chromium for PDFs. `xlsx` is installed from cdn.sheetjs.com, so the build machine must reach it. `sharp` must be installed on the server's own system.
 - `SCHEDULER=true` in one process only, and only after Laravel's cron was stopped: both running would send everything twice.
@@ -383,6 +417,8 @@ Tickets and indicators:
 ```bash
 cd backend && npm run lint && npm test
 ```
+
+The checks in `test/guard` need a server on a throwaway copy: `DEPLOYMENT_NESTJS.md`.
 
 The comparison needs both systems on one throwaway database filled by `test/parity/seed.php`:
 

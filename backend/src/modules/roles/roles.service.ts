@@ -9,6 +9,11 @@ import { deniesPermission } from '../../tenancy/tenancy';
 import { Denied, NotFound, Refused } from '../../web/web-errors';
 
 export type Tx = Prisma.TransactionClient;
+/** Whose access someone may see and change: the people of their own company. Accounts of no company are for the super admin alone. */
+export const sameCompany = (): Prisma.usersWhereInput => {
+  const { tenantId, isSuperAdmin } = currentUser();
+  return tenantId === null ? {} : isSuperAdmin ? { OR: [{ tenant_id: tenantId }, { tenant_id: null }] } : { tenant_id: tenantId };
+};
 
 /** config/security.php: nobody hands out a role above their own. */
 const PRIORITY: Record<string, number> = { superadmin: 1000, admin: 900, manager: 700, branch_manager: 680, accountant: 600, staff: 500, employee: 400, partner: 350, client: 100 };

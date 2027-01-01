@@ -6,6 +6,7 @@ import { setting } from '../../common/settings';
 import { all, ClientScope, Sql } from '../clients/client-scope';
 import type { Tx } from '../clients/records.service';
 import { Rejected } from '../finance/ledger.service';
+import { inTurn } from '../../prisma/queue';
 
 const { sql } = Prisma;
 export type Item = inventory_items;
@@ -99,8 +100,10 @@ export class StockService {
 
   // Rows
 
+  /** Movements are numbered in one series, and one change can touch many items: taking turns before the first item keeps two of them from waiting for each other. */
+  private inTurn = (tx: Tx) => inTurn(tx, `stock:${currentUser().tenantId}`);
   /** Waits for other changes to this item, and reads it as they left it. */
-  lock = async (tx: Tx, item: Item) => { await tx.$queryRaw`select id from inventory_items where id = ${item.id} for update`; return Object.assign(item, await tx.inventory_items.findUniqueOrThrow({ where: { id: item.id } })); };
+  lock = async (tx: Tx, item: Item) => { await this.inTurn(tx); await tx.$queryRaw`select id from inventory_items where id = ${item.id} for update`; return Object.assign(item, await tx.inventory_items.findUniqueOrThrow({ where: { id: item.id } })); };
   private set = async (tx: Tx, item: Item, data: Prisma.inventory_itemsUncheckedUpdateInput) => Object.assign(item, await tx.inventory_items.update({ where: { id: item.id }, data: { ...data, updated_at: this.now() } }));
 
   /** Saves the item's own fields. A name or unit change frees what was reserved under the old one, and a negative quantity becomes zero. */
@@ -127,6 +130,7 @@ export class StockService {
   // Movements
 
   private async nextNumber(tx: Tx, tenantId: bigint | null): Promise<string> {
+    await this.inTurn(tx);
     const prefix = `MV-${this.now().getUTCFullYear()}-`;
     const [last] = await tx.$queryRaw<{ number: string }[]>`select number from stock_movements where tenant_id is not distinct from ${tenantId} and number like ${`${prefix}%`} order by length(number) desc, number desc limit 1`;
     return prefix + String((last ? parseInt(last.number.slice(prefix.length), 10) || 0 : 0) + 1).padStart(4, '0');
