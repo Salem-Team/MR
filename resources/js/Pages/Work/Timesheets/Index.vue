@@ -149,20 +149,6 @@ const statusOptions = [
   { title: 'مرفوض', value: 'rejected' },
 ]
 
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-  refresh()
-}
-
 function getRow(row: unknown): TimesheetRow {
   return row as TimesheetRow
 }
@@ -325,20 +311,6 @@ const filterChips = computed(() => [
       @reset="resetTimesheetFilters"
       body-class="pa-0"
     >
-      <template #tools>
-        <div class="d-flex align-center gap-2 per-page-wrap">
-          <span class="text-body-2 text-medium-emphasis">عرض</span>
-          <VSelect
-            :model-value="itemsPerPage"
-            :items="perPageItems"
-            density="comfortable"
-            hide-details
-            class="per-page-select"
-            @update:model-value="updatePerPage"
-          />
-          <span class="text-body-2 text-medium-emphasis">في الصفحة</span>
-        </div>
-      </template>
       <template #filters>
         <VSelect
           v-model="selectedStatus"
@@ -702,7 +674,7 @@ const filterChips = computed(() => [
   background: rgba(var(--v-theme-surface), 0.3);
 }
 
-.filter-select, .per-page-select {
+.filter-select {
   :deep(.v-field) {
     border-radius: 0.85rem !important;
   }
@@ -784,19 +756,11 @@ const filterChips = computed(() => [
   .timesheets-filter-status {
     min-width: min(160px, 100%);
   }
-  .per-page-select {
-    width: 72px;
-    min-width: 64px;
-  }
 }
 @media (max-width: 639px) {
   .filter-select.timesheets-filter-status {
     min-width: 0 !important;
     flex: 1 1 100%;
-  }
-  .per-page-select {
-    width: auto !important;
-    min-width: 64px;
   }
 }
 .progress-bar-cell {

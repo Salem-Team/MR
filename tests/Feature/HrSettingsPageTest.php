@@ -58,4 +58,10 @@ class HrSettingsPageTest extends FinanceAuditTestCase
         $this->from($page)->post('/hr/departments', ['name' => 'المالية', 'code' => 'FIN', 'is_active' => true])
             ->assertRedirect($page);
     }
+
+    public function test_bare_url_shows_the_system_settings_hr_section(): void
+    {
+        $this->actingAs($this->userWith(['hr.settings.manage']))->get('/hr/settings')->assertOk()
+            ->assertInertia(fn ($page) => $page->component('SystemSettings/Module')->where('module.slug', 'hr'));
+    }
 }

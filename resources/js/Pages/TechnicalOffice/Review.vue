@@ -229,14 +229,14 @@ const figures = computed(() => [
       <VCardText>
         <VRow dense>
           <VCol v-if="heldStages.length > 1" cols="12">
-            <VSelect v-model="stageKey" label="المرحلة" :items="heldStages" item-title="label" item-value="key" />
+            <AppSelect v-model="stageKey" label="المرحلة" :items="heldStages" item-title="label" item-value="key" />
           </VCol>
           <VCol cols="12" md="6">
-            <VFileInput v-model="stageFile" label="ملف" :error-messages="stageErrors.file" />
+            <AppFileInput v-model="stageFile" label="ملف" :error-messages="stageErrors.file" />
             <VBtn class="mt-2" prepend-icon="tabler-upload" :disabled="!stageFile || stageBusy" @click="uploadStageFile">رفع الملف</VBtn>
           </VCol>
           <VCol cols="12" md="6">
-            <VTextarea v-model="stageNote" label="ملاحظة" rows="2" :error-messages="stageErrors.note" />
+            <AppTextarea v-model="stageNote" label="ملاحظة" rows="2" :error-messages="stageErrors.note" />
             <VBtn class="mt-2" variant="outlined" prepend-icon="tabler-note" :disabled="!stageNote.trim() || stageBusy" @click="saveStageNote">حفظ الملاحظة</VBtn>
           </VCol>
         </VRow>
@@ -366,10 +366,10 @@ const figures = computed(() => [
       <VCard :title="editId ? 'تعديل خامة' : 'إضافة خامة'">
         <VCardText class="d-flex flex-column gap-3">
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
-          <VTextField v-model="form.spec" label="المواصفات (اختياري)" placeholder="اللون، المقاس، الماركة" :error-messages="errors.spec" />
+          <AppTextField v-model="form.spec" label="المواصفات (اختياري)" placeholder="اللون، المقاس، الماركة" :error-messages="errors.spec" />
           <div class="d-flex gap-3">
-            <VTextField v-model="form.unit" label="الوحدة *" :readonly="!!stock?.unit" :error-messages="errors.unit" />
-            <VTextField v-model="form.quantity" type="number" label="الكمية المطلوبة *" :error-messages="errors.quantity" />
+            <AppTextField v-model="form.unit" label="الوحدة *" :readonly="!!stock?.unit" :error-messages="errors.unit" />
+            <AppTextField v-model="form.quantity" type="number" label="الكمية المطلوبة *" :error-messages="errors.quantity" />
           </div>
           <div v-if="form.name" class="d-flex flex-wrap align-center gap-3 text-body-2" role="status">
             <VChip :color="AVAIL[formStatus].color" size="small">{{ AVAIL[formStatus].label }}</VChip>

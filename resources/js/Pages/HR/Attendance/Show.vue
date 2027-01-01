@@ -20,7 +20,7 @@ const props = defineProps<{
     status: string
     work_from: string | null
     notes: string | null
-    locations?: { label: string }[] | null
+    locations?: { label: string; map_url?: string | null }[] | null
     is_late: boolean
     late_minutes: number | null
     is_early_leave: boolean
@@ -67,7 +67,7 @@ function getWorkFromLabel(workFrom: string | null) {
   const labels: Record<string, string> = {
     office: 'مكتب',
     remote: 'عن بُعد',
-    hybrid: 'هجين',
+    hybrid: 'مكتب وعن بُعد',
     field: 'ميداني',
     home: 'منزل',
   }
@@ -330,7 +330,16 @@ const earlyLeaveRemainingLabel = computed(() => {
         <span>المواقع</span>
       </div>
       <div class="attendance-show__card-body d-flex flex-wrap gap-2">
-        <VChip v-for="(location, i) in attendance.locations" :key="i" variant="tonal" prepend-icon="tabler-map-pin">
+        <VChip
+          v-for="(location, i) in attendance.locations"
+          :key="i"
+          variant="tonal"
+          prepend-icon="tabler-map-pin"
+          :href="location.map_url || undefined"
+          :target="location.map_url ? '_blank' : undefined"
+          :rel="location.map_url ? 'noopener' : undefined"
+          :append-icon="location.map_url ? 'tabler-external-link' : undefined"
+        >
           {{ location.label }}
         </VChip>
       </div>

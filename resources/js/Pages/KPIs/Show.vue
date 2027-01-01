@@ -616,7 +616,7 @@ async function deleteTask(kpiTaskId: number) {
         <VCardTitle>حساب قيمة المؤشر</VCardTitle>
         <VDivider />
         <VCardText>
-          <VSelect
+          <AppSelect
             v-model="selectedPeriodId"
             :items="[
               { title: 'القيمة الحالية (جميع الفترات)', value: null },
@@ -675,7 +675,7 @@ async function deleteTask(kpiTaskId: number) {
               />
             </VCol>
             <VCol cols="12">
-              <VSelect
+              <AppSelect
                 v-model="measurementForm.kpi_period_id"
                 :items="[
                   { title: 'بدون ربط بفترة', value: null },

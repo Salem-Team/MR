@@ -33,6 +33,8 @@ class InsuranceController extends Controller
                     'id' => $u->id,
                     'name' => $u->name,
                     'employee_code' => $u->employee_code,
+                    'email' => $u->email,
+                    'phone' => $u->phone,
                     'social_insured' => (bool) $u->social_insured,
                     'social_insurance_number' => $u->social_insurance_number,
                     'wage' => $money && $u->social_insured ? (float) $u->social_insurable_wage : null,

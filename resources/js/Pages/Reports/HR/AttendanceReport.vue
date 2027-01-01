@@ -117,7 +117,9 @@ const attendanceBarHeight = computed(() =>
 const donutHeight = computed(() => (display.xs.value ? 240 : 280))
 
 const employeeAttendanceHeaders = [
+  { title: 'الكود', key: 'employee_code' },
   { title: 'اسم الموظف', key: 'employee_name' },
+  { title: 'الموبايل', key: 'phone' },
   { title: 'القسم', key: 'department' },
   { title: 'إجمالي الأيام', key: 'total_days' },
   { title: 'حضور', key: 'present' },
@@ -345,6 +347,13 @@ const employeeAttendanceHeaders = [
                       :items-per-page="10"
                       mobile-breakpoint="md"
                     >
+                      <template #item.employee_name="{ item }">
+                        {{ item.employee_name }}
+                        <div v-if="item.email" class="text-caption text-medium-emphasis">{{ item.email }}</div>
+                      </template>
+                      <template #item.phone="{ item }">
+                        <bdi dir="ltr">{{ item.phone || '—' }}</bdi>
+                      </template>
                       <template #item.present="{ item }">
                         <VChip
                           color="success"

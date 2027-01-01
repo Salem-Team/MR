@@ -29,6 +29,7 @@ class DamageRecordService
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
         }
+        $item = $this->rowFor($item, $warehouseId);
         if ($item->quantity < $quantity) {
             throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
         }
@@ -76,11 +77,16 @@ class DamageRecordService
         }
 
         DB::transaction(function () use ($record) {
+            // إعادة الفحص تحت القفل: طلبا اعتماد متزامنان لا يخصمان مرتين
+            $record = DamageRecord::lockForUpdate()->findOrFail($record->id);
+            if ($record->approved_at) {
+                throw new \InvalidArgumentException('تم اعتماد هذا السجل مسبقاً');
+            }
             $record->update([
                 'approved_at' => now(),
                 'approved_by' => auth()->id(),
             ]);
-            $item = $record->item;
+            $item = InventoryItem::lockForUpdate()->findOrFail($this->rowFor($record->item, $record->warehouse_id)->id);
             if ($item->quantity < $record->quantity) {
                 throw new \InvalidArgumentException('الكمية المتاحة غير كافية للخصم');
             }
@@ -93,5 +99,16 @@ class DamageRecordService
             $movement->update(['reference_type' => DamageRecord::class, 'reference_id' => $record->id, 'project_id' => $record->project_id]);
             app(InventoryPostingService::class)->postAdjustment($movement, $item);
         });
+    }
+
+    /** صف الصنف في المخزن المسجل عليه التالف، لا صف مخزن آخر. */
+    private function rowFor(InventoryItem $item, ?int $warehouseId): InventoryItem
+    {
+        if (! $warehouseId || ! $item->warehouse_id || (int) $item->warehouse_id === $warehouseId) {
+            return $item;
+        }
+
+        return $item->sameProduct()->where('warehouse_id', $warehouseId)->first()
+            ?? throw new \InvalidArgumentException('الصنف غير موجود في المخزن المحدد');
     }
 }

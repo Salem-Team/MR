@@ -12,6 +12,7 @@ Route::prefix('salary-adjustments')->name('salary-adjustments.')->middleware('ca
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store')->middleware('can:hr.salary_adjustment.create');
         Route::post('bulk-approve', 'bulkApprove')->name('bulk-approve');
+        Route::post('bulk-reject', 'bulkReject')->name('bulk-reject');
         Route::post('{adjustment}/manager-approve', 'managerApprove')->name('manager-approve');
         Route::post('{adjustment}/manager-reject', 'managerReject')->name('manager-reject');
         Route::post('{adjustment}/approve', 'approve')->name('approve')->middleware('can:hr.salary_adjustment.approve');

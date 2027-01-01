@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\InventoryItem;
+use App\Services\Inventory\WarehouseService;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -286,15 +288,18 @@ class AssetController extends Controller
             $validated['assigned_at'] = now();
         }
 
-        // Create asset
-        $asset = Asset::create($validated);
-        $asset->logAssignmentChange(null);
+        return DB::transaction(function () use ($validated, $inventoryItem) {
+            $asset = Asset::create($validated);
+            $asset->logAssignmentChange(null);
+            try {
+                $movement = app(WarehouseService::class)->removeStock($inventoryItem, 1, null, 'تسجيل أصل '.$asset->asset_tag);
+            } catch (\InvalidArgumentException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['inventory_item_id' => $e->getMessage()]);
+            }
+            $movement->update(['reference_type' => Asset::class, 'reference_id' => $asset->id]);
 
-        // Decrease inventory quantity
-        $inventoryItem->decrement('quantity');
-        app(\App\Services\Inventory\ReservationService::class)->trim($inventoryItem);
-
-        return $asset;
+            return $asset;
+        });
     }
 
     public function applyUpdate(Asset $asset, array $validated): void
@@ -515,11 +520,15 @@ class AssetController extends Controller
     public function destroy(Asset $asset): \Illuminate\Http\RedirectResponse
     {
         // الأصل يخصم وحدة عند الإنشاء ويعيدها هنا فقط؛ التالف والمتقاعد لا يعودان للمخزون.
-        if (! in_array($asset->status, ['broken', 'retired'], true)) {
-            $asset->inventoryItem->increment('quantity');
-        }
+        DB::transaction(function () use ($asset) {
+            $asset = Asset::lockForUpdate()->findOrFail($asset->id); // حذف متزامن لا يعيد الوحدة مرتين
+            if (! in_array($asset->status, ['broken', 'retired'], true) && ! in_array($asset->condition, ['damaged', 'retired'], true)) {
+                app(WarehouseService::class)->addStock($asset->inventoryItem, 1, null, 'حذف أصل '.$asset->asset_tag)
+                    ->update(['reference_type' => Asset::class, 'reference_id' => $asset->id]);
+            }
 
-        $asset->delete();
+            $asset->delete();
+        });
 
         return redirect()->route('assets.index')
             ->with('success', 'تم حذف الأصل بنجاح');

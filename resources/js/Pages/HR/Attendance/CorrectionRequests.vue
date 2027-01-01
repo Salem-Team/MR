@@ -24,7 +24,9 @@ const props = defineProps<{
 const showMobileCards = useShowMobileCardsForNav()
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'التاريخ', key: 'date' },
   { title: 'نوع الطلب', key: 'request_type' },
   { title: 'وقت الحضور المطلوب', key: 'requested_check_in' },
@@ -283,7 +285,7 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
 
           <VDivider />
 
-          <BulkApproveBar v-model="selected" :ids="approvableIds" url="/hr/attendance/correction-requests/bulk-approve" />
+          <BulkApproveBar v-model="selected" reason-required :ids="approvableIds" url="/hr/attendance/correction-requests/bulk-approve" />
           <div
             v-if="showMobileCards"
             class="correction-req-mobile-wrap pa-3"
@@ -302,6 +304,8 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
                       <div v-if="item.user?.employee_code" class="text-caption text-disabled">
                         {{ item.user?.employee_code }}
                       </div>
+                      <div v-if="item.user?.email" class="text-caption text-medium-emphasis">{{ item.user.email }}</div>
+                      <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                     </div>
                     <VChip
                       :color="getStatusColor(item.status)"
@@ -407,11 +411,17 @@ const approvableIds = computed<number[]>(() => can('hr.attendance.edit')
             @update:options="updateOptions"
           >
             <!-- User -->
+            <template #item.employee_code="{ item }">
+              <span class="text-body-2">{{ item.user?.employee_code || '—' }}</span>
+            </template>
             <template #item.user="{ item }">
               <span class="text-body-2">{{ item.user?.name || '-' }}</span>
-              <div v-if="item.user?.employee_code" class="text-caption text-disabled">
-                {{ item.user?.employee_code }}
+              <div v-if="item.user?.email" class="text-caption text-disabled">
+                {{ item.user?.email }}
               </div>
+            </template>
+            <template #item.phone="{ item }">
+              <bdi dir="ltr" class="text-body-2">{{ item.user?.phone || '—' }}</bdi>
             </template>
 
             <!-- Date -->

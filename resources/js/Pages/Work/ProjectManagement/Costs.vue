@@ -45,7 +45,6 @@ const loading = ref(false)
 
 const filterProject = (id: number | null) => pmVisit({ project_id: id, page: null }, loading)
 const goTo = (page: number) => pmVisit({ page }, loading)
-const setPerPage = (perPage: number) => pmVisit({ per_page: perPage, page: null }, loading)
 
 const contractSelection = usePmSelection(() => props.contracts?.data.map(c => c.id) ?? [], () => `${props.tab}|${props.projectId}`)
 
@@ -171,7 +170,7 @@ function uploadDocument() {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-folder-off" title="لا توجد مشاريع لعرضها" description="يُفتح المشروع عند توقيع العقد. امسح فلتر المشروع إن كان محدداً." />
-        <PmPager v-if="rows" :page="rows.current_page" :last-page="rows.last_page" :per-page="rows.per_page" :total="rows.total" @page="goTo" @per-page="setPerPage" />
+        <PmPager v-if="rows" :page="rows.current_page" :last-page="rows.last_page" :per-page="rows.per_page" :total="rows.total" @page="goTo" />
       </template>
 
       <template v-else-if="tab === 'contracts'">
@@ -207,7 +206,7 @@ function uploadDocument() {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-file-off" title="لا توجد عقود مرتبطة بمشاريع" description="يظهر العقد هنا بعد ربطه بمشروع. امسح فلتر المشروع إن كان محدداً." />
-        <PmPager v-if="contracts" :page="contracts.current_page" :last-page="contracts.last_page" :per-page="contracts.per_page" :total="contracts.total" @page="goTo" @per-page="setPerPage" />
+        <PmPager v-if="contracts" :page="contracts.current_page" :last-page="contracts.last_page" :per-page="contracts.per_page" :total="contracts.total" @page="goTo" />
       </template>
 
       <template v-else>
@@ -231,7 +230,7 @@ function uploadDocument() {
           </tbody>
         </VTable>
         <DsEmptyState v-else icon="tabler-files-off" title="لا توجد مستندات للمشاريع أو لعملائها" description="ارفع الملفات من هنا أو من صفحة المشروع." />
-        <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" @per-page="setPerPage" />
+        <PmPager v-if="documents" :page="documents.current_page" :last-page="documents.last_page" :per-page="documents.per_page" :total="documents.total" @page="goTo" />
       </template>
     </VCard>
 

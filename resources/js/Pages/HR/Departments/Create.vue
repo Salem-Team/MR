@@ -100,27 +100,23 @@ function submit() {
                 </VCol>
 
                 <VCol cols="12" md="6">
-                  <div class="d-flex flex-column gap-2 mb-4">
-                    <span class="text-subtitle-2 text-medium-emphasis ms-1">{{ t('hr.departments.identityColor') }}</span>
-                    <div class="d-flex align-center gap-4">
-                      <VTextField
+                  <VTextField
+                    v-model="form.color"
+                    :label="t('hr.departments.identityColor')"
+                    variant="outlined"
+                    density="comfortable"
+                    placeholder="#000000"
+                    :error-messages="form.errors.color"
+                  >
+                    <template #prepend-inner>
+                      <input
                         v-model="form.color"
                         type="color"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                        class="color-picker-input input-max-100"
-                      />
-                      <VTextField
-                        v-model="form.color"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                        placeholder="#000000"
-                      />
-                    </div>
-                    <span v-if="form.errors.color" class="text-error text-caption ms-1">{{ form.errors.color }}</span>
-                  </div>
+                        class="color-swatch"
+                        :aria-label="t('hr.departments.identityColor')"
+                      >
+                    </template>
+                  </VTextField>
                 </VCol>
 
                 <VCol cols="12" md="6">
@@ -197,9 +193,14 @@ function submit() {
   border-radius: 12px !important;
 }
 
-:deep(.color-picker-input .v-field__input) {
-  padding: 2px !important;
-  height: 36px !important;
+.color-swatch {
+  inline-size: 28px;
+  block-size: 28px;
+  margin-inline-end: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
 @media (max-width: 960px) {

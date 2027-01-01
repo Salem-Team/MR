@@ -47,5 +47,18 @@ class InventoryDistributionTest extends TestCase
             'stock' => [['warehouse_id' => $a, 'quantity' => 7]]])->assertSessionHasNoErrors();
         $this->assertSame(12, $qty($a));
         $this->assertSame(3, InventoryItem::where('name', 'جهاز')->count());
+
+        // اختلاف الهمزة والمسافات والوحدة الفارغة لا يصنع صنفاً جديداً
+        $add = fn (string $name, ?string $unit, int $warehouse) => $this->post('/inventory/items', ['name' => $name, 'category' => 'مواد', 'unit' => $unit, 'quantity' => 5,
+            'stock' => [['warehouse_id' => $warehouse, 'quantity' => 5]]])->assertSessionHasNoErrors();
+        $add('أسمنت أبيض', 'شيكارة', $a);
+        $add('اسمنت  ابيض', 'شيكارة', $a);
+        $add('أسمنت أبيض', null, $a);
+        $add('اسمنت ابيض', null, $b);
+        $this->assertSame(['أسمنت أبيض|شيكارة|15', 'أسمنت أبيض|شيكارة|5'],
+            InventoryItem::where('category', 'مواد')->orderBy('id')->get()->map(fn ($i) => "$i->name|$i->unit|$i->quantity")->all());
+        // وحدة مختلفة تبقى صنفاً مستقلاً
+        $add('أسمنت أبيض', 'طن', $a);
+        $this->assertSame(3, InventoryItem::where('category', 'مواد')->count());
     }
 }

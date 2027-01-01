@@ -38,10 +38,10 @@ class WorkSite extends Model
     }
 
     /** أحد مواقع الموظف المحددة، وإلا أقرب موقع يغطي النقطة (موظف يتنقل بين المواقع). */
-    public static function forPunch(User $user, float $lat, float $lng, float $accuracy = 0): ?self
+    public static function forPunch(User $user, float $lat, float $lng, float $accuracy = 0, ?string $date = null): ?self
     {
         return static::query()->where('tenant_id', $user->tenant_id)
-            ->when($user->allowedWorkSiteIds(), fn ($q, $ids) => $q->whereKey($ids))->get()
+            ->when($user->allowedWorkSiteIds($date), fn ($q, $ids) => $q->whereKey($ids))->get()
             ->filter(fn (self $s) => $s->covers($lat, $lng, $accuracy))
             ->sortBy(fn (self $s) => $s->distanceTo($lat, $lng))->first();
     }

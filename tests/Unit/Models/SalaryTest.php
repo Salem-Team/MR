@@ -89,7 +89,7 @@ class SalaryTest extends TestCase
         $user2 = User::factory()->create(['role' => 'employee']);
         $y = (int) Carbon::now()->format('Y');
         $m = (int) Carbon::now()->format('n');
-        $mLast = (int) Carbon::now()->subMonth()->format('n');
+        $mLast = (int) Carbon::now()->startOfMonth()->subMonth()->format('n');
 
         Salary::factory()->create(['user_id' => $user1->id, 'year' => $y, 'month' => $m, 'status' => 'pending']);
         Salary::factory()->create(['user_id' => $user1->id, 'year' => $y, 'month' => $mLast, 'status' => 'paid']);

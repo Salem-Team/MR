@@ -269,6 +269,9 @@ class HRService
                 return [
                     'user_id' => $user->id,
                     'name' => $user->name,
+                    'employee_code' => $user->employee_code,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
                     'department' => $user->department?->name ?? 'بدون قسم',
                     'score' => (float) $performance->performance_score,
                     'grade' => $performance->getPerformanceGrade(),

@@ -83,6 +83,38 @@ class StockIssueProjectTest extends TestCase
     }
 
     #[Test]
+    public function old_project_movements_get_their_cost_center_backfilled(): void
+    {
+        $project = $this->project($this->client);
+        $this->issue($project->id)->assertSessionHasNoErrors();
+        StockMovement::query()->update(['cost_center_id' => null]);
+
+        (require database_path('migrations/2026_12_31_210000_backfill_stock_movement_cost_centers.php'))->up();
+
+        $this->assertSame(\App\Models\Finance\CostCenter::idForProject($project->id), StockMovement::sole()->cost_center_id);
+    }
+
+    #[Test]
+    public function a_receipt_counts_for_the_project_and_project_movements_carry_its_cost_center(): void
+    {
+        $project = $this->project($this->client);
+        $center = \App\Models\Finance\CostCenter::idForProject($project->id);
+
+        $this->post(route('warehouses.movements.store'), ['type' => 'in', 'item_id' => $this->item->id, 'quantity' => 4, 'project_id' => $project->id])
+            ->assertSessionHasNoErrors();
+        $this->issue($project->id)->assertSessionHasNoErrors();
+
+        $this->assertNotNull($center);
+        $this->assertSame([[$project->id, $center], [$project->id, $center]],
+            StockMovement::orderBy('id')->get()->map(fn ($m) => [$m->project_id, $m->cost_center_id])->all());
+        // الاستلام لا يقيد تكلفة (ولا عكسها) على مركز المشروع
+        $receipt = StockMovement::orderBy('id')->first();
+        $this->assertFalse(\Illuminate\Support\Facades\DB::table('journal_entry_lines as l')
+            ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->where('e.reference_type', 'stock_adjustment')->where('e.reference_id', $receipt->id)->whereNotNull('l.cost_center_id')->exists());
+    }
+
+    #[Test]
     public function project_alone_is_enough_and_missing_both_reports_an_error(): void
     {
         $data = ['type' => 'out', 'item_id' => $this->item->id, 'quantity' => 1];

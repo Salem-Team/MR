@@ -4,8 +4,10 @@ namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
 use App\Models\Finance\JournalEntry;
+use App\Models\SalaryAdvancePostponement;
 use App\Models\SalaryAdvanceRequest;
 use App\Services\HR\PayrollCalculationService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,6 +137,7 @@ class SalaryAdvanceRequestController extends Controller
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',
+            'repayment_start' => ['nullable', Rule::in($this->startMonths())],
             'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);
 
@@ -142,6 +145,7 @@ class SalaryAdvanceRequestController extends Controller
         if ($validated['repayment_type'] === 'installments' && isset($validated['installment_months'])) {
             $validated['monthly_deduction'] = round($validated['amount'] / $validated['installment_months'], 2);
         }
+        $validated = $this->withStartDate($validated);
 
         // Handle file upload
         if ($request->hasFile('attachment')) {
@@ -154,6 +158,20 @@ class SalaryAdvanceRequestController extends Controller
 
         return redirect()->route('hr.salary-advance-requests.index')
             ->with('success', 'تم إرسال طلب السلفة لمراجعة الموارد البشرية');
+    }
+
+    /** الشهور المتاحة لبدء السداد: الحالي وما بعده. */
+    private function startMonths(): array
+    {
+        return array_map(fn (int $i) => now()->startOfMonth()->addMonths($i)->format('Y-m'), range(0, 23));
+    }
+
+    private function withStartDate(array $data): array
+    {
+        $start = $data['repayment_type'] === 'installments' ? ($data['repayment_start'] ?? null) : null;
+        unset($data['repayment_start']);
+
+        return $data + ['repayment_start_date' => $start ? "{$start}-01" : null];
     }
 
     /**
@@ -176,8 +194,12 @@ class SalaryAdvanceRequestController extends Controller
             'request' => $salaryAdvanceRequest,
             'canApprove' => $canApprove,
             'schedule' => $salaryAdvanceRequest->schedule(),
-            'canPostpone' => $user->hasPermission('hr.salary_advance.approve') && (int) $salaryAdvanceRequest->user_id !== (int) $user->id
+            'canPostpone' => $user->hasPermission('hr.salary_advance.approve') && ! $user->isBarredFromOwnRequest($salaryAdvanceRequest->user_id)
                 && in_array($salaryAdvanceRequest->status, ['approved', 'disbursed'], true),
+            'canRequestPostpone' => (int) $salaryAdvanceRequest->user_id === (int) $user->id
+                && in_array($salaryAdvanceRequest->status, ['approved', 'disbursed'], true),
+            'postponeRequests' => $salaryAdvanceRequest->postponements()->orderBy('year')->orderBy('month')
+                ->get(['id', 'month', 'year', 'status', 'reason', 'rejection_reason']),
         ]);
     }
 
@@ -214,6 +236,7 @@ class SalaryAdvanceRequestController extends Controller
             'repayment_type' => ['required', Rule::in(['single', 'installments'])],
             'installment_months' => 'nullable|integer|min:1|max:12|required_if:repayment_type,installments',
             'expected_repayment_date' => 'nullable|date|after:today|required_if:repayment_type,single',
+            'repayment_start' => ['nullable', Rule::in($this->startMonths())],
             'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);
 
@@ -221,6 +244,7 @@ class SalaryAdvanceRequestController extends Controller
         if ($validated['repayment_type'] === 'installments' && isset($validated['installment_months'])) {
             $validated['monthly_deduction'] = round($validated['amount'] / $validated['installment_months'], 2);
         }
+        $validated = $this->withStartDate($validated);
 
         // Handle file upload
         if ($request->hasFile('attachment')) {
@@ -273,7 +297,7 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByHR(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
@@ -298,6 +322,7 @@ class SalaryAdvanceRequestController extends Controller
     public function rejectByHR(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك رفض سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByHR()) {
             return redirect()
@@ -323,7 +348,7 @@ class SalaryAdvanceRequestController extends Controller
     public function approveByAdmin(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
@@ -348,6 +373,7 @@ class SalaryAdvanceRequestController extends Controller
     public function rejectByAdmin(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك رفض سلفتك');
 
         if (! $salaryAdvanceRequest->canBeApprovedByAdmin()) {
             return redirect()
@@ -373,7 +399,7 @@ class SalaryAdvanceRequestController extends Controller
     public function markAsDisbursed(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest): RedirectResponse
     {
         $this->authorize('hr.salary_advance.approve');
-        abort_if((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'لا يمكنك اعتماد سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($salaryAdvanceRequest->user_id), 403, 'لا يمكنك اعتماد سلفتك');
 
         if ($salaryAdvanceRequest->status !== 'approved') {
             return redirect()
@@ -410,7 +436,7 @@ class SalaryAdvanceRequestController extends Controller
 
     private function changePostponement(Request $request, SalaryAdvanceRequest $advance, PayrollCalculationService $payroll, bool $postpone): RedirectResponse
     {
-        abort_if((int) $advance->user_id === (int) Auth::id(), 403, 'لا يمكنك ترحيل أقساط سلفتك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($advance->user_id), 403, 'لا يمكنك ترحيل أقساط سلفتك');
         $data = $request->validate(['month' => 'required|integer|between:1,12', 'year' => 'required|integer|between:2020,2100']);
         [$month, $year] = [(int) $data['month'], (int) $data['year']];
 
@@ -419,17 +445,14 @@ class SalaryAdvanceRequestController extends Controller
             if (! in_array($advance->status, ['approved', 'disbursed'], true)) {
                 return 'لا توجد أقساط قابلة للترحيل';
             }
-            $salary = $payroll->lockedSalary($advance->user_id, $year, $month);
-            if (in_array($salary?->status, ['approved', 'paid'], true)) {
-                return 'راتب هذا الشهر معتمد بالفعل';
-            }
-            $row = collect($advance->schedule())->first(fn ($r) => $r['month'] === $month && $r['year'] === $year);
-            if (($row['status'] ?? null) !== ($postpone ? 'due' : 'postponed')) {
-                return $postpone ? 'هذا الشهر ليس عليه قسط مستحق' : 'هذا الشهر غير مرحّل';
+            [$salary, $blocked] = $this->monthBlocker($advance, $payroll, $year, $month, $postpone ? 'due' : 'postponed');
+            if ($blocked !== null) {
+                return $blocked;
             }
             $key = ['month' => $month, 'year' => $year];
             $postpone
-                ? $advance->postponements()->create($key + ['created_by' => Auth::id()])
+                ? $advance->postponements()->updateOrCreate($key, ['status' => 'approved', 'created_by' => Auth::id(),
+                    'rejection_reason' => null, 'decided_by' => Auth::id(), 'decided_at' => now()])
                 : $advance->postponements()->where($key)->delete();
             $payroll->recalculatePending($salary, ($postpone ? 'ترحيل' : 'إلغاء ترحيل')." قسط السلفة رقم {$advance->id}");
 
@@ -439,6 +462,115 @@ class SalaryAdvanceRequestController extends Controller
         return $error !== null
             ? back()->with('error', $error)
             : back()->with('success', $postpone ? "تم ترحيل قسط {$month}/{$year}" : "تم إلغاء ترحيل {$month}/{$year}");
+    }
+
+    /** يُستدعى داخل معاملة بعد قفل السلفة. @return array{0: ?\App\Models\Salary, 1: ?string} */
+    private function monthBlocker(SalaryAdvanceRequest $advance, PayrollCalculationService $payroll, int $year, int $month, string $expected): array
+    {
+        $salary = $payroll->lockedSalary($advance->user_id, $year, $month);
+        if (in_array($salary?->status, ['approved', 'paid'], true)) {
+            return [$salary, 'راتب هذا الشهر معتمد بالفعل'];
+        }
+        $row = collect($advance->schedule())->first(fn ($r) => $r['month'] === $month && $r['year'] === $year);
+        if (($row['status'] ?? null) !== $expected) {
+            return [$salary, $expected === 'due' ? 'هذا الشهر ليس عليه قسط مستحق' : 'هذا الشهر غير مرحّل'];
+        }
+
+        return [$salary, null];
+    }
+
+    /** صاحب السلفة يطلب ترحيل قسط: لا أثر له حتى الاعتماد. */
+    public function requestPostpone(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest, PayrollCalculationService $payroll): RedirectResponse
+    {
+        abort_unless((int) $salaryAdvanceRequest->user_id === (int) Auth::id(), 403, 'طلب الترحيل لصاحب السلفة فقط');
+        $data = $request->validate([
+            'month' => 'required|integer|between:1,12', 'year' => 'required|integer|between:2020,2100',
+            'reason' => 'nullable|string|max:500',
+        ]);
+        [$month, $year] = [(int) $data['month'], (int) $data['year']];
+
+        $error = DB::transaction(function () use ($salaryAdvanceRequest, $payroll, $data, $month, $year) {
+            $advance = SalaryAdvanceRequest::whereKey($salaryAdvanceRequest->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($advance->status, ['approved', 'disbursed'], true)) {
+                return 'لا توجد أقساط قابلة للترحيل';
+            }
+            [, $blocked] = $this->monthBlocker($advance, $payroll, $year, $month, 'due');
+            if ($blocked !== null) {
+                return $blocked;
+            }
+            $key = ['month' => $month, 'year' => $year];
+            if ($advance->postponements()->where($key)->where('status', 'pending')->exists()) {
+                return 'يوجد طلب ترحيل لهذا الشهر بانتظار الاعتماد';
+            }
+            // صف المرفوض يُعاد استخدامه (الشهر فريد لكل سلفة)
+            $advance->postponements()->updateOrCreate($key, ['status' => 'pending', 'reason' => $data['reason'] ?? null,
+                'created_by' => Auth::id(), 'rejection_reason' => null, 'decided_by' => null, 'decided_at' => null]);
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
+        rescue(fn () => NotificationService::notifyUsersWithPermission('hr.salary_advance.approve', 'warning', 'طلب ترحيل قسط سلفة',
+            "طلب ترحيل قسط {$month}/{$year} من {$salaryAdvanceRequest->user?->name} بانتظار اعتمادك",
+            route('hr.salary-advance-requests.show', $salaryAdvanceRequest), 'عرض', null, Auth::id()));
+
+        return back()->with('success', 'أُرسل طلب الترحيل للاعتماد');
+    }
+
+    public function approvePostpone(SalaryAdvanceRequest $salaryAdvanceRequest, SalaryAdvancePostponement $postponement, PayrollCalculationService $payroll): RedirectResponse
+    {
+        return $this->decidePostpone($salaryAdvanceRequest, $postponement, $payroll, true);
+    }
+
+    public function rejectPostpone(Request $request, SalaryAdvanceRequest $salaryAdvanceRequest, SalaryAdvancePostponement $postponement, PayrollCalculationService $payroll): RedirectResponse
+    {
+        $data = $request->validate(['rejection_reason' => 'nullable|string|max:500']);
+
+        return $this->decidePostpone($salaryAdvanceRequest, $postponement, $payroll, false, $data['rejection_reason'] ?? null);
+    }
+
+    private function decidePostpone(SalaryAdvanceRequest $advance, SalaryAdvancePostponement $postponement, PayrollCalculationService $payroll, bool $approve, ?string $reason = null): RedirectResponse
+    {
+        $this->authorize('hr.salary_advance.approve');
+        abort_if(Auth::user()->isBarredFromOwnRequest($advance->user_id), 403, 'لا يمكنك البت في ترحيل سلفتك');
+        abort_unless((int) $postponement->salary_advance_request_id === (int) $advance->id, 404);
+
+        $error = DB::transaction(function () use ($advance, $postponement, $payroll, $approve, $reason) {
+            $advance = SalaryAdvanceRequest::whereKey($advance->id)->lockForUpdate()->firstOrFail();
+            $row = $advance->postponements()->whereKey($postponement->id)->lockForUpdate()->firstOrFail();
+            if ($row->status !== 'pending') {
+                return 'تم البت في الطلب';
+            }
+            $salary = null;
+            if ($approve) {
+                if (! in_array($advance->status, ['approved', 'disbursed'], true)) {
+                    return 'لا توجد أقساط قابلة للترحيل';
+                }
+                [$salary, $blocked] = $this->monthBlocker($advance, $payroll, $row->year, $row->month, 'due');
+                if ($blocked !== null) {
+                    return $blocked;
+                }
+            }
+            $row->update(['status' => $approve ? 'approved' : 'rejected', 'rejection_reason' => $reason, 'decided_by' => Auth::id(), 'decided_at' => now()]);
+            $payroll->recalculatePending($salary, "ترحيل قسط السلفة رقم {$advance->id}");
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
+        $month = "{$postponement->month}/{$postponement->year}";
+        if ($advance->user) {
+            $url = route('hr.salary-advance-requests.show', $advance);
+            $approve
+                ? NotificationService::success($advance->user, 'تم قبول طلب الترحيل', "تم ترحيل قسط {$month}", $url, 'عرض')
+                : NotificationService::warning($advance->user, 'تم رفض طلب الترحيل', trim("رُفض ترحيل قسط {$month}. {$reason}"), $url, 'عرض');
+        }
+
+        return back()->with('success', $approve ? "تم ترحيل قسط {$month}" : 'تم رفض طلب الترحيل');
     }
 
     /**
@@ -525,5 +657,12 @@ class SalaryAdvanceRequestController extends Controller
         return $this->bulkApproveEach($request, SalaryAdvanceRequest::class, fn (SalaryAdvanceRequest $row) => $row->canBeApprovedByHR()
             ? $this->approveByHR($request, $row)
             : $this->approveByAdmin($request, $row));
+    }
+
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, SalaryAdvanceRequest::class, fn (SalaryAdvanceRequest $row) => $row->canBeApprovedByHR()
+            ? $this->rejectByHR($request, $row)
+            : $this->rejectByAdmin($request, $row), done_label: 'تم رفض');
     }
 }

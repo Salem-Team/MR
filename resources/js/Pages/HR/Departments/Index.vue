@@ -129,11 +129,6 @@ async function deleteDepartment(departmentId: number) {
   }
 }
 
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-}
-
 const hasDeptFilters = computed(() =>
   !!(String(search.value || '').trim() || selectedActive.value),
 )
@@ -241,20 +236,6 @@ const emptyDeptDescription = computed(() =>
               :label="t('hr.departments.status')"
               class="filter-select dept-filter-status"
             />
-          </div>
-
-          <div class="d-flex align-center gap-2 per-page-wrap ms-auto mt-4 mt-md-0">
-            <span class="text-subtitle-2">{{ t('filters.view') }}</span>
-            <VSelect
-              :model-value="itemsPerPage"
-              :items="[5, 15, 25, 50, 100]"
-              density="compact"
-              hide-details
-              variant="outlined"
-              class="per-page-select dept-per-page"
-              @update:model-value="updatePerPage"
-            />
-            <span class="text-subtitle-2">{{ t('filters.perPage') }}</span>
           </div>
         </div>
 
@@ -614,11 +595,9 @@ const emptyDeptDescription = computed(() =>
 
 @media (min-width: 640px) {
   .dept-filter-status { min-width: min(140px, 100%); }
-  .dept-per-page { width: 85px; min-width: 72px; }
 }
 @media (max-width: 639px) {
   .dept-filter-status { min-width: 0 !important; flex: 1 1 100%; }
-  .dept-per-page { width: auto !important; min-width: 72px; }
 }
 
 @media (max-width: 960px) {

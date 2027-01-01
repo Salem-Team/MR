@@ -78,7 +78,7 @@ function severityColor(s: string) {
         <VCardText>
           <VRow class="mb-4">
             <VCol cols="12" md="2">
-              <VSelect
+              <AppSelect
                 v-model="form.severity"
                 label="الخطورة"
                 :items="[{ title: 'الكل', value: '' }, { title: 'critical', value: 'critical' }, { title: 'error', value: 'error' }, { title: 'warning', value: 'warning' }, { title: 'info', value: 'info' }]"
@@ -87,7 +87,7 @@ function severityColor(s: string) {
               />
             </VCol>
             <VCol cols="12" md="2">
-              <VSelect
+              <AppSelect
                 v-model="form.resolved"
                 label="الحالة"
                 :items="[{ title: 'الكل', value: '' }, { title: 'غير محلول', value: '0' }, { title: 'محلول', value: '1' }]"
@@ -101,7 +101,11 @@ function severityColor(s: string) {
             <VCol cols="12" md="2">
               <AppDateTimePicker v-model="form.to" label="إلى تاريخ" density="compact" hide-details />
             </VCol>
-            <VCol cols="12" md="2">
+            <VCol
+              cols="12"
+              md="2"
+              class="d-flex align-end"
+            >
               <VBtn color="primary" @click="applyFilters">
                 تطبيق
               </VBtn>

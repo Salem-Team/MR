@@ -94,14 +94,6 @@ const kpiCards = computed(() => [
   { key: 'unavailable', title: 'أصناف غير متوفرة', value: props.inventoryStats.out_of_stock },
 ])
 
-
-const perPageItems = [
-  { title: '10 صفوف', value: 10 },
-  { title: '15 صف', value: 15 },
-  { title: '25 صف', value: 25 },
-  { title: '50 صف', value: 50 },
-]
-
 function inventoryQuery(extra: Record<string, unknown> = {}) {
   return {
     search: search.value || undefined,
@@ -151,11 +143,6 @@ const emptyInventoryItemsDescription = computed(() =>
 
 function clearStockStatusFilter() {
   stockStatusFilter.value = ''
-  applyInventoryFilters(1)
-}
-
-function changePerPage(per: number) {
-  itemsPerPage.value = per
   applyInventoryFilters(1)
 }
 

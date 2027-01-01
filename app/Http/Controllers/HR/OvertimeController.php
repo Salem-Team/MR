@@ -28,7 +28,7 @@ class OvertimeController extends Controller
         $user = Auth::user();
         $approves = $user->hasPermission('hr.overtime.approve');
 
-        $query = OvertimeRequest::with(['user:id,name,employee_code,manager_id', 'user.manager:id,name'])
+        $query = OvertimeRequest::with(['user:id,name,email,phone,employee_code,manager_id','user.manager:id,name'])
             ->orderByDesc('year')->orderByDesc('month')->orderBy('user_id');
         if (! $user->canSeeSalaryOf()) {
             $query->ownOrTeamOf($user);
@@ -39,7 +39,7 @@ class OvertimeController extends Controller
 
             return [
                 'id' => $r->id,
-                'user' => $r->user?->only(['id', 'name', 'employee_code']),
+                'user' => $r->user?->only(['id', 'name', 'email', 'phone', 'employee_code']),
                 'month' => $r->month,
                 'year' => $r->year,
                 'minutes' => $r->minutes,
@@ -171,7 +171,7 @@ class OvertimeController extends Controller
     private function authorizeHr(OvertimeRequest $overtime): void
     {
         $user = Auth::user();
-        abort_if((int) $overtime->user_id === (int) $user->id, 403, 'لا يمكنك اعتماد طلبك');
+        abort_if($user->isBarredFromOwnRequest($overtime->user_id), 403, 'لا يمكنك اعتماد طلبك');
         abort_unless($user->canSeeSalaryOf($overtime->user), 403);
     }
 
@@ -197,5 +197,17 @@ class OvertimeController extends Controller
 
             return $this->approve($row, $payroll);
         });
+    }
+
+    public function bulkReject(Request $request, PayrollCalculationService $payroll): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, OvertimeRequest::class, function (OvertimeRequest $row) use ($request, $payroll) {
+            if ($row->canManagerAct(Auth::user())) {
+                return $this->managerReject($request, $row, $payroll);
+            }
+            $this->authorize('hr.overtime.approve');
+
+            return $this->reject($request, $row, $payroll);
+        }, done_label: 'تم رفض');
     }
 }

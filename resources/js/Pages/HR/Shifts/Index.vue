@@ -127,19 +127,6 @@ const applyFiltersDebounced = useDebounceFn(() => {
 
 watch([search, selectedType, selectedStatus], applyFiltersDebounced)
 
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-}
-
 function exportShifts(format: ListExportFormat) {
   goListExport('/hr/shifts/export', format, {
     search: search.value || undefined,
@@ -267,20 +254,6 @@ async function deleteShift(shiftId: number) {
               :label="t('filters.status')"
               class="filter-select shifts-filter-status"
             />
-          </div>
-
-          <div class="d-flex align-center gap-2 per-page-wrap ms-auto mt-4 mt-md-0">
-            <span class="text-subtitle-2">{{ t('filters.view') }}</span>
-            <VSelect
-              :model-value="itemsPerPage"
-              :items="perPageItems"
-              density="compact"
-              hide-details
-              variant="outlined"
-              class="per-page-select"
-              @update:model-value="updatePerPage"
-            />
-            <span class="text-subtitle-2">{{ t('filters.perPage') }}</span>
           </div>
         </div>
 
@@ -628,19 +601,11 @@ async function deleteShift(shiftId: number) {
   .shifts-filter-status {
     min-width: min(140px, 100%);
   }
-  .per-page-select {
-    width: 85px;
-    min-width: 72px;
-  }
 }
 @media (max-width: 639px) {
   .filter-select {
     min-width: 0 !important;
     flex: 1 1 100%;
-  }
-  .per-page-select {
-    min-width: 72px !important;
-    width: auto !important;
   }
 }
 

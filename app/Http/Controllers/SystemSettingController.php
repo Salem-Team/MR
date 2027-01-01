@@ -35,10 +35,6 @@ class SystemSettingController extends Controller
         $this->authorize('settings.system.view');
         $def = $this->moduleDef($module);
 
-        $children = collect(config('module_settings'))
-            ->where('parent', $module)
-            ->map(fn ($m, $slug) => ['group' => $module === 'crm' ? 'عروض الأسعار والمقايسة' : $m['group'], 'title' => $m['title'], 'description' => $m['subtitle'], 'icon' => $m['icon'], 'href' => "/system/settings/modules/$slug"])
-            ->values();
         $parent = $def['parent'] ?? null;
 
         return Inertia::render('SystemSettings/Module', [
@@ -46,12 +42,23 @@ class SystemSettingController extends Controller
             'parent' => $parent ? ['slug' => $parent, 'title' => config("module_settings.$parent.title")] : null,
             'fields' => $this->moduleFields($module),
             'canEdit' => request()->user()?->can('settings.system.edit') ?? false,
-            'links' => collect($def['links'] ?? [])
-                ->filter(fn ($l) => collect($l['can'])->every(fn ($p) => request()->user()?->can($p)))
-                ->map(fn ($l) => collect($l)->except('can'))
-                ->concat($children)
-                ->values(),
+            'links' => $this->moduleLinks($module),
         ]);
+    }
+
+    /** روابط القسم المسموحة للمستخدم، ثم شاشات الأقسام التابعة له */
+    public function moduleLinks(string $module): \Illuminate\Support\Collection
+    {
+        $children = collect(config('module_settings'))
+            ->where('parent', $module)
+            ->map(fn ($m, $slug) => ['group' => $module === 'crm' ? 'عروض الأسعار والمقايسة' : $m['group'], 'title' => $m['title'], 'description' => $m['subtitle'], 'icon' => $m['icon'], 'href' => "/system/settings/modules/$slug"])
+            ->values();
+
+        return collect($this->moduleDef($module)['links'] ?? [])
+            ->filter(fn ($l) => collect($l['can'])->every(fn ($p) => request()->user()?->can($p)))
+            ->map(fn ($l) => collect($l)->except('can'))
+            ->concat($children)
+            ->values();
     }
 
     public function moduleFields(string $module): \Illuminate\Support\Collection

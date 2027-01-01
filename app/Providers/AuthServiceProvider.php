@@ -116,14 +116,14 @@ class AuthServiceProvider extends ServiceProvider
         $area = Str::beforeLast($name, '.');
         $action = Str::afterLast($name, '.');
 
-        if ($area === 'system.settings' || $name === 'system.settings.module.update') {
+        if ($area === 'system.settings' || in_array($name, ['system.settings.module.update', 'hr.settings'], true)) {
             // قسم الموارد البشرية وحده من إعدادات الموديولات
-            [$actions, $abilities] = [['module', 'update'], [
+            [$actions, $abilities] = [['module', 'update', 'settings'], [
                 'settings.system.view', 'settings.system.edit',
                 // لروابط البطاقات أعلى الشاشة
                 'hr.departments.view', 'hr.designations.view', 'hr.shifts.view', 'hr.appreciations.view', 'hr.employees.edit', 'hr.salaries.view_all',
             ]];
-            if ($route?->parameter('module') !== 'hr') {
+            if ($name !== 'hr.settings' && $route?->parameter('module') !== 'hr') {
                 return false;
             }
         } else {

@@ -300,7 +300,7 @@ const showBackToClient = computed(() => !!clientId.value)
           </div>
           <VRow align="end">
             <VCol cols="12" sm="6" lg="4">
-              <VSelect
+              <AppSelect
                 v-model="clientId"
                 :items="clientOptions"
                 item-title="title"

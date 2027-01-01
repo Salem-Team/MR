@@ -275,22 +275,22 @@ const emptyPayrollSchemaDescription = computed(() =>
 
             <VRow>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name_ar" label="اسم القالب (عربي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name_ar" />
+                <AppTextField v-model="form.name_ar" label="اسم القالب (عربي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name_ar" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model="form.name" label="المعرف (إنجليزي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name" hint="للمطورين والتقارير" />
+                <AppTextField v-model="form.name" label="المعرف (إنجليزي) *" variant="outlined" density="comfortable" :error-messages="form.errors.name" hint="للمطورين والتقارير" />
               </VCol>
               <VCol cols="12">
                 <VCheckbox v-model="form.is_default" label="جعل هذا القالب هو الافتراضي للمستأجر (يُلغي الافتراضي السابق)" density="comfortable" hide-details />
               </VCol>
               <VCol cols="12" md="6">
-                <VSelect v-model="form.late_deduction_type" :items="lateTypeOptions" label="نوع خصم التأخير *" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_type" />
+                <AppSelect v-model="form.late_deduction_type" :items="lateTypeOptions" label="نوع خصم التأخير *" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_type" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.late_deduction_value" label="قيمة خصم التأخير (جنيه) *" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_value" />
+                <AppTextField v-model.number="form.late_deduction_value" label="قيمة خصم التأخير (جنيه) *" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.late_deduction_value" />
               </VCol>
               <VCol cols="12" md="6">
-                <VSelect
+                <AppSelect
                   v-model.number="form.late_grace_minutes"
                   :items="[
                     { title: 'بدون سماح', value: 0 },
@@ -305,7 +305,7 @@ const emptyPayrollSchemaDescription = computed(() =>
                   :error-messages="form.errors.late_grace_minutes"
                 />
               </VCol>
-              <VCol cols="12" md="6" class="d-flex align-center">
+              <VCol cols="12" md="6" class="d-flex align-start pt-md-8">
                 <VCheckbox
                   v-model="form.late_strict_mode"
                   label="التزام بالدقيقة (بدون سماح)"
@@ -314,16 +314,16 @@ const emptyPayrollSchemaDescription = computed(() =>
                 />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.transport_allowance_default" label="بدل النقل الافتراضي (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.transport_allowance_default" />
+                <AppTextField v-model.number="form.transport_allowance_default" label="بدل النقل الافتراضي (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.transport_allowance_default" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.bonus_default" label="حافز / مكافأة شهرية ثابتة من القالب (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.bonus_default" hint="يُضاف شهرياً لبند المكافآت عند احتساب المرتب" />
+                <AppTextField v-model.number="form.bonus_default" label="حافز / مكافأة شهرية ثابتة من القالب (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.bonus_default" hint="يُضاف شهرياً لبند المكافآت عند احتساب المرتب" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.misconduct_deduction_default" label="خصم سوء السلوك الافتراضي (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.misconduct_deduction_default" />
+                <AppTextField v-model.number="form.misconduct_deduction_default" label="خصم سوء السلوك الافتراضي (جنيه)" type="number" min="0" step="0.01" variant="outlined" density="comfortable" :error-messages="form.errors.misconduct_deduction_default" />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField v-model.number="form.leave_deduction_daily_ratio" label="نسبة يوم لخصم الإجازة غير المدفوعة (من الراتب الأساسي)" type="number" min="0" max="1" step="0.0001" variant="outlined" density="comfortable" :error-messages="form.errors.leave_deduction_daily_ratio" hint="مثال 0.0333 ≈ 1/30" />
+                <AppTextField v-model.number="form.leave_deduction_daily_ratio" label="نسبة خصم يوم الإجازة غير المدفوعة" type="number" min="0" max="1" step="0.0001" variant="outlined" density="comfortable" :error-messages="form.errors.leave_deduction_daily_ratio" hint="من الراتب الأساسي، مثال 0.0333 ≈ 1/30" />
               </VCol>
               <VCol cols="12">
                 <div class="d-flex align-center justify-space-between mb-2">

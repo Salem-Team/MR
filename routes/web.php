@@ -1210,6 +1210,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('leaves/export', [LeaveController::class, 'export'])->name('leaves.export')->middleware('can:hr.leaves.export');
         Route::resource('leaves', LeaveController::class)->parameters(['leaves' => 'leave'])->middleware('can:hr.leaves.view');
         Route::post('leaves/bulk-approve', [LeaveController::class, 'bulkApprove'])->name('leaves.bulk-approve')->middleware('can:hr.leaves.view');
+        Route::post('leaves/bulk-reject', [LeaveController::class, 'bulkReject'])->name('leaves.bulk-reject')->middleware('can:hr.leaves.view');
         Route::post('leaves/{leave}/approve', [LeaveController::class, 'approve'])->name('leaves.approve')->middleware('can:hr.leaves.approve');
         Route::post('leaves/{leave}/reject', [LeaveController::class, 'reject'])->name('leaves.reject')->middleware('can:hr.leaves.approve');
         Route::post('leaves/{leave}/manager-approve', [LeaveController::class, 'managerApprove'])->name('leaves.manager-approve')->middleware('can:hr.leaves.view');
@@ -1236,6 +1237,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('attendance/correction-requests/create', [AttendanceController::class, 'createCorrectionRequest'])->name('attendance.correction-requests.create')->middleware('attendance.checkin_or_create');
         Route::post('attendance/correction-request', [AttendanceController::class, 'submitCorrectionRequest'])->name('attendance.correction-request')->middleware('attendance.checkin_or_create');
         Route::post('attendance/correction-requests/bulk-approve', [AttendanceController::class, 'bulkApproveCorrectionRequests'])->name('attendance.correction-requests.bulk-approve')->middleware('can:hr.attendance.edit');
+        Route::post('attendance/correction-requests/bulk-reject', [AttendanceController::class, 'bulkRejectCorrectionRequests'])->name('attendance.correction-requests.bulk-reject')->middleware('can:hr.attendance.edit');
         Route::post('attendance/correction-requests/{attendanceRequest}/approve', [AttendanceController::class, 'approveCorrectionRequest'])->name('attendance.correction-requests.approve')->middleware('can:hr.attendance.edit');
         Route::post('attendance/correction-requests/{attendanceRequest}/reject', [AttendanceController::class, 'rejectCorrectionRequest'])->name('attendance.correction-requests.reject')->middleware('can:hr.attendance.edit');
 
@@ -1264,11 +1266,13 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::get('permission-requests/pending', [PermissionRequestController::class, 'pending'])->name('permission-requests.pending')->middleware('can:hr.permission_requests.approve');
         Route::get('permission-requests/{permissionRequest}/download-attachment', [PermissionRequestController::class, 'downloadAttachment'])->name('permission-requests.download-attachment')->middleware('can:hr.permission_requests.view');
         Route::post('permission-requests/bulk-approve', [PermissionRequestController::class, 'bulkApprove'])->name('permission-requests.bulk-approve')->middleware('can:hr.permission_requests.approve');
+        Route::post('permission-requests/bulk-reject', [PermissionRequestController::class, 'bulkReject'])->name('permission-requests.bulk-reject')->middleware('can:hr.permission_requests.approve');
         Route::get('permission-request-types', [PermissionRequestController::class, 'types'])->name('permission-request-types')->middleware('can:hr.permission_requests.view');
 
         // Short Leave Requests (Ozunat)
         Route::resource('short-leave-requests', ShortLeaveRequestController::class)->middleware('can:hr.short_leave.view');
         Route::post('short-leave-requests/bulk-approve', [ShortLeaveRequestController::class, 'bulkApprove'])->name('short-leave-requests.bulk-approve')->middleware('can:hr.short_leave.approve');
+        Route::post('short-leave-requests/bulk-reject', [ShortLeaveRequestController::class, 'bulkReject'])->name('short-leave-requests.bulk-reject')->middleware('can:hr.short_leave.approve');
         Route::post('short-leave-requests/{shortLeaveRequest}/approve-hr', [ShortLeaveRequestController::class, 'approveByHR'])->name('short-leave-requests.approve-hr')->middleware('can:hr.short_leave.approve');
         Route::post('short-leave-requests/{shortLeaveRequest}/reject-hr', [ShortLeaveRequestController::class, 'rejectByHR'])->name('short-leave-requests.reject-hr')->middleware('can:hr.short_leave.approve');
         Route::post('short-leave-requests/{shortLeaveRequest}/approve-admin', [ShortLeaveRequestController::class, 'approveByAdmin'])->name('short-leave-requests.approve-admin')->middleware('can:hr.short_leave.approve');
@@ -1279,6 +1283,7 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         // Salary Advance Requests (Salaf)
         Route::resource('salary-advance-requests', SalaryAdvanceRequestController::class)->middleware('can:hr.salary_advance.view');
         Route::post('salary-advance-requests/bulk-approve', [SalaryAdvanceRequestController::class, 'bulkApprove'])->name('salary-advance-requests.bulk-approve')->middleware('can:hr.salary_advance.approve');
+        Route::post('salary-advance-requests/bulk-reject', [SalaryAdvanceRequestController::class, 'bulkReject'])->name('salary-advance-requests.bulk-reject')->middleware('can:hr.salary_advance.approve');
         Route::post('salary-advance-requests/{salaryAdvanceRequest}/approve-hr', [SalaryAdvanceRequestController::class, 'approveByHR'])->name('salary-advance-requests.approve-hr')->middleware('can:hr.salary_advance.approve');
         Route::post('salary-advance-requests/{salaryAdvanceRequest}/reject-hr', [SalaryAdvanceRequestController::class, 'rejectByHR'])->name('salary-advance-requests.reject-hr')->middleware('can:hr.salary_advance.approve');
         Route::post('salary-advance-requests/{salaryAdvanceRequest}/approve-admin', [SalaryAdvanceRequestController::class, 'approveByAdmin'])->name('salary-advance-requests.approve-admin')->middleware('can:hr.salary_advance.approve');
@@ -1287,6 +1292,9 @@ Route::middleware(['auth:web', 'ensure.user.active'])->group(function () {
         Route::post('salary-advance-requests/{salaryAdvanceRequest}/repayment', [SalaryAdvanceRequestController::class, 'processRepayment'])->name('salary-advance-requests.repayment')->middleware('can:hr.salary_advance.approve');
         Route::post('salary-advance-requests/{salaryAdvanceRequest}/postpone', [SalaryAdvanceRequestController::class, 'postpone'])->name('salary-advance-requests.postpone')->middleware('can:hr.salary_advance.approve');
         Route::delete('salary-advance-requests/{salaryAdvanceRequest}/postpone', [SalaryAdvanceRequestController::class, 'unpostpone'])->name('salary-advance-requests.unpostpone')->middleware('can:hr.salary_advance.approve');
+        Route::post('salary-advance-requests/{salaryAdvanceRequest}/postpone-request', [SalaryAdvanceRequestController::class, 'requestPostpone'])->name('salary-advance-requests.postpone-request')->middleware('can:hr.salary_advance.view');
+        Route::post('salary-advance-requests/{salaryAdvanceRequest}/postponements/{postponement}/approve', [SalaryAdvanceRequestController::class, 'approvePostpone'])->name('salary-advance-requests.postponements.approve')->middleware('can:hr.salary_advance.approve');
+        Route::post('salary-advance-requests/{salaryAdvanceRequest}/postponements/{postponement}/reject', [SalaryAdvanceRequestController::class, 'rejectPostpone'])->name('salary-advance-requests.postponements.reject')->middleware('can:hr.salary_advance.approve');
         Route::get('salary-advance-requests/pending/hr-review', [SalaryAdvanceRequestController::class, 'pendingHRReview'])->name('salary-advance-requests.pending-hr')->middleware('can:hr.salary_advance.approve');
         Route::get('salary-advance-requests/pending/admin-review', [SalaryAdvanceRequestController::class, 'pendingAdminReview'])->name('salary-advance-requests.pending-admin')->middleware('can:hr.salary_advance.approve');
         Route::get('salary-advance-requests/disbursed/tracking', [SalaryAdvanceRequestController::class, 'disbursedRequests'])->name('salary-advance-requests.disbursed')->middleware('can:hr.salary_advance.approve');

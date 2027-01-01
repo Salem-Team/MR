@@ -143,6 +143,13 @@ const lastPage = computed(() => Math.max(1, Math.ceil((props.rows.total || 0) / 
           :page="rows.current_page"
           no-data-text="لا توجد بيانات"
         >
+          <template #item.employee="{ item }">
+            {{ item.employee }}
+            <div v-if="item.email" class="text-caption text-medium-emphasis">{{ item.email }}</div>
+          </template>
+          <template #item.phone="{ item }">
+            <bdi dir="ltr">{{ item.phone || '—' }}</bdi>
+          </template>
           <template #bottom>
             <div class="d-flex justify-center pa-4 pt-2">
               <InventoryPagination

@@ -75,7 +75,9 @@ function getAppreciationItem(item: unknown) {
 }
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false, align: 'start' as const },
   { title: 'الموظف', key: 'user', align: 'start' as const },
+  { title: 'الموبايل', key: 'phone', sortable: false, align: 'start' as const },
   { title: 'نوع التقدير', key: 'awardType', align: 'start' as const },
   { title: 'التقدير', key: 'award_name', align: 'start' as const },
   { title: 'التاريخ', key: 'award_date', align: 'start' as const },
@@ -165,11 +167,17 @@ const emptyAppreciationsDescription = computed(() =>
         item-value="id"
         @update:options="onTableOptions"
       >
+        <template #item.employee_code="{ item }">
+          <span class="text-no-wrap">{{ (item as any).user?.employee_code || '—' }}</span>
+        </template>
         <template #item.user="{ item }">
           <span>{{ (item as any).user?.name || '-' }}</span>
-          <div v-if="(item as any).user?.employee_code" class="text-caption text-disabled">
-            {{ (item as any).user?.employee_code }}
+          <div v-if="(item as any).user?.email" class="text-caption text-disabled">
+            {{ (item as any).user?.email }}
           </div>
+        </template>
+        <template #item.phone="{ item }">
+          <bdi dir="ltr" class="text-no-wrap">{{ (item as any).user?.phone || '—' }}</bdi>
         </template>
         <template #item.awardType="{ item }">
           <span>{{ awardTypeLabel((item as any).award_type || (item as any).awardType || {}) }}</span>

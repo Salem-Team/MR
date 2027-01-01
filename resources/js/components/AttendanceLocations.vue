@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export interface AttendanceLocation { label: string; work_site_id: number | null }
+export interface AttendanceLocation { label: string; work_site_id: number | null; map_url?: string | null }
 
 const props = defineProps<{
   workSites: { id: number; name: string }[]
@@ -22,11 +22,11 @@ function pickSite(row: AttendanceLocation) {
   <VRow
     v-for="(row, i) in rows"
     :key="i"
-    align="center"
+    align="start"
   >
     <VCol
       cols="12"
-      md="5"
+      md="4"
     >
       <AppSelect
         v-model="row.work_site_id"
@@ -41,7 +41,7 @@ function pickSite(row: AttendanceLocation) {
     </VCol>
     <VCol
       cols="10"
-      md="6"
+      md="4"
     >
       <AppTextField
         v-model="row.label"
@@ -50,8 +50,23 @@ function pickSite(row: AttendanceLocation) {
       />
     </VCol>
     <VCol
+      cols="12"
+      md="3"
+      order="last"
+      order-md="0"
+    >
+      <AppTextField
+        v-model="row.map_url"
+        label="لينك الموقع"
+        type="url"
+        dir="ltr"
+        :error-messages="errors[`locations.${i}.map_url`]"
+      />
+    </VCol>
+    <VCol
       cols="2"
       md="1"
+      class="pt-md-9"
     >
       <VBtn
         icon="tabler-trash"
@@ -68,7 +83,7 @@ function pickSite(row: AttendanceLocation) {
     prepend-icon="tabler-plus"
     class="mt-2"
     :disabled="rows.length >= 10"
-    @click="rows.push({ label: '', work_site_id: null })"
+    @click="rows.push({ label: '', work_site_id: null, map_url: null })"
   >
     إضافة موقع
   </VBtn>

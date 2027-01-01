@@ -113,19 +113,6 @@ const getStatusLabel = (stat: string) => statusLabelAr[stat?.toLowerCase()] || s
       <VCardText class="pa-4 pa-sm-6">
         <VRow align="center" dense>
           <VCol cols="12" md="4" class="d-flex align-center gap-3 flex-wrap">
-            <div v-if="!xs" class="d-flex align-center gap-2">
-              <span class="text-caption text-medium-emphasis">عرض</span>
-              <AppSelect
-                v-model="itemsPerPage"
-                :items="[
-                  { value: 10, title: '10' },
-                  { value: 25, title: '25' },
-                  { value: 50, title: '50' },
-                  { value: 100, title: '100' },
-                ]"
-                class="rounded-lg max-inline-5rem"
-              />
-            </div>
             <VChip color="primary" variant="tonal" size="small" class="font-weight-bold">
               {{ totalUsers }} مستخدمين
             </VChip>

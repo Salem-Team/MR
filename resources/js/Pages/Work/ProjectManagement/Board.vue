@@ -127,7 +127,7 @@ const barStyle = (p: { start_date: string | null; end_date: string | null }) => 
           </tr>
         </tbody>
       </VTable>
-      <PmPager v-if="pager" :page="pager.current_page" :last-page="pager.last_page" :per-page="pager.per_page" :total="pager.total" @page="(page: number) => pmVisit({ page })" @per-page="(perPage: number) => pmVisit({ per_page: perPage, page: null })" />
+      <PmPager v-if="pager" :page="pager.current_page" :last-page="pager.last_page" :per-page="pager.per_page" :total="pager.total" @page="(page: number) => pmVisit({ page })" />
     </VCard>
 
     <VCard v-else class="glass-card data-table-card" variant="flat">

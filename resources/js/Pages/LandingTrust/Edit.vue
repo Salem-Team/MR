@@ -79,7 +79,7 @@ const selectedLogoPreview = computed(() => {
             </VAvatar>
             <VSwitch v-model="form.remove_logo" label="حذف اللوجو الحالي عند الحفظ" color="error" />
           </div>
-          <VFileInput
+          <AppFileInput
             accept="image/png,image/jpeg,image/webp,image/svg+xml"
             label="تحديث لوجو الشركة (اختياري)"
             density="comfortable"

@@ -2453,7 +2453,7 @@ async function toggleQualified(qualified: boolean) {
     <VDialog v-model="isStageOpen" max-width="460">
       <VCard title="تغيير المرحلة">
         <VCardText>
-          <VSelect v-model="stageForm.lead_status_id" :items="lead_statuses ?? []" item-title="label" item-value="id" label="المرحلة *" :error-messages="stageForm.errors.lead_status_id" />
+          <AppSelect v-model="stageForm.lead_status_id" :items="lead_statuses ?? []" item-title="label" item-value="id" label="المرحلة *" :error-messages="stageForm.errors.lead_status_id" />
           <AppCombobox v-if="isStageLost" v-model="stageForm.loss_reason" :items="loss_reasons ?? []" label="سبب الخسارة *" class="mt-3" :error-messages="stageForm.errors.loss_reason" />
         </VCardText>
         <VCardActions>
@@ -2483,14 +2483,14 @@ async function toggleQualified(qualified: boolean) {
             class="mb-3"
             clearable
           />
-          <VTextField
+          <AppTextField
             v-model="renewalForm.renewal_title"
             label="عنوان التذكير (اختياري)"
             placeholder="يظهر في التقويم والإشعار"
             variant="outlined"
             class="mb-3"
           />
-          <VTextarea
+          <AppTextarea
             v-model="renewalForm.renewal_description"
             label="وصف التذكير (اختياري)"
             rows="3"
@@ -2571,7 +2571,7 @@ async function toggleQualified(qualified: boolean) {
               اختر الملف ثم راجع الاسم قبل الحفظ. يمكنك فتح «تذكير التقويم» عند الحاجة.
             </p>
 
-            <VFileInput
+            <AppFileInput
               :model-value="documentForm.file"
               label="الملف *"
               placeholder="انقر لاختيار ملف"
@@ -2603,7 +2603,7 @@ async function toggleQualified(qualified: boolean) {
               </VChip>
             </div>
 
-            <VTextField
+            <AppTextField
               v-model="documentForm.name"
               label="اسم المستند"
               placeholder="اسم يظهر في الأرشيف"
@@ -2614,7 +2614,7 @@ async function toggleQualified(qualified: boolean) {
               :error-messages="documentForm.errors.name"
               hide-details="auto"
             />
-            <VSelect
+            <AppSelect
               v-if="currentTab === 'requirements'"
               v-model="documentForm.file_type"
               :items="requirementKinds"
@@ -2625,7 +2625,7 @@ async function toggleQualified(qualified: boolean) {
               :error-messages="documentForm.errors.file_type"
               hide-details="auto"
             />
-            <VTextField
+            <AppTextField
               v-else
               v-model="documentForm.file_type"
               label="نوع المستند (اختياري)"
@@ -2637,7 +2637,7 @@ async function toggleQualified(qualified: boolean) {
               :error-messages="documentForm.errors.file_type"
               hide-details="auto"
             />
-            <VTextarea
+            <AppTextarea
               v-model="documentForm.notes"
               label="ملاحظات (اختياري)"
               rows="2"
@@ -2671,7 +2671,7 @@ async function toggleQualified(qualified: boolean) {
                     persistent-hint
                     hide-details="auto"
                   />
-                  <VTextField
+                  <AppTextField
                     v-model="documentForm.renewal_title"
                     label="عنوان التذكير"
                     placeholder="يظهر في التقويم"
@@ -2680,7 +2680,7 @@ async function toggleQualified(qualified: boolean) {
                     class="mb-3"
                     hide-details="auto"
                   />
-                  <VTextarea
+                  <AppTextarea
                     v-model="documentForm.renewal_description"
                     label="وصف التذكير"
                     rows="2"

@@ -803,12 +803,12 @@ watch(() => openRow.value?.key, revealOpen)
 
               <template v-else-if="openRow.key === 'booking' && (canComplete || canSetLocation)">
                 <AppDateTimePicker v-if="canComplete" v-model="visitInput" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد المعاينة" placeholder="موعد المعاينة *" prepend-inner-icon="tabler-calendar-event" />
-                <VTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" hide-details />
+                <AppTextField v-model="locationInput" label="لوكيشن المعاينة (رابط خرائط أو عنوان)" :maxlength="2048" prepend-inner-icon="tabler-map-pin" hide-details />
                 <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
               </template>
 
               <template v-else-if="openRow.key === 'visit'">
-                <VTextField v-if="visitFee?.can_record" v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة المحصّلة من العميل (ج.م) *" hide-details />
+                <AppTextField v-if="visitFee?.can_record" v-model="feeAmount" type="number" min="0.01" step="0.01" label="رسوم المعاينة المحصّلة من العميل (ج.م) *" hide-details />
                 <div v-if="visitFee?.can_waive">
                   <VBtn size="small" variant="text" color="primary" :loading="busy" @click="waiveFee">
                     معاينة مجانية
@@ -837,20 +837,20 @@ watch(() => openRow.value?.key, revealOpen)
                     </VBtn>
                   </VBtnToggle>
                   <AppDateTimePicker v-model="meetingForm.meeting_at" :config="{ enableTime: true, dateFormat: 'Y-m-d H:i' }" aria-label="موعد الاجتماع" placeholder="موعد الاجتماع" prepend-inner-icon="tabler-calendar-event" />
-                  <VSelect v-model="meetingForm.attendee_id" :items="meeting.attendees" item-title="name" item-value="id" label="مين هيقعد مع العميل" hide-details />
-                  <VTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
+                  <AppSelect v-model="meetingForm.attendee_id" :items="meeting.attendees" item-title="name" item-value="id" label="مين هيقعد مع العميل" hide-details />
+                  <AppTextarea v-model="meetingForm.notes" label="ملاحظات (اختياري)" rows="2" auto-grow hide-details />
                 </template>
                 <template v-else>
-                  <VTextarea v-model="meetingForm.outcome" label="ملاحظات بعد الاجتماع (اختياري)" rows="2" auto-grow hide-details />
-                  <VSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable hide-details />
+                  <AppTextarea v-model="meetingForm.outcome" label="ملاحظات بعد الاجتماع (اختياري)" rows="2" auto-grow hide-details />
+                  <AppSelect v-model="meetingForm.cost_type" :items="Object.entries(costTypes).map(([value, title]) => ({ value, title }))" label="طريقة التسعير" clearable hide-details />
                 </template>
               </template>
 
               <template v-else-if="openRow.key === 'price3d' && price3d">
                 <template v-if="price3d.can_record">
-                  <VTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
+                  <AppTextField v-model="priceAmount" type="number" min="0.01" step="0.01" label="مبلغ عرض سعر 3D (ج.م) *" hide-details />
                   <PaymentMethodSelect v-model="priceMethod" v-model:bank-account-id="priceBank" />
-                  <VTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
+                  <AppTextarea v-model="priceNote" label="ملاحظات (اختياري)" rows="2" auto-grow :maxlength="2000" hide-details />
                 </template>
                 <p v-else-if="!price3d.paid" class="text-body-2">
                   بانتظار استلام المبلغ من المحاسب
@@ -939,7 +939,7 @@ watch(() => openRow.value?.key, revealOpen)
               </div>
 
               <template v-if="designDoc?.can_review && revisionOpen">
-                <VTextarea v-model="revisionNote" label="التعديل المطلوب *" rows="2" auto-grow hide-details />
+                <AppTextarea v-model="revisionNote" label="التعديل المطلوب *" rows="2" auto-grow hide-details />
                 <div>
                   <VBtn size="small" color="warning" :disabled="!revisionNote.trim()" :loading="busy" @click="chain(() => review(designDoc?.id, 'revision')).then(() => { if (!error) revisionOpen = false })">
                     حفظ طلب التعديل
@@ -1164,15 +1164,15 @@ watch(() => openRow.value?.key, revealOpen)
             </ol>
           </template>
           <template v-else>
-            <VSelect v-if="stageDialog !== 'add'" :model-value="stageForm.key || null" :items="stageChoices" :label="removing ? 'المرحلة *' : 'المرحلة'" @update:model-value="pickStage" />
+            <AppSelect v-if="stageDialog !== 'add'" :model-value="stageForm.key || null" :items="stageChoices" :label="removing ? 'المرحلة *' : 'المرحلة'" @update:model-value="pickStage" />
             <template v-if="!removing">
-              <VTextField v-model="stageForm.name" label="اسم المرحلة *" :maxlength="60" />
+              <AppTextField v-model="stageForm.name" label="اسم المرحلة *" :maxlength="60" />
               <VAlert type="info" variant="tonal" density="compact" class="flex-shrink-0">
                 {{ stageDialog === 'add' ? 'المرحلة الجديدة تخص هذا العميل فقط، ولا تظهر عند أي عميل آخر.' : 'التعديل يخص هذا العميل فقط.' }}
               </VAlert>
               <template v-if="stageDialog === 'add' || isOwn(stageForm.key)">
-                <VSelect :model-value="stageForm.department" :items="[...stageAdmin?.departments ?? [], { value: null, title: 'بدون قسم' }]" label="القسم المسؤول" hint="مع القسم تصل المرحلة لمديره، وهو يوزعها على أصحاب الدور" persistent-hint @update:model-value="setDepartment" />
-                <VSelect v-model="stageForm.role" :items="stageRoles" label="الدور المسؤول *" />
+                <AppSelect :model-value="stageForm.department" :items="[...stageAdmin?.departments ?? [], { value: null, title: 'بدون قسم' }]" label="القسم المسؤول" hint="مع القسم تصل المرحلة لمديره، وهو يوزعها على أصحاب الدور" persistent-hint @update:model-value="setDepartment" />
+                <AppSelect v-model="stageForm.role" :items="stageRoles" label="الدور المسؤول *" />
               </template>
               <div>
                 <div class="text-body-2 mb-2">
@@ -1201,7 +1201,7 @@ watch(() => openRow.value?.key, revealOpen)
               <p class="text-body-2">
                 حذف «{{ stageName(stageForm.key) }}» من رحلة هذا العميل فقط؟ يبقى سجلها السابق.
               </p>
-              <VSelect
+              <AppSelect
                 v-if="can.merge"
                 v-model="stageForm.merge_into"
                 :items="mergeChoices"
@@ -1261,7 +1261,7 @@ watch(() => openRow.value?.key, revealOpen)
               </VBtn>
             </div>
             <template v-if="revisionOpen">
-              <VTextarea v-model="revisionNote" label="التعديل المطلوب *" rows="2" auto-grow class="mt-3" />
+              <AppTextarea v-model="revisionNote" label="التعديل المطلوب *" rows="2" auto-grow class="mt-3" />
               <VBtn size="small" color="warning" class="mt-2" :disabled="!revisionNote.trim()" :loading="busy" @click="sendReview('revision')">
                 حفظ طلب التعديل
               </VBtn>
@@ -1298,7 +1298,7 @@ watch(() => openRow.value?.key, revealOpen)
     <VDialog v-model="locationOpen" content-class="journey-overlay" max-width="480">
       <VCard title="لوكيشن المعاينة">
         <VCardText class="d-flex flex-column gap-3">
-          <VTextField v-model="locationInput" label="رابط خرائط أو عنوان *" :maxlength="2048" autofocus @keyup.enter="saveLocation" />
+          <AppTextField v-model="locationInput" label="رابط خرائط أو عنوان *" :maxlength="2048" autofocus @keyup.enter="saveLocation" />
           <VBtn variant="tonal" size="small" prepend-icon="tabler-brand-google-maps" @click="pickOnMaps">اختيار من جوجل مابس</VBtn>
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
@@ -1319,7 +1319,7 @@ watch(() => openRow.value?.key, revealOpen)
     <VDialog :model-value="!!notesFor" content-class="journey-overlay" max-width="480" @update:model-value="notesFor = null">
       <VCard :title="`ملاحظات: ${steps.find(x => x.key === notesFor)?.label ?? ''}`">
         <VCardText class="d-flex flex-column gap-3">
-          <VTextarea v-if="stageCan(notesFor ?? '', 'note')" v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
+          <AppTextarea v-if="stageCan(notesFor ?? '', 'note')" v-model="newNote" label="ملاحظة جديدة" rows="2" auto-grow :maxlength="2000" />
           <VAlert v-if="error" type="error" variant="tonal" density="compact" role="alert">
             {{ error }}
           </VAlert>
@@ -1386,7 +1386,7 @@ watch(() => openRow.value?.key, revealOpen)
           />
           <VMenu v-else content-class="journey-overlay" :close-on-content-click="false" location="bottom">
             <template #activator="{ props: menuProps }">
-              <VTextField
+              <AppTextField
                 v-bind="menuProps"
                 :model-value="newUserNames"
                 label="المسؤول الجديد *"
@@ -1446,7 +1446,7 @@ watch(() => openRow.value?.key, revealOpen)
       <VCard title="إنهاء العميل عند هذه المرحلة">
         <VCardText>إنهاء رحلة العميل عند مرحلة «{{ openRow?.label }}»؟ المراحل التي بعدها لن تُنفَّذ.</VCardText>
         <VCardText class="pt-0">
-          <VTextarea v-model="endReason" label="السبب (اختياري)" rows="2" auto-grow maxlength="500" hide-details />
+          <AppTextarea v-model="endReason" label="السبب (اختياري)" rows="2" auto-grow maxlength="500" hide-details />
         </VCardText>
         <VCardText v-if="error" class="pt-0">
           <VAlert type="error" variant="tonal" density="compact">

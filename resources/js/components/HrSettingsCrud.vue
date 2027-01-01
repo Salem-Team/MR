@@ -5,7 +5,7 @@ import FormFeedbackSummary from '@/components/FormFeedbackSummary.vue'
 import { useDialog } from '@/composables/useDialog'
 
 // جدول بإضافة وتعديل وحذف في نافذة، على مسارات المورد الأصلية
-export type CrudField = {
+export interface CrudField {
   key: string
   label: string
   type?: 'text' | 'textarea' | 'number' | 'time' | 'color' | 'switch' | 'select'
@@ -25,6 +25,7 @@ const props = defineProps<{
   fields: CrudField[]
   can: { create: boolean; edit: boolean; delete: boolean }
   payload?: (data: Record<string, any>) => Record<string, any>
+  noDetails?: boolean
 }>()
 
 const { showConfirmDelete } = useDialog()
@@ -96,6 +97,7 @@ async function remove(row: any) {
           </td>
           <td class="text-no-wrap">
             <Link
+              v-if="!noDetails"
               :href="`${url}/${row.id}`"
               class="me-2"
             >

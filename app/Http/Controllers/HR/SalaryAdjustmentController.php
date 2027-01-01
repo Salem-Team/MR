@@ -31,7 +31,7 @@ class SalaryAdjustmentController extends Controller
         $user = Auth::user();
         $approves = $user->hasPermission('hr.salary_adjustment.approve');
 
-        $query = SalaryAdjustmentRequest::with(['user:id,name,employee_code,manager_id', 'user.manager:id,name'])->latest('id');
+        $query = SalaryAdjustmentRequest::with(['user:id,name,email,phone,employee_code,manager_id','user.manager:id,name'])->latest('id');
         // canSeeSalaryOf(null) يعني: يرى رواتب الجميع
         if (! $user->canSeeSalaryOf()) {
             $query->ownOrTeamOf($user);
@@ -43,7 +43,7 @@ class SalaryAdjustmentController extends Controller
 
         $requests = $page->through(fn (SalaryAdjustmentRequest $r) => [
             'id' => $r->id,
-            'user' => $r->user?->only(['id', 'name', 'employee_code']),
+            'user' => $r->user?->only(['id', 'name', 'email', 'phone', 'employee_code']),
             'type' => $r->type,
             'amount' => (float) $r->amount,
             'month' => $r->month,
@@ -57,7 +57,7 @@ class SalaryAdjustmentController extends Controller
             'installment' => $r->group_id !== null,
             'original' => $r->original_month ? "{$r->original_month}/{$r->original_year}" : null,
             'can_postpone' => $approves && $r->type === 'deduction' && $r->status !== 'rejected'
-                && (int) $r->user_id !== (int) $user->id && $user->canSeeSalaryOf($r->user)
+                && ! $user->isBarredFromOwnRequest($r->user_id) && $user->canSeeSalaryOf($r->user)
                 && ! isset($locked["{$r->user_id}-{$r->year}-{$r->month}"]),
         ]);
 
@@ -228,7 +228,7 @@ class SalaryAdjustmentController extends Controller
     private function authorizeHr(SalaryAdjustmentRequest $adjustment): void
     {
         $user = Auth::user();
-        abort_if((int) $adjustment->user_id === (int) $user->id, 403, 'لا يمكنك اعتماد طلبك');
+        abort_if($user->isBarredFromOwnRequest($adjustment->user_id), 403, 'لا يمكنك اعتماد طلبك');
         abort_unless($user->canSeeSalaryOf($adjustment->user), 403);
     }
 
@@ -264,5 +264,17 @@ class SalaryAdjustmentController extends Controller
 
             return $this->approve($row, $payroll);
         }, fn (SalaryAdjustmentRequest $row) => $row->group_id);
+    }
+
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, SalaryAdjustmentRequest::class, function (SalaryAdjustmentRequest $row) use ($request) {
+            if ($row->canManagerAct(Auth::user())) {
+                return $this->managerReject($request, $row);
+            }
+            $this->authorize('hr.salary_adjustment.approve');
+
+            return $this->reject($request, $row);
+        }, fn (SalaryAdjustmentRequest $row) => $row->group_id, done_label: 'تم رفض');
     }
 }

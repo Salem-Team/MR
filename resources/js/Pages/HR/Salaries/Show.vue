@@ -200,7 +200,7 @@ const totalDeductionsTotal = props.breakdown_details?._totals?.total_deductions 
     <VDialog v-model="cancelDialog" max-width="440">
       <VCard title="إلغاء الراتب">
         <VCardText>
-          <VTextarea v-model="cancelReason" label="سبب الإلغاء *" rows="3" maxlength="500" />
+          <AppTextarea v-model="cancelReason" label="سبب الإلغاء *" rows="3" maxlength="500" />
         </VCardText>
         <VCardActions class="justify-end">
           <VBtn variant="text" @click="cancelDialog = false">

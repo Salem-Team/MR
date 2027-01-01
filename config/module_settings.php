@@ -71,6 +71,7 @@ return [
             ['group' => 'الرواتب', 'title' => 'الإضافات والخصومات', 'description' => 'طلبات الإضافة والخصم على الراتب', 'icon' => 'tabler-plus-minus', 'href' => '/hr/salary-adjustments', 'can' => ['hr.salary_adjustment.view']],
             ['group' => 'أيام العمل والحضور', 'title' => 'الورديات', 'description' => 'مواعيد العمل وتوزيع الموظفين', 'icon' => 'tabler-clock', 'href' => '/hr/shifts', 'can' => ['hr.shifts.view']],
             ['group' => 'الموظفين والتنظيم', 'title' => 'أنواع المكافآت', 'description' => 'أنواع التقدير والتكريم', 'icon' => 'tabler-award', 'href' => '/hr/award-types', 'can' => ['hr.appreciations.view']],
+            ['group' => 'الموظفين والتنظيم', 'title' => 'أنواع الجزاءات', 'description' => 'أنواع الجزاءات وخصمها الافتراضي', 'icon' => 'tabler-alert-triangle', 'href' => '/hr/settings?category=organization&section=penaltyTypes', 'can' => ['hr.penalties.view', 'hr.penalties.manage']],
             ['group' => 'الإجازات', 'title' => 'أنواع الإجازات', 'description' => 'أيام كل نوع في السنة، والأجر وطلب الإثبات', 'icon' => 'tabler-calendar-off', 'href' => '/hr/leave-types', 'can' => ['settings.system.view']],
             ['group' => 'التأمينات', 'title' => 'فئات التأمين الطبي', 'description' => 'تكلفة كل فئة وحصة الموظف', 'icon' => 'tabler-heart-plus', 'href' => '/hr/insurance-plans', 'can' => ['settings.system.view']],
             ['group' => 'أيام العمل والحضور', 'title' => 'مواقع العمل', 'description' => 'أماكن تسجيل الحضور', 'icon' => 'tabler-map-pin', 'href' => '/hr/work-sites', 'can' => ['hr.employees.edit']],
@@ -114,6 +115,8 @@ return [
         'links' => [
             ['group' => 'التنظيم', 'title' => 'دليل الحسابات', 'description' => 'شجرة الحسابات المحاسبية', 'icon' => 'tabler-list-tree', 'href' => '/finance/chart-of-accounts', 'can' => ['finance.dashboard.view', 'finance.chart_of_accounts.view']],
             ['group' => 'التنظيم', 'title' => 'الحسابات البنكية', 'description' => 'حسابات البنوك والخزائن', 'icon' => 'tabler-building-bank', 'href' => '/finance/bank-accounts', 'can' => ['finance.dashboard.view', 'finance.bank_accounts.view']],
+            ['group' => 'التنظيم', 'title' => 'مراكز التكلفة', 'description' => 'المراكز وقوايم البيان الفرعي ونوع الصرف وجهة الصرف', 'icon' => 'tabler-sitemap', 'href' => '/finance/cost-centers', 'can' => ['finance.dashboard.view', 'finance.cost_centers.view']],
+            ['group' => 'التنظيم', 'title' => 'الفترات المالية', 'description' => 'فتح وإقفال الفترات والسنوات المالية', 'icon' => 'tabler-calendar-stats', 'href' => '/finance/fiscal-periods', 'can' => ['finance.dashboard.view', 'finance.fiscal_periods.view']],
         ],
         'fields' => [
             ['key' => 'accounting.default_currency', 'label' => 'العملة الافتراضية', 'help' => 'العملة الأساسية للحسابات.', 'type' => 'select', 'default' => 'EGP', 'options' => $currencies],

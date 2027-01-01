@@ -109,14 +109,6 @@ const applyFiltersDebounced = useDebounceFn(() => {
 }, 400)
 watch([search, selectedStatus], applyFiltersDebounced)
 
-const perPageItems = [
-  { value: 5, title: '5' },
-  { value: 15, title: '15' },
-  { value: 25, title: '25' },
-  { value: 50, title: '50' },
-  { value: 100, title: '100' },
-]
-
 /** قوائم منسدلة: عرض متناسق مع الحقل على الشاشات الواسعة + حد أقصى للعرض */
 const toolbarSelectMenuProps = {
   location: 'bottom' as const,
@@ -124,12 +116,6 @@ const toolbarSelectMenuProps = {
   scrollStrategy: 'close' as const,
   maxHeight: 320,
   contentClass: 'branches-toolbar-select-overlay',
-}
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  page.value = 1
-  // refresh() will be triggered by @update:options on the table
 }
 
 async function deleteBranch(branch: any) {
@@ -295,21 +281,6 @@ const emptyBranchesDescription = computed(() =>
               label="الحالة"
               :menu-props="toolbarSelectMenuProps"
               class="filter-select branches-filter-status"
-            />
-          </div>
-          <div class="branches-toolbar-pagesize d-flex align-center gap-2 flex-wrap">
-            <span class="text-body-2 text-medium-emphasis text-no-wrap">عدد الصفوف</span>
-            <VSelect
-              v-model="itemsPerPage"
-              :items="perPageItems"
-              item-title="title"
-              item-value="value"
-              density="compact"
-              hide-details
-              variant="outlined"
-              :menu-props="toolbarSelectMenuProps"
-              class="branches-per-page-select"
-              @update:model-value="updatePerPage"
             />
           </div>
         </div>
@@ -511,52 +482,25 @@ const emptyBranchesDescription = computed(() =>
   width: 100%;
 }
 
-.branches-toolbar-pagesize {
-  min-width: 0;
-}
-
-.branches-filter-status,
-.branches-per-page-select {
+.branches-filter-status {
   width: 100%;
-}
-
-.branches-per-page-select {
-  max-width: 104px;
 }
 
 @media (min-width: 600px) {
   .branches-toolbar-grid {
     grid-template-columns: 1fr minmax(160px, 220px);
   }
-
-  .branches-toolbar-pagesize {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-  }
 }
 
 @media (min-width: 960px) {
   .branches-toolbar-grid {
-    grid-template-columns: minmax(200px, 1fr) minmax(168px, 220px) auto;
-  }
-
-  .branches-toolbar-pagesize {
-    grid-column: auto;
-    justify-self: end;
+    grid-template-columns: minmax(200px, 1fr) minmax(168px, 220px);
   }
 }
 
 @media (min-width: 1280px) {
   .branches-toolbar-grid {
-    grid-template-columns: minmax(260px, 520px) minmax(176px, 220px) auto;
-  }
-}
-
-@media (max-width: 599px) {
-  .branches-per-page-select {
-    max-width: none;
-    flex: 1 1 auto;
-    min-width: 80px;
+    grid-template-columns: minmax(260px, 520px) minmax(176px, 220px);
   }
 }
 

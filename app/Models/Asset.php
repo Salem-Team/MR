@@ -194,13 +194,13 @@ class Asset extends Model
      */
     public function assignTo($userId, $notes = null)
     {
-        if ($this->status === 'assigned' && $this->assigned_to) {
+        if ($this->assigned_to) {
             throw new \Exception('الأصل معين بالفعل لمستخدم آخر');
         }
 
         $this->assigned_to = $userId;
         $this->assigned_at = now();
-        $this->status = 'assigned';
+        $this->status = $this->statusUnlessOutOfUse('assigned');
         $this->save();
         $this->logCustody('assigned', $userId, $notes);
 
@@ -215,7 +215,7 @@ class Asset extends Model
         $previous = $this->assigned_to;
         $this->assigned_to = null;
         $this->assigned_at = null;
-        $this->status = 'available';
+        $this->status = $this->statusUnlessOutOfUse('available');
         $this->save();
         $this->logCustody('returned', $previous, $notes);
 
@@ -229,11 +229,17 @@ class Asset extends Model
     {
         $this->assigned_to = $newUserId;
         $this->assigned_at = now();
-        $this->status = 'assigned';
+        $this->status = $this->statusUnlessOutOfUse('assigned');
         $this->save();
         $this->logCustody('transferred', $newUserId, $notes);
 
         return $this;
+    }
+
+    /** التالف والمتقاعد يبقيان كذلك بعد التعيين أو الإرجاع. */
+    private function statusUnlessOutOfUse(string $status): string
+    {
+        return in_array($this->status, ['broken', 'retired'], true) ? $this->status : $status;
     }
 
     /** سجل العهدة لتغيير المستلم من شاشة الإضافة/التعديل أو استيراد Excel. */

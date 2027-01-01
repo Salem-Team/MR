@@ -9,6 +9,8 @@ const props = defineProps<{
   url: string
   /** اسم الحقل المرسل */
   param?: string
+  /** سبب الرفض إلزامي كما في الرفض الفردي */
+  reasonRequired?: boolean
 }>()
 
 const selected = defineModel<number[]>({ required: true })
@@ -26,7 +28,24 @@ async function approve() {
   const count = selected.value.length
   if (!await showConfirm({ title: 'تأكيد الموافقة', message: `الموافقة على ${count} طلب؟`, confirmText: 'موافقة', variant: 'primary' }))
     return
-  router.post(props.url, { [props.param || 'ids']: selected.value }, {
+  send(props.url)
+}
+
+const rejectOpen = ref(false)
+const reason = ref('')
+
+function openReject() {
+  reason.value = ''
+  rejectOpen.value = true
+}
+
+function reject() {
+  rejectOpen.value = false
+  send(props.url.replace(/bulk-approve$/, 'bulk-reject'), { rejection_reason: reason.value.trim() })
+}
+
+function send(url: string, extra: Record<string, string> = {}) {
+  router.post(url, { [props.param || 'ids']: selected.value, ...extra }, {
     preserveScroll: true,
     onStart: () => { processing.value = true },
     onFinish: () => { processing.value = false; selected.value = [] },
@@ -47,5 +66,25 @@ async function approve() {
     <VBtn color="success" size="small" prepend-icon="tabler-checks" :disabled="!selected.length || processing" :loading="processing" @click="approve">
       موافقة على المحدد ({{ selected.length }})
     </VBtn>
+    <VBtn color="error" variant="tonal" size="small" prepend-icon="tabler-x" :disabled="!selected.length || processing" @click="openReject">
+      رفض المحدد ({{ selected.length }})
+    </VBtn>
+
+    <VDialog v-model="rejectOpen" max-width="500">
+      <VCard>
+        <VCardTitle>رفض {{ selected.length }} طلب</VCardTitle>
+        <VCardText>
+          <AppTextarea v-model="reason" :label="reasonRequired ? 'سبب الرفض *' : 'سبب الرفض (اختياري)'" maxlength="500" rows="3" />
+        </VCardText>
+        <VCardActions class="justify-end">
+          <VBtn variant="text" color="secondary" @click="rejectOpen = false">
+            إلغاء
+          </VBtn>
+          <VBtn color="error" :disabled="reasonRequired && !reason.trim()" @click="reject">
+            تأكيد الرفض
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
   </div>
 </template>

@@ -648,7 +648,7 @@ const facts = computed<Fact[]>(() => {
         @close="isUploadDialogVisible = false"
         @submit="submitAttachment"
       >
-        <VFileInput
+        <AppFileInput
           v-model="attachmentUploadForm.file"
           label="اختر ملف *"
           accept=".pdf,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/gif,image/webp"

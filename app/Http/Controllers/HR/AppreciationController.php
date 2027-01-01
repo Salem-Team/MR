@@ -66,7 +66,7 @@ class AppreciationController extends Controller
         $user = Auth::user();
         $canViewAll = $user->hasPermission('hr.employees.view') || $user->isSuperAdmin();
 
-        $query = Appreciation::with(['user:id,name,employee_code', 'awardType:id,name,icon,color', 'awardedBy:id,name'])
+        $query = Appreciation::with(['user:id,name,email,phone,employee_code', 'awardType:id,name,icon,color', 'awardedBy:id,name'])
             ->orderByDesc('award_date');
 
         if (! $canViewAll) {

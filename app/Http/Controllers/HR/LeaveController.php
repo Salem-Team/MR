@@ -45,7 +45,7 @@ class LeaveController extends Controller
         }
 
         $query = Leave::with([
-            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'employee_code', 'profile_picture', 'manager_id']),
+            'user' => fn ($q) => $q->withTrashed()->select(['id', 'name', 'email', 'phone', 'employee_code', 'profile_picture', 'manager_id']),
             'user.manager:id',
             'leaveType',
             'approver' => fn ($q) => $q->withTrashed()->select(['id', 'name']),
@@ -165,7 +165,7 @@ class LeaveController extends Controller
         $this->authorize('hr.leaves.create');
         // القادم من صف غياب: الموظف واليوم من سجل الحضور نفسه
         $absence = $request->filled('attendance') ? Attendance::findOrFail($request->integer('attendance')) : null;
-        $user = $this->requester($absence?->user_id);
+        $user = $this->requester($absence?->user_id ?? ($request->integer('user_id') ?: null));
         $year = (int) now()->year;
 
         $leaveBalance = LeaveBalance::query()
@@ -184,6 +184,12 @@ class LeaveController extends Controller
         return Inertia::render('HR/Leaves/Create', [
             'employee' => $user->id === Auth::id() ? null : $user->only('id', 'name'),
             'date' => $absence?->date->toDateString(),
+            // من يرى إجازات الجميع يختار أي موظف، والمدير مرؤوسيه فقط
+            'team' => User::query()->where('status', 'active')->whereKeyNot(Auth::id())
+                ->when($this->seesAllLeaves(),
+                    fn ($q) => $q->where('tenant_id', Auth::user()->tenant_id)->whereHrEmployeesRoster(),
+                    fn ($q) => $q->where('manager_id', Auth::id()))
+                ->orderBy('name')->get(['id', 'name', 'employee_code']),
             'leaveTypes' => $leaveTypes,
             'leaveBalance' => $leaveBalance,
         ]);
@@ -470,20 +476,36 @@ class LeaveController extends Controller
         if ($leave->user) {
             NotificationService::warning($leave->user, 'تم رفض طلب الإجازة', 'رفض مديرك المباشر طلب الإجازة', route('hr.leaves.show', $leave), 'عرض');
         }
+        $this->notifyManagerOfRejection($leave);
 
         return back()->with('success', 'تم رفض الطلب');
     }
 
-    /** صاحب الطلب: الموظف نفسه، أو غيره لمن يرى إجازات الجميع. */
+    /** صاحب الطلب: الموظف نفسه، أو مرؤوسه المباشر، أو غيرهما لمن يرى إجازات الجميع. */
     private function requester(?int $userId): User
     {
         $user = Auth::user();
         if (! $userId || $userId === (int) $user->id) {
             return $user;
         }
-        abort_unless($user->hasPermission('hr.leaves.view_all') || $user->isSuperAdmin(), 403);
+        $target = User::find($userId);
+        abort_unless(($this->seesAllLeaves() && (int) $target?->tenant_id === (int) $user->tenant_id)
+            || (int) $target?->manager_id === (int) $user->id, 403);
 
-        return User::findOrFail($userId);
+        return $target ?? abort(404);
+    }
+
+    private function seesAllLeaves(): bool
+    {
+        return Auth::user()->hasPermission('hr.leaves.view_all') || Auth::user()->isSuperAdmin();
+    }
+
+    private function notifyManagerOfRejection(Leave $leave): void
+    {
+        $manager = $leave->user?->manager;
+        if ($manager && $manager->id !== Auth::id()) {
+            NotificationService::warning($manager, 'تم رفض طلب إجازة', "رُفض طلب إجازة {$leave->user->name}", route('hr.leaves.show', $leave), 'عرض');
+        }
     }
 
     private function managesRequester(Leave $leave): bool
@@ -503,7 +525,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($leave->user_id), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'admin_notes' => 'nullable|string|max:1000',
@@ -549,7 +571,7 @@ class LeaveController extends Controller
     {
         $this->authorize('hr.leaves.approve');
         // Check authorization
-        abort_if($leave->user_id === Auth::id(), 403, 'لا يمكنك اعتماد طلبك');
+        abort_if(Auth::user()->isBarredFromOwnRequest($leave->user_id), 403, 'لا يمكنك اعتماد طلبك');
 
         $validator = validator_merged($request->all(), [
             'rejection_reason' => 'nullable|string|max:1000',
@@ -579,8 +601,13 @@ class LeaveController extends Controller
                 'تم رفض طلب إجازة',
                 $employeeName.($request->rejection_reason ? ' – '.$request->rejection_reason : ''),
                 route('hr.leaves.show', $leave),
-                'عرض الطلب'
+                'عرض الطلب',
+                excludeUserId: Auth::id()
             );
+            // صاحب صلاحية الاعتماد وصله الإشعار العام بالفعل
+            if (! $leave->user?->manager?->hasPermission('hr.leaves.approve')) {
+                $this->notifyManagerOfRejection($leave);
+            }
 
             return back()->with('success', 'Leave request rejected');
         } catch (\Exception $e) {
@@ -865,5 +892,12 @@ class LeaveController extends Controller
         return $this->bulkApproveEach($request, Leave::class, fn (Leave $leave) => $leave->canManagerAct(Auth::user())
             ? $this->managerApprove($leave)
             : $this->approve($request, $leave));
+    }
+
+    public function bulkReject(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, Leave::class, fn (Leave $leave) => $leave->canManagerAct(Auth::user())
+            ? $this->managerReject($request, $leave)
+            : $this->reject($request, $leave), done_label: 'تم رفض');
     }
 }

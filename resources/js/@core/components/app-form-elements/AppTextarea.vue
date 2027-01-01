@@ -34,7 +34,7 @@ const vTextareaAttrs = computed(() => ({
     <label
       v-if="label"
       :id="labelId"
-      class="mb-1 text-body-2 d-block"
+      class="mb-1 text-body-2 lh-15 d-block"
     ><RequiredLabel :text="label" /></label>
     <VTextarea
       v-bind="vTextareaAttrs"

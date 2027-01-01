@@ -78,7 +78,7 @@ function save() {
       <VCardText>
         <template v-if="canEdit">
           <AppDateTimePicker v-model="form.completed_at" label="تاريخ الإنجاز" clearable :error-messages="form.errors.completed_at" class="mb-3" />
-          <VTextarea v-model="form.note" label="ملاحظة" rows="3" maxlength="2000" :error-messages="form.errors.note" />
+          <AppTextarea v-model="form.note" label="ملاحظة" rows="3" maxlength="2000" :error-messages="form.errors.note" />
         </template>
 
         <template v-if="editing">

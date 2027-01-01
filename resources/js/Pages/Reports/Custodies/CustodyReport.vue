@@ -183,8 +183,10 @@ const avgAmountPerCustody = computed(() => {
 })
 
 const custodyListHeaders = [
-  { title: 'كود العهدة', key: 'code', align: 'start' as const },
+  { title: 'كود الموظف', key: 'employee_code', align: 'start' as const },
   { title: 'اسم الموظف', key: 'employee_name', align: 'start' as const },
+  { title: 'الموبايل', key: 'phone', align: 'start' as const },
+  { title: 'كود العهدة', key: 'code', align: 'start' as const },
   { title: 'اسم الفرع', key: 'branch_name', align: 'start' as const },
   { title: 'المبلغ', key: 'amount', align: 'end' as const },
   { title: 'المصروفات', key: 'total_expenses', align: 'end' as const },
@@ -564,6 +566,13 @@ const custodyListHeaders = [
                       :items-per-page="10"
                       mobile-breakpoint="md"
                     >
+                      <template #item.employee_name="{ item }">
+                        {{ item.employee_name }}
+                        <div v-if="item.email" class="text-caption text-medium-emphasis">{{ item.email }}</div>
+                      </template>
+                      <template #item.phone="{ item }">
+                        <bdi dir="ltr">{{ item.phone || '—' }}</bdi>
+                      </template>
                       <template #item.code="{ item }">
                         <VChip
                           color="primary"

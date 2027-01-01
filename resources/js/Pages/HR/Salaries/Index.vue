@@ -47,7 +47,9 @@ const showMobileCards = useShowMobileCardsForNav()
 const filterFieldBg = 'rgba(var(--v-theme-surface), 0.55)'
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'السنة', key: 'year' },
   { title: 'الشهر', key: 'month' },
   { title: 'الراتب الأساسي', key: 'base_salary' },
@@ -249,13 +251,6 @@ function formatCurrency(amount: number) {
 function getMonthName(month: number) {
   const months = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
   return months[month] || month
-}
-
-const perPageItems = [5, 10, 15, 25, 50].map(n => ({ value: n, title: String(n) }))
-
-function updatePerPage(val: number) {
-  itemsPerPage.value = val
-  router.get('/hr/salaries', { ...buildFilterParams(), page: 1, per_page: val }, { preserveState: true, preserveScroll: true })
 }
 
 // حساب جماعي من السكيما
@@ -577,7 +572,7 @@ watch(
               />
             </VCol>
             <VCol cols="12" sm="6" md="4" lg="3">
-              <VSelect
+              <AppSelect
                 v-model="selectedUserIds"
                 :items="employeeOptionsMulti"
                 label="موظفون (عدة)"
@@ -664,19 +659,6 @@ watch(
                 إجمالي {{ totalSalaries }} سجل وفق المرشحات الحالية
               </p>
             </div>
-            <div class="d-flex align-center gap-2 flex-shrink-0 salaries-per-page-wrap">
-              <span class="text-body-2 text-medium-emphasis text-no-wrap">عرض</span>
-              <VSelect
-                :model-value="itemsPerPage"
-                :items="perPageItems"
-                density="compact"
-                hide-details
-                variant="outlined"
-                class="enterprise-input salaries-per-page-select"
-                @update:model-value="updatePerPage"
-              />
-              <span class="text-body-2 text-medium-emphasis text-no-wrap d-none d-sm-inline">في الصفحة</span>
-            </div>
           </div>
         </VCardItem>
 
@@ -719,6 +701,8 @@ watch(
                     >
                       {{ item.user.employee_code }}
                     </div>
+                    <div v-if="item.user?.email" class="text-caption text-medium-emphasis">{{ item.user.email }}</div>
+                    <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                   </div>
                   <VChip
                     :color="getStatusColor(item.status)"
@@ -840,11 +824,17 @@ watch(
                 <h6 class="text-body-2 font-weight-bold mb-0 text-high-emphasis">
                   {{ item.user.name }}
                 </h6>
-                <span v-if="item.user.employee_code" class="text-caption text-medium-emphasis">
-                  {{ item.user.employee_code }}
+                <span v-if="item.user.email" class="text-caption text-medium-emphasis">
+                  {{ item.user.email }}
                 </span>
               </div>
             </div>
+          </template>
+          <template #item.employee_code="{ item }: { item: any }">
+            <span class="text-no-wrap">{{ item.user?.employee_code || '—' }}</span>
+          </template>
+          <template #item.phone="{ item }: { item: any }">
+            <bdi dir="ltr" class="text-no-wrap">{{ item.user?.phone || '—' }}</bdi>
           </template>
 
           <!-- Month Column -->
@@ -972,8 +962,8 @@ watch(
               سيتم حساب رواتب الموظفين النشطين للشهر المحدد بناءً على السكيما (حضور، إجازات، سلف، تأخير).
             </p>
             <VRow>
-              <VCol cols="12">
-                <VTextField
+              <VCol cols="12" md="6">
+                <AppTextField
                   v-model.number="bulkForm.year"
                   label="السنة *"
                   type="number"
@@ -983,7 +973,7 @@ watch(
                   variant="outlined"
                 />
               </VCol>
-              <VCol cols="12">
+              <VCol cols="12" md="6">
                 <AppSelect
                   v-model="bulkForm.month"
                   :items="monthOptionsForBulk"
@@ -1169,18 +1159,6 @@ watch(
 
   .salaries-table-head {
     border-bottom: 1px solid rgba(var(--v-border-color), 0.2);
-  }
-
-  .salaries-per-page-select {
-    min-width: 5.5rem;
-    max-width: 7rem;
-  }
-
-  @media (max-width: 599px) {
-    .salaries-per-page-wrap {
-      width: 100%;
-      justify-content: space-between;
-    }
   }
 
   .enterprise-table {

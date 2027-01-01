@@ -426,14 +426,14 @@ const headers = [
               :inertia-form="form"
             />
             <div class="d-flex flex-column gap-3">
-              <VTextField
+              <AppTextField
                 v-model="form.name_ar"
                 label="الاسم بالعربي"
                 density="comfortable"
                 variant="outlined"
                 :error-messages="form.errors.name_ar"
               />
-              <VTextField
+              <AppTextField
                 v-model="form.name"
                 label="المعرّف بالإنجليزي (داخلي) *"
                 density="comfortable"
@@ -441,7 +441,7 @@ const headers = [
                 required
                 :error-messages="form.errors.name"
               />
-              <VSelect
+              <AppSelect
                 v-model="form.type"
                 :items="typeOptions"
                 item-title="title"
@@ -458,7 +458,7 @@ const headers = [
                 </VAvatar>
                 <span class="text-body-2 text-medium-emphasis">الأيقونة واللون يتم تعيينهما تلقائياً حسب التصنيف.</span>
               </div>
-              <VTextField
+              <AppTextField
                 v-model.number="form.default_amount"
                 type="number"
                 label="قيمة افتراضية (اختياري)"
@@ -468,7 +468,7 @@ const headers = [
                 variant="outlined"
                 :error-messages="form.errors.default_amount"
               />
-              <VTextarea
+              <AppTextarea
                 v-model="form.description"
                 label="وصف"
                 rows="2"

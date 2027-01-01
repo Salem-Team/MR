@@ -12,6 +12,7 @@ const form = useForm({
   repayment_type: 'single',
   installment_months: null as number | null,
   expected_repayment_date: '',
+  repayment_start: null as string | null,
   attachment: null as File | null,
 })
 
@@ -28,6 +29,21 @@ const calculateMonthlyDeduction = computed(() => {
     return Math.round((form.amount / form.installment_months) * 100) / 100
 
   return 0
+})
+
+const startMonthOptions = Array.from({ length: 24 }, (_, i) => {
+  const d = new Date(new Date().getFullYear(), new Date().getMonth() + i, 1)
+
+  return { title: `${d.getMonth() + 1}/${d.getFullYear()}`, value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+})
+
+const endMonth = computed(() => {
+  if (!form.repayment_start || !form.installment_months)
+    return ''
+  const [year, month] = form.repayment_start.split('-').map(Number)
+  const d = new Date(year, month - 1 + form.installment_months - 1, 1)
+
+  return `${d.getMonth() + 1}/${d.getFullYear()}`
 })
 
 function submit() {
@@ -116,6 +132,23 @@ function submit() {
               </VCol>
 
               <VCol
+                v-if="showInstallmentFields"
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="form.repayment_start"
+                  :items="startMonthOptions"
+                  label="شهر بداية الخصم"
+                  placeholder="شهر الصرف"
+                  clearable
+                  :hint="endMonth ? `آخر قسط في ${endMonth}` : ''"
+                  persistent-hint
+                  :error-messages="form.errors.repayment_start"
+                />
+              </VCol>
+
+              <VCol
                 v-if="showSinglePaymentFields"
                 cols="12"
                 md="6"
@@ -150,7 +183,7 @@ function submit() {
               </VCol>
 
               <VCol cols="12">
-                <VFileInput
+                <AppFileInput
                   v-model="form.attachment"
                   label="مرفق (اختياري)"
                   accept=".pdf,.jpg,.jpeg,.png"

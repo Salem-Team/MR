@@ -51,7 +51,7 @@ class TrainingController extends Controller
         $manages = $user->can(self::MANAGE);
         abort_if(! $manages && $course->status !== 'open', 404);
 
-        $nominations = $course->nominations()->with(['user:id,name,employee_code,manager_id,department_id', 'user.department:id,name', 'nominator:id,name', 'expense:id,status'])
+        $nominations = $course->nominations()->with(['user:id,name,email,phone,employee_code,manager_id,department_id','user.department:id,name', 'nominator:id,name', 'expense:id,status'])
             ->when(! $manages, fn ($q) => $q->where(fn ($w) => $w->where('user_id', $user->id)
                 ->orWhere('nominated_by', $user->id)->orWhereHas('user', fn ($u) => $u->where('manager_id', $user->id))))
             ->latest('id')->get();
@@ -63,12 +63,14 @@ class TrainingController extends Controller
                 'id' => $n->id,
                 'employee' => $n->user?->name,
                 'employee_code' => $n->user?->employee_code,
+                'email' => $n->user?->email,
+                'phone' => $n->user?->phone,
                 'department' => $n->user?->department?->name,
                 'nominated_by' => $n->nominator?->name,
                 'status' => $n->status,
                 'rejection_reason' => $n->rejection_reason,
                 'expense_status' => $n->expense?->status_label,
-                'can_decide' => $manages && (int) $n->user_id !== (int) $user->id,
+                'can_decide' => $manages && ! $user->isBarredFromOwnRequest($n->user_id),
                 'can_withdraw' => $n->status === 'pending' && (int) $n->nominated_by === (int) $user->id,
             ]),
             'employees' => $course->status === 'open' ? $this->targets($user)->whereNotIn('id', $active)->orderBy('name')->get(['id', 'name', 'employee_code']) : [],
@@ -154,7 +156,7 @@ class TrainingController extends Controller
     private function decide(Request $request, TrainingNomination $nomination, callable $action, string $done): RedirectResponse
     {
         $actor = $request->user();
-        abort_if((int) $nomination->user_id === (int) $actor->id, 403, 'لا يمكنك البت في ترشيحك');
+        abort_if($actor->isBarredFromOwnRequest($nomination->user_id), 403, 'لا يمكنك البت في ترشيحك');
         if ($error = $action($nomination, $actor)) {
             return back()->with('error', $error);
         }
@@ -218,5 +220,10 @@ class TrainingController extends Controller
     public function bulkApprove(Request $request, TrainingService $training): \Illuminate\Http\RedirectResponse
     {
         return $this->bulkApproveEach($request, TrainingNomination::class, fn (TrainingNomination $row) => $this->approve($request, $row, $training));
+    }
+
+    public function bulkReject(Request $request, TrainingService $training): \Illuminate\Http\RedirectResponse
+    {
+        return $this->bulkApproveEach($request, TrainingNomination::class, fn (TrainingNomination $row) => $this->reject($request, $row, $training), done_label: 'تم رفض');
     }
 }

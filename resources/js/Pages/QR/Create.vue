@@ -364,7 +364,7 @@ function submit() {
                 cols="12"
                 md="6"
               >
-                <VFileInput
+                <AppFileInput
                   v-model="form.logo"
                   label="الشعار (اختياري)"
                   accept=".png,.jpg,.jpeg,.svg"

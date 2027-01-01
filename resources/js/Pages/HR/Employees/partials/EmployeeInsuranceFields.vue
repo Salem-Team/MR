@@ -52,7 +52,7 @@ defineProps<{
   </VCol>
   <template v-if="form.medical_insured">
     <VCol cols="12" md="6">
-      <VSelect
+      <AppSelect
         v-model="form.medical_plan_id"
         :items="medicalPlans"
         item-title="name"

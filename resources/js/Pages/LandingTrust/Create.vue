@@ -57,7 +57,7 @@ const selectedLogoPreview = computed(() => {
             :hint="form.show_name ? 'سيظهر الاسم أسفل الشعار بشكل احترافي.' : 'سيظهر الشعار/الأيقونة فقط بدون الاسم.'"
             persistent-hint
           />
-          <VFileInput
+          <AppFileInput
             accept="image/png,image/jpeg,image/webp,image/svg+xml"
             label="لوجو الشركة (اختياري)"
             density="comfortable"

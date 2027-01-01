@@ -34,6 +34,8 @@ class StockMovementController extends Controller
             'toWarehouse:id,name',
             'user:id,name',
             'client:id,name',
+            'project:id,name',
+            'costCenter:id,code,name',
         ])
             ->orderByDesc('movement_date')
             ->orderByDesc('id');
@@ -48,6 +50,8 @@ class StockMovementController extends Controller
                 'number' => $m->number,
                 'client' => $m->client ? ['id' => $m->client->id, 'name' => $m->client->name] : null,
                 'type' => $m->type,
+                'project' => $m->project?->name,
+                'cost_center' => $m->costCenter?->name ?? $m->cost_center,
                 'type_label' => StockMovement::typeLabels()[$m->type] ?? $m->type,
                 'quantity' => $m->quantity,
                 'previous_quantity' => $m->previous_quantity,
@@ -69,7 +73,9 @@ class StockMovementController extends Controller
             'warehouses' => $warehouses,
             'typeLabels' => StockMovement::typeLabels(),
             'clients' => Client::orderBy('name')->get(['id', 'name']),
-            'filters' => $request->only(['client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
+            'projects' => self::accessibleProjects($request->user())->orderBy('name')->get(['id', 'name']),
+            'costCenters' => CostCenter::options()->values(),
+            'filters' => $request->only(['project_id', 'cost_center_id', 'client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
         ]);
     }
 
@@ -81,6 +87,12 @@ class StockMovementController extends Controller
         }
         if ($request->filled('client_id')) {
             $query->where('client_id', $request->client_id);
+        }
+        if ($request->filled('project_id')) {
+            $query->where('project_id', $request->project_id);
+        }
+        if ($request->filled('cost_center_id')) {
+            $query->where('cost_center_id', $request->cost_center_id);
         }
         if ($request->filled('item_id')) {
             $query->where('item_id', $request->item_id);
@@ -189,14 +201,15 @@ class StockMovementController extends Controller
         $warehouseId = $validated['warehouse_id'] ?? $item->warehouse_id;
         $notes = $validated['notes'] ?? '';
 
-        // المشروع اختياري وللصرف فقط؛ يُفحص قبل أي تغيير في المخزون
-        $projectId = $validated['type'] === 'out' ? ($validated['project_id'] ?? null) : null;
+        // المشروع اختياري للإدخال والصرف؛ يُفحص قبل أي تغيير في المخزون
+        $projectId = in_array($validated['type'], ['in', 'out'], true) ? ($validated['project_id'] ?? null) : null;
         if ($projectId) {
             $project = self::accessibleProjects(auth()->user())->find($projectId);
             if (! $project) {
                 throw ValidationException::withMessages(['project_id' => 'المشروع غير موجود أو لا تملك صلاحية الوصول إليه.']);
             }
-            if ((int) $project->client_id !== (int) ($validated['client_id'] ?? 0)) {
+            // الإدخال لا يشترط عميلاً، لكن لو أُرسل يجب أن يطابق
+            if (($validated['type'] === 'out' || ! empty($validated['client_id'])) && (int) $project->client_id !== (int) ($validated['client_id'] ?? 0)) {
                 throw ValidationException::withMessages(['project_id' => 'المشروع لا يخص العميل المختار.']);
             }
         }
@@ -241,6 +254,10 @@ class StockMovementController extends Controller
                     $item->update(['purchase_price' => round($old > 0 ? ($had * $old + $qty * $price) / ($had + $qty) : $price, 2)]);
                 } else {
                     app(\App\Services\Finance\InventoryPostingService::class)->postAdjustment($movement, $item);
+                }
+                // بعد القيد: الاستلام لا يُحسب مرتجع تكلفة على مركز المشروع
+                if ($projectId) {
+                    $movement->update(['project_id' => $projectId]);
                 }
             } elseif ($validated['type'] === 'out') {
                 $movement = $this->warehouseService->removeStock($item, (int) $validated['quantity'], $warehouseId, $notes, $validated['client_id'] ?? null, $projectId, $center?->id);

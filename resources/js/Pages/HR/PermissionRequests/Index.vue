@@ -28,7 +28,9 @@ const props = defineProps<{
 }>()
 
 const headers = [
+  { title: 'الكود', key: 'employee_code', sortable: false },
   { title: 'الموظف', key: 'user' },
+  { title: 'الموبايل', key: 'phone', sortable: false },
   { title: 'نوع الإذن', key: 'type' },
   { title: 'العنوان', key: 'title' },
   { title: 'الفترة', key: 'period' },
@@ -426,6 +428,8 @@ const approvableIds = computed<number[]>(() => can('hr.permission_requests.appro
                     <div class="text-caption text-disabled">
                       {{ item.user?.employee_code || '' }}
                     </div>
+                    <div v-if="item.user?.email" class="text-caption text-medium-emphasis text-truncate">{{ item.user.email }}</div>
+                    <div v-if="item.user?.phone" class="text-caption text-medium-emphasis"><bdi dir="ltr">{{ item.user.phone }}</bdi></div>
                   </div>
                 </div>
                 <VChip
@@ -530,6 +534,12 @@ const approvableIds = computed<number[]>(() => can('hr.permission_requests.appro
           @update:options="updateOptions"
         >
           <!-- User -->
+          <template #item.employee_code="{ item }">
+            <span class="text-no-wrap">{{ item.user?.employee_code || '—' }}</span>
+          </template>
+          <template #item.phone="{ item }">
+            <bdi dir="ltr" class="text-no-wrap">{{ item.user?.phone || '—' }}</bdi>
+          </template>
           <template #item.user="{ item }">
             <div class="d-flex align-center py-2">
               <VAvatar
@@ -543,7 +553,7 @@ const approvableIds = computed<number[]>(() => can('hr.permission_requests.appro
               </VAvatar>
               <div class="d-flex flex-column">
                 <span class="text-body-1 font-weight-medium text-high-emphasis">{{ item.user?.name || '-' }}</span>
-                <span class="text-caption text-medium-emphasis">كود: {{ item.user?.employee_code || 'N/A' }}</span>
+                <span class="text-caption text-medium-emphasis">{{ item.user?.email }}</span>
               </div>
             </div>
           </template>

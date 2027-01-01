@@ -15,13 +15,18 @@ const props = defineProps<{
   costCenters: Array<{ id: number; code: string; name: string }>
 }>()
 
+// تعبئة مسبقة من الرابط (زر «صرف للمشروع» في أمر التوريد)
+const query = new URLSearchParams(window.location.search)
+const fromQuery = (key: string) => Number(query.get(key)) || null
+const startProject = props.projects.find(p => p.id === fromQuery('project_id'))
+
 const form = useForm({
-  type: ['in', 'out'].includes(new URLSearchParams(window.location.search).get('type') || '') ? new URLSearchParams(window.location.search).get('type')! : 'in',
-  item_id: null as number | null,
+  type: ['in', 'out'].includes(query.get('type') || '') ? query.get('type')! : 'in',
+  item_id: fromQuery('item_id'),
   quantity: 1,
-  warehouse_id: null as number | null,
-  client_id: null as number | null,
-  project_id: null as number | null,
+  warehouse_id: fromQuery('warehouse_id'),
+  client_id: startProject?.client_id ?? null,
+  project_id: startProject?.id ?? null,
   cost_center_id: null as number | null,
   notes: '',
   supplier_id: null as number | null,
@@ -39,7 +44,7 @@ const supplierOptions = (props.suppliers || []).map(s => ({ title: s.name, value
 const clientOptions = (props.clients || []).map(c => ({ title: c.name, value: c.id }))
 const costCenterOptions = props.costCenters.map(c => ({ title: `${c.code} - ${c.name}`, value: c.id }))
 const projectOptions = computed(() => (props.projects || [])
-  .filter(p => !form.client_id || p.client_id === form.client_id)
+  .filter(p => form.type === 'in' || !form.client_id || p.client_id === form.client_id)
   .map(p => ({ title: p.name, value: p.id })))
 
 // الصرف من مخزن مشروع يملأ العميل والمشروع ما لم يختر المستخدم غيرهما
@@ -59,6 +64,9 @@ watch(() => [form.type, form.project_id], () => {
 })
 
 watch(() => form.type, type => {
+  // الإدخال لا يحمل عميلاً
+  if (type === 'in')
+    form.client_id = null
   if (type !== 'in') {
     form.supplier_id = null
     form.unit_price = null
@@ -66,7 +74,7 @@ watch(() => form.type, type => {
 })
 
 watch(() => form.project_id, id => {
-  if (id && !form.client_id)
+  if (id && !form.client_id && form.type === 'out')
     form.client_id = props.projects.find(p => p.id === id)?.client_id ?? null
 })
 
@@ -120,7 +128,7 @@ watch(() => form.client_id, () => {
         />
       </VCol>
 
-      <VCol v-if="form.type === 'out' && projects?.length" cols="12" md="6">
+      <VCol v-if="['in', 'out'].includes(form.type) && projects?.length" cols="12" md="6">
         <AppSelect
           v-model="form.project_id"
           :items="projectOptions"

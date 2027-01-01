@@ -1318,7 +1318,7 @@ function onVis() {
               </div>
             </div>
           </VSheet>
-          <VTextField
+          <AppTextField
             v-model="pendingCaption"
             label="تعليق (اختياري)"
             variant="outlined"

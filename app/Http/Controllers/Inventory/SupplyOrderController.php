@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClientActivity;
+use App\Models\Finance\CostCenter;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplyOrder;
@@ -43,8 +44,16 @@ class SupplyOrderController extends Controller
                     ->orWhereHas('client', fn ($c) => $c->where('name', 'like', "%{$s}%"))
                     ->orWhereHas('supplier', fn ($c) => $c->where('name', 'like', "%{$s}%")));
             })
-            ->latest('id')->paginate($this->perPage($request, 15), ['*'], 'orders_page')->withQueryString()
-            ->through(fn (SupplyOrder $o) => [
+            ->latest('id')->paginate($this->perPage($request, 15), ['*'], 'orders_page')->withQueryString();
+
+        // ما دخل المخزن فعلاً من كل أمر مستلم، لزر «صرف للمشروع»
+        $receipts = $request->user()->can('warehouses.movements.create') && $request->user()->can('warehouses.main.view')
+            ? StockMovement::with('item:id,name')->where('reference_type', SupplyOrder::class)->whereIn('reference_id', $orders->pluck('id'))->get()->groupBy('reference_id')
+            : collect();
+
+        $orders->through(fn (SupplyOrder $o) => [
+                'receipts' => $receipts->get($o->id, collect())->map(fn (StockMovement $m) => ['id' => $m->id, 'item' => $m->item?->name,
+                    'item_id' => $m->item_id, 'warehouse_id' => $m->warehouse_id, 'project_id' => $m->project_id])->values(),
                 'id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'notes' => $o->notes,
                 'client' => $o->client?->name, 'client_id' => $o->client_id, 'project_id' => $o->project_id, 'supplier_id' => $o->supplier_id, 'supplier' => $o->supplier?->name,
                 'materials_count' => $o->materials_count, 'requested_at' => $o->requested_at?->toDateString(),
@@ -109,7 +118,7 @@ class SupplyOrderController extends Controller
         $supplyOrder->update($data);
         if ($changesProject) {
             StockMovement::query()->where('reference_type', SupplyOrder::class)->where('reference_id', $supplyOrder->id)
-                ->update(['project_id' => $supplyOrder->project_id]);
+                ->update(['project_id' => $supplyOrder->project_id, 'cost_center_id' => CostCenter::idForProject($supplyOrder->project_id)]);
         }
 
         return back()->with('success', 'تم تحديث أمر التوريد');

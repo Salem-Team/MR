@@ -166,7 +166,7 @@ const labelId = useId()
     <label
       v-if="fieldProps.label"
       :id="labelId"
-      class="mb-1 text-body-2 d-block"
+      class="mb-1 text-body-2 lh-15 d-block"
     ><RequiredLabel :text="fieldProps.label" /></label>
 
     <VInput

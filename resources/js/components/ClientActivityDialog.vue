@@ -28,11 +28,11 @@ function save() {
   <VDialog v-model="open" max-width="520">
     <VCard title="تسجيل نشاط">
       <VCardText>
-        <VSelect v-model="form.type" :items="activityTypes ?? []" label="نوع النشاط *" :error-messages="form.errors.type" class="mb-3" />
-        <VTextarea v-model="form.note" label="الملاحظة *" rows="3" maxlength="2000" :error-messages="form.errors.note" class="mb-3" />
+        <AppSelect v-model="form.type" :items="activityTypes ?? []" label="نوع النشاط *" :error-messages="form.errors.type" class="mb-3" />
+        <AppTextarea v-model="form.note" label="الملاحظة *" rows="3" maxlength="2000" :error-messages="form.errors.note" class="mb-3" />
         <AppDateTimePicker v-model="form.follow_up_at" label="موعد المتابعة القادم (اختياري)" clearable :error-messages="form.errors.follow_up_at" class="mb-3" />
-        <VSelect v-model="form.lead_status_id" :items="statuses" item-title="label" item-value="id" label="تغيير مرحلة المتابعة (اختياري)" clearable :error-messages="form.errors.lead_status_id" />
-        <VSelect v-if="subStatuses.length" v-model="form.lead_sub_status_id" :items="subStatuses" item-title="name" item-value="id" label="الحالة الفرعية (اختياري)" clearable :error-messages="form.errors.lead_sub_status_id" class="mt-3" />
+        <AppSelect v-model="form.lead_status_id" :items="statuses" item-title="label" item-value="id" label="تغيير مرحلة المتابعة (اختياري)" clearable :error-messages="form.errors.lead_status_id" />
+        <AppSelect v-if="subStatuses.length" v-model="form.lead_sub_status_id" :items="subStatuses" item-title="name" item-value="id" label="الحالة الفرعية (اختياري)" clearable :error-messages="form.errors.lead_sub_status_id" class="mt-3" />
         <AppCombobox v-if="isLost" v-model="form.loss_reason" :items="lossReasons ?? []" label="سبب الخسارة *" :error-messages="form.errors.loss_reason" class="mt-3" />
       </VCardText>
       <VCardActions>

@@ -107,7 +107,7 @@ function submit() {
             <VCardText class="pa-6">
               <VRow>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.name"
                     :label="`${t('hr.shifts.nameLabel')} *`"
                     variant="outlined"
@@ -118,7 +118,7 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.name_ar"
                     :label="t('hr.shifts.nameArLabel')"
                     variant="outlined"
@@ -128,7 +128,7 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VSelect
+                  <AppSelect
                     v-model="form.shift_type"
                     :items="shiftTypeOptions"
                     :label="`${t('hr.shifts.typeLabel')} *`"
@@ -140,7 +140,7 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model="form.color"
                     :label="t('hr.shifts.colorLabel')"
                     type="color"
@@ -188,7 +188,7 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model.number="form.duration_minutes"
                     :label="t('hr.shifts.duration')"
                     type="number"
@@ -225,7 +225,7 @@ function submit() {
                   />
                 </VCol>
                 <VCol cols="12" md="6">
-                  <VTextField
+                  <AppTextField
                     v-model.number="form.break_duration_minutes"
                     :label="t('hr.shifts.breakDuration')"
                     type="number"
@@ -249,7 +249,7 @@ function submit() {
             </VCardTitle>
             <VDivider />
             <VCardText class="pa-6">
-              <VSelect
+              <AppSelect
                 v-model="form.working_days"
                 :items="dayOptions"
                 :label="t('hr.shifts.workingDays')"
@@ -262,7 +262,7 @@ function submit() {
                 class="mb-6"
               />
 
-              <VTextarea
+              <AppTextarea
                 v-model="form.description"
                 :label="t('Description')"
                 variant="outlined"

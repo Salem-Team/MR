@@ -1012,7 +1012,7 @@ async function activateContract() {
           رفع وثيقة تعاقدية
         </VCardTitle>
         <VCardText class="pa-6">
-          <VFileInput
+          <AppFileInput
             v-model="attachmentUploadForm.file"
             label="اختر ملف الوثيقة *"
             variant="outlined"

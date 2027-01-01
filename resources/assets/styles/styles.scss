@@ -21,6 +21,11 @@ html[data-theme="dark"] {
   color-scheme: dark;
 }
 
+/* اختيار عدد الصفوف أسفل جداول Vuetify ملغى في كل المشروع */
+.v-data-table-footer__items-per-page {
+  display: none !important;
+}
+
 /* Base canvas: canonical --bg / --text (synced from JS + design tokens) — fixes invalid rgb(var(--v-theme-*)) cascades */
 html {
   background-color: var(--bg);

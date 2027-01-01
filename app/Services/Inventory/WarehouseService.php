@@ -46,11 +46,9 @@ class WarehouseService
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('الكمية يجب أن تكون أكبر من صفر');
         }
-        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
-            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
-        }
 
         return DB::transaction(function () use ($item, $quantity, $warehouseId, $notes, $clientId, $projectId, $costCenterId) {
+            $this->lockStock($item, $quantity);
             $previous = $item->quantity;
             $item->decrement('quantity', $quantity);
             $item->refresh();
@@ -83,6 +81,16 @@ class WarehouseService
         });
     }
 
+    /** يقفل صف الصنف ويفحص رصيده الحالي: الفحص على نسخة قديمة يسمح بالصرف مرتين. */
+    private function lockStock(InventoryItem $item, int $quantity): void
+    {
+        $item->quantity = InventoryItem::withTrashed()->whereKey($item->id)->lockForUpdate()->value('quantity');
+        $item->syncOriginalAttribute('quantity');
+        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
+            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
+        }
+    }
+
     /**
      * Transfer stock between warehouses (or same item between locations).
      */
@@ -96,11 +104,9 @@ class WarehouseService
         }
 
         $item = InventoryItem::where('id', $itemId)->where('warehouse_id', $fromWarehouseId)->firstOrFail();
-        if ($item->quantity < $quantity && ! \App\Models\ModuleSetting::get('inventory.allow_negative_stock', false)) {
-            throw new \InvalidArgumentException('الكمية المتاحة غير كافية. المتاح: '.$item->quantity);
-        }
 
         return DB::transaction(function () use ($item, $fromWarehouseId, $toWarehouseId, $quantity, $notes) {
+            $this->lockStock($item, $quantity);
             $item->decrement('quantity', $quantity);
             $item->refresh();
             $prevQty = $item->quantity + $quantity;
@@ -172,11 +178,13 @@ class WarehouseService
     public function createItem(array $data, array $allocations, bool &$existed = false): InventoryItem
     {
         return DB::transaction(function () use ($data, $allocations, &$existed) {
-            // نفس المنتج (اسم/فئة/وحدة) في المخزن يُضاف رصيده على صفه بدل صف مكرر.
-            $first = $allocations[0]['warehouse_id'] ? InventoryItem::query()
-                ->where('warehouse_id', $allocations[0]['warehouse_id'])
-                ->where('name', $data['name'])->where('category', $data['category'])->where('unit', $data['unit'] ?? null)
-                ->orderBy('id')->first() : null;
+            // نفس المنتج (اسم/فئة/وحدة) يُضاف رصيده على صفه بدل صف مكرر، حتى لو اختلفت الهمزة أو المسافات.
+            $same = $allocations[0]['warehouse_id'] ? $this->matchingRows($data) : collect();
+            if ($known = $same->first()) {
+                // الصف الجديد في مخزن آخر يأخذ نفس الكتابة المسجلة ليبقى منتجًا واحدًا
+                $data = array_merge($data, $known->only(['name', 'category', 'unit']));
+            }
+            $first = $same->firstWhere('warehouse_id', $allocations[0]['warehouse_id']);
             if ($first) {
                 $existed = true;
                 // تُملأ البيانات الفارغة فقط؛ لا نغيّر بيانات مسجلة.
@@ -219,5 +227,22 @@ class WarehouseService
             return $this->removeStock($item, abs($diff), $warehouseId, $notes ?: 'تسوية جرد');
         }
         throw new \InvalidArgumentException('لا يوجد فرق في الكمية');
+    }
+
+    /** صفوف نفس المنتج مع تجاهل الفروق الشكلية؛ الوحدة الفارغة تأخذ الوحدة المسجلة إن كانت واحدة فقط. */
+    public function matchingRows(array $data): \Illuminate\Support\Collection
+    {
+        $key = fn (?string $v): string => mb_strtolower(trim(preg_replace(
+            ['/[\x{064B}-\x{0652}\x{0640}]/u', '/[أإآ]/u', '/[\s\x{00A0}]+/u'], ['', 'ا', ' '], (string) $v
+        )));
+        // shortcut: يقارن كل الأصناف في PHP؛ لو وصلت لآلاف الأصناف يُخزَّن المفتاح في عمود مفهرس
+        $rows = InventoryItem::query()->orderBy('id')->get()
+            ->filter(fn ($i) => $key($i->name) === $key($data['name']) && $key($i->category) === $key($data['category']));
+        $unit = $key($data['unit'] ?? null);
+        if ($unit === '' && $rows->map(fn ($i) => $key($i->unit))->unique()->count() === 1) {
+            return $rows->values();
+        }
+
+        return $rows->filter(fn ($i) => $key($i->unit) === $unit)->values();
     }
 }
