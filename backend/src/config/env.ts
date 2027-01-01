@@ -74,12 +74,18 @@ function loadWeb() {
     /** For the attendance map. The browser gets it, as map tokens are meant to be. */
     mapboxToken: process.env.MAPBOX_ACCESS_TOKEN ?? '',
     appName: process.env.APP_NAME || process.env.ROOTK_TENANT_DISPLAY_NAME || 'Default Company',
-    /** The public half of the browser-notification keys: browsers need it to subscribe. */
-    pushKey: process.env.VAPID_PUBLIC_KEY ?? '',
+    /** Keys of browser notifications. Without them here, the file that Laravel's command made is read. */
+    push: { publicKey: (process.env.VAPID_PUBLIC_KEY ?? '').trim(), privateKey: (process.env.VAPID_PRIVATE_KEY ?? '').trim(), subject: (process.env.VAPID_SUBJECT ?? '').trim() },
     passwordConfirmedSeconds: number('AUTH_PASSWORD_TIMEOUT', 10_800),
     inviteHours: number('INVITE_EXPIRY_HOURS', 168),
     securityRows: Math.max(10, Math.min(200, number('USER_SECURITY_ACTIVITY_LIMIT', 80))),
-    observability: { enabled: flag('OBSERVABILITY_ENABLED', true), alerts: flag('OBSERVABILITY_ALERTS_ENABLED', true), errorsPerMinute: number('OBSERVABILITY_ALERT_ERROR_RATE', 10) },
+    observability: {
+      enabled: flag('OBSERVABILITY_ENABLED', true), alerts: flag('OBSERVABILITY_ALERTS_ENABLED', true), errorsPerMinute: number('OBSERVABILITY_ALERT_ERROR_RATE', 10),
+      failedLogins: number('OBSERVABILITY_FAILED_LOGIN_ALERT_THRESHOLD', 5), failedLoginMinutes: number('OBSERVABILITY_FAILED_LOGIN_WINDOW_MINUTES', 15),
+      email: flag('OBSERVABILITY_ALERT_EMAIL_ENABLED', false) ? secret('ALERT_EMAIL') : undefined,
+      telegram: flag('OBSERVABILITY_ALERT_TELEGRAM_ENABLED', false) && secret('TELEGRAM_ALERT_BOT_TOKEN') && secret('TELEGRAM_ALERT_CHAT_ID') ? { token: secret('TELEGRAM_ALERT_BOT_TOKEN')!, chat: secret('TELEGRAM_ALERT_CHAT_ID')! } : null,
+      healthUrl: flag('OBSERVABILITY_HEALTH_WATCH_ENABLED', false) ? secret('OBSERVABILITY_HEALTH_WATCH_URL') ?? `${(process.env.APP_URL ?? '').replace(/\/$/, '')}/api/health` : null,
+    },
     lockout: {
       enabled: flag('LOGIN_LOCKOUT_ENABLED', true), maxAttempts: Math.max(1, number('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5)),
       windowSeconds: Math.max(60, number('LOGIN_LOCKOUT_WINDOW_SECONDS', 900)),
@@ -123,6 +129,21 @@ function loadBroadcast() {
   return host ? { id, key, secret, url: `${scheme}://${host}:${process.env[`${name}_PORT`] || 443}` } : null;
 }
 
+const within = (name: string, fallback: number, least: number, most: number) => Math.max(least, Math.min(most, number(name, fallback)));
+/** The timed work. Off unless asked for: with Laravel's own schedule also running, everyone would be reminded twice. */
+function loadSchedule() {
+  const on = flag('SCHEDULER', false);
+  if (on && flag('SELF_HEALING_ENABLED', false)) throw new Error('SELF_HEALING_ENABLED is on in Laravel but not supported by NestJS: it clears caches that only Laravel keeps. Turn it off to use SCHEDULER');
+  return {
+    on, appUrl: (process.env.APP_URL ?? 'http://localhost').replace(/\/$/, ''),
+    companyUrl: { scheme: process.env.PLATFORM_URL_SCHEME || 'https', port: process.env.PLATFORM_URL_PORT ?? '' },
+    eventMinutes: within('CALENDAR_REMINDER_MINUTES_BEFORE', 15, 5, 120), eventWindow: within('CALENDAR_REMINDER_WINDOW_MINUTES', 8, 2, 30),
+    renewalDays: Math.max(0, number('DOCUMENT_RENEWAL_REMIND_DAYS_BEFORE', 7)),
+    figureDays: Math.max(30, number('DASHBOARD_ROLLUP_HISTORY_DAYS', 120)), metricDays: Math.max(30, number('DASHBOARD_DAILY_METRICS_HISTORY_DAYS', 120)),
+    backup: { path: process.env.BACKUP_PATH ? resolve(process.env.LARAVEL_PATH || resolve(__dirname, '../../../..'), process.env.BACKUP_PATH) : null, days: number('BACKUP_RETAIN_DAYS', 14) },
+  };
+}
+
 export function loadEnv() {
   // Off in Laravel by default and not ported yet: starting without them would silently drop a protection.
   const on = (name: string, off: string[]) => !off.includes((process.env[name] ?? '').toLowerCase());
@@ -148,6 +169,7 @@ export function loadEnv() {
     attachmentsDisk: process.env.PROJECT_ATTACHMENTS_DISK || 'local',
     broadcast: loadBroadcast(),
     mail: loadMail(),
+    schedule: loadSchedule(),
     pdf: { enabled: flag('EXPORT_CHROMIUM_PDF', true), binary: process.env.EXPORT_CHROMIUM_BINARY ?? '', timeout: number('EXPORT_CHROMIUM_TIMEOUT', 60) },
     /** With it on, Laravel tells browsers to keep no page. */
     debug: flag('APP_DEBUG', false),

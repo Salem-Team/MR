@@ -1,0 +1,15 @@
+-- Run on the dashboard's database: rows whose day is today, so that every reminder has something to say.
+update tasks set due_date = current_date - 1 where id = 201; update tasks set due_date = current_date - 2 where id = 401; update tasks set due_date = current_date, assigned_to = 243 where id = 410;
+update tasks set due_date = current_date + 1, assigned_to = 9 where id = 411; update tasks set due_date = current_date + 1, assigned_to = 112 where id = 202;
+update projects set renewal_reminder_date = current_date, renewal_note = 'راجع العقد' where id = 401; update projects set renewal_reminder_date = current_date - 3 where id = 402; update projects set renewal_reminder_date = current_date + 1 where id = 403;
+update client_documents set renew_at = null, tenant_id = 1;
+update client_documents set renew_at = current_date + 7, renewal_title = 'رخصة' where id = (select min(id) from client_documents); update client_documents set renew_at = current_date where id = (select max(id) from client_documents);
+update client_files set renewal_date = current_date, renewal_title = null where id = 301; update client_files set renewal_date = current_date + 7, renewal_title = '', client_id = null where id = 302; update client_files set renewal_date = current_date + 3 where id = 304;
+update users set notification_preferences = '{"mute":["document_renewal"]}' where id = 202;
+insert into calendar_events (id, tenant_id, title, type, start_date, end_date, user_id, attendees, created_at, updated_at) select 900 + n, 1, 'موعد ' || n, 'meeting', starts, ends, 111, '[112, 9, 111, "243"]', now(), now()
+  from (values (1, now() at time zone 'Africa/Cairo' + interval '15 minutes', now() at time zone 'Africa/Cairo' + interval '1 hour'), (2, now() at time zone 'Africa/Cairo' + interval '40 minutes', now() at time zone 'Africa/Cairo' + interval '1 hour'),
+  (3, now() at time zone 'Africa/Cairo' - interval '3 hours', now() at time zone 'Africa/Cairo' - interval '2 hours'), (4, now() at time zone 'Africa/Cairo' - interval '9 hours', now() at time zone 'Africa/Cairo' - interval '8 hours'),
+  (5, now() at time zone 'Africa/Cairo' - interval '10 hours', now() at time zone 'Africa/Cairo' - interval '9 hours'), (6, now() at time zone 'Africa/Cairo' - interval '12 hours', now() at time zone 'Africa/Cairo' - interval '11 hours'), (7, now() at time zone 'Africa/Cairo' - interval '90 hours', now() at time zone 'Africa/Cairo' - interval '80 hours')) as e(n, starts, ends);
+insert into audit_logs (model_type, model_id, action, user_id, created_at, updated_at) select 'auth', 0, 'login_failed', null, now() at time zone 'Africa/Cairo', now() at time zone 'Africa/Cairo' from generate_series(1, 6);
+update permissions set name = 'old name' where slug = 'clients.view'; delete from role_permission where role_id = 10 and permission_id in (select id from permissions where slug like 'finance.%'); update permissions set is_active = false where slug = 'hr.view';
+update tenant_work_counters set tasks_total = 99;

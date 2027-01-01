@@ -38,6 +38,16 @@ interface RegistryRow { slug: string; name: string; database: string; modules: s
 export class Tenancy {
   constructor(@Inject(ENV) private readonly env: Env, private readonly databases: Databases) {}
 
+  main = () => ({ company: null, db: this.databases.open(), origin: this.env.schedule.appUrl });
+  /** The main install and every open company, for work that nobody asks for from a screen. */
+  async all(): Promise<{ company: Company | null; db: PrismaClient; origin: string }[]> {
+    const { platform, schedule: { companyUrl: { scheme, port } } } = this.env;
+    if (!platform) return [this.main()];
+    const rows = await this.databases.registry().$queryRaw<(RegistryRow & { domain: string | null })[]>`
+      select slug, name, database, modules, domain from platform_tenants where status = 'active' and not coalesce(ends_at < (now() at time zone ${this.env.timezone})::date, false) order by id`;
+    return [this.main(), ...rows.map(({ slug, name, database, modules, domain }) => ({ company: { slug, name, modules }, db: this.databases.open(database), origin: `${scheme}://${domain || `${slug}.${platform.apex}`}${port && `:${port}`}` }))];
+  }
+
   /** The company behind a host, or null when Laravel must answer: admin panel, unknown host, closed or expired company. */
   async resolve(hostname: string): Promise<{ company: Company | null; db: PrismaClient } | null> {
     const { platform, defaultHosts } = this.env;

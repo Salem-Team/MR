@@ -8,6 +8,7 @@
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node --enable-source-maps dist/src/main.js",
+    "job": "node --enable-source-maps dist/src/job.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test",
     "test": "npm run build && node --test --enable-source-maps \"dist/test/**/*.test.js\"",
@@ -63,6 +64,7 @@
     "rxjs": "^7.8.2",
     "sharp": "^0.35.6",
     "unpdf": "^3.1.1",
+    "web-push": "^4.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -72,6 +74,7 @@
     "@types/node": "^22.20.8",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9.39.5",
     "jsqr": "^1.4.0",
     "prisma": "^6.19.3",

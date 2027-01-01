@@ -1,444 +1,2212 @@
-[
-    "leads.view",
-    "clients.create",
-    "clients.view",
-    "clients.edit",
-    "clients.delete",
-    "clients.export",
-    "clients.copy_portal_credentials",
-    "clients.history.view",
-    "clients.own_only",
-    "clients.profile.hidden",
-    "clients.boq.view",
-    "clients.boq.edit",
-    "clients.boq.guide",
-    "clients.boq.columns.add",
-    "clients.boq.columns.edit",
-    "clients.boq.columns.delete",
-    "clients.boq.guide.columns.add",
-    "clients.boq.guide.columns.edit",
-    "clients.boq.guide.columns.delete",
-    "clients.stage.data.view",
-    "clients.stage.data.act",
-    "clients.stage.data.note",
-    "clients.stage.data.reassign",
-    "clients.stage.data.rewind",
-    "clients.stage.booking.view",
-    "clients.stage.booking.act",
-    "clients.stage.booking.note",
-    "clients.stage.booking.reassign",
-    "clients.stage.booking.rewind",
-    "clients.stage.visit.view",
-    "clients.stage.visit.act",
-    "clients.stage.visit.note",
-    "clients.stage.visit.reassign",
-    "clients.stage.visit.rewind",
-    "clients.stage.design2d.view",
-    "clients.stage.design2d.act",
-    "clients.stage.design2d.note",
-    "clients.stage.design2d.reassign",
-    "clients.stage.design2d.rewind",
-    "clients.stage.meeting.view",
-    "clients.stage.meeting.act",
-    "clients.stage.meeting.note",
-    "clients.stage.meeting.reassign",
-    "clients.stage.meeting.rewind",
-    "clients.stage.price3d.view",
-    "clients.stage.price3d.act",
-    "clients.stage.price3d.note",
-    "clients.stage.price3d.reassign",
-    "clients.stage.price3d.rewind",
-    "clients.stage.design3d.view",
-    "clients.stage.design3d.act",
-    "clients.stage.design3d.note",
-    "clients.stage.design3d.reassign",
-    "clients.stage.design3d.rewind",
-    "clients.stage.shop_drawing.view",
-    "clients.stage.shop_drawing.act",
-    "clients.stage.shop_drawing.note",
-    "clients.stage.shop_drawing.reassign",
-    "clients.stage.shop_drawing.rewind",
-    "clients.stage.materials.view",
-    "clients.stage.materials.act",
-    "clients.stage.materials.note",
-    "clients.stage.materials.reassign",
-    "clients.stage.materials.rewind",
-    "clients.stage.boq_pricing.view",
-    "clients.stage.boq_pricing.act",
-    "clients.stage.boq_pricing.note",
-    "clients.stage.boq_pricing.reassign",
-    "clients.stage.boq_pricing.rewind",
-    "clients.stage.offer.view",
-    "clients.stage.offer.act",
-    "clients.stage.offer.note",
-    "clients.stage.offer.reassign",
-    "clients.stage.offer.rewind",
-    "clients.end_journey",
-    "clients.stages.add",
-    "clients.stages.edit",
-    "clients.stages.delete",
-    "clients.stages.merge",
-    "clients.manage_lead_statuses",
-    "clients.manage_unit_options",
-    "crm.deals.view",
-    "crm.deals.create",
-    "crm.deals.edit",
-    "crm.deals.delete",
-    "work.projects.create",
-    "work.projects.optional_honorarium",
-    "work.projects.view",
-    "work.projects.edit",
-    "work.projects.delete",
-    "work.projects.export",
-    "work.projects.boq_freeze",
-    "work.tasks.create",
-    "work.tasks.view",
-    "work.tasks.edit",
-    "work.tasks.delete",
-    "work.tasks.export",
-    "work.contracts.create",
-    "work.contracts.view",
-    "work.contracts.edit",
-    "work.contracts.delete",
-    "work.contracts.export",
-    "work.timesheets.view",
-    "work.timesheets.create",
-    "work.timesheets.edit",
-    "work.timesheets.delete",
-    "work.timesheets.approve",
-    "work.timesheets.export",
-    "work.roadmap.view",
-    "work.roadmap.create",
-    "work.roadmap.edit",
-    "work.roadmap.delete",
-    "work.roadmap.export",
-    "branches.view",
-    "branches.create",
-    "branches.edit",
-    "branches.delete",
-    "branches.export",
-    "hr.settings.manage",
-    "hr.requests.approve_as_manager",
-    "hr.recruitment.view",
-    "hr.overtime.view",
-    "hr.overtime.approve",
-    "hr.salary_adjustment.view",
-    "hr.salary_adjustment.create",
-    "hr.salary_adjustment.approve",
-    "hr.recruitment.manage",
-    "hr.training.view",
-    "hr.training.manage",
-    "hr.penalties.view",
-    "hr.penalties.manage",
-    "hr.employees.create",
-    "hr.employees.view",
-    "hr.employees.edit",
-    "hr.employees.delete",
-    "hr.employees.export",
-    "hr.employees.copy_credentials",
-    "hr.departments.view",
-    "hr.departments.create",
-    "hr.departments.edit",
-    "hr.departments.delete",
-    "hr.departments.export",
-    "hr.designations.view",
-    "hr.designations.create",
-    "hr.designations.edit",
-    "hr.designations.delete",
-    "hr.designations.export",
-    "hr.shifts.view",
-    "hr.shifts.create",
-    "hr.shifts.edit",
-    "hr.shifts.delete",
-    "hr.shifts.export",
-    "hr.leaves.view",
-    "hr.leaves.view_all",
-    "hr.leaves.create",
-    "hr.leaves.edit",
-    "hr.leaves.approve",
-    "hr.leaves.delete",
-    "hr.leaves.export",
-    "hr.attendance.view",
-    "hr.attendance.view_all",
-    "hr.attendance.checkin",
-    "hr.attendance.create",
-    "hr.attendance.edit",
-    "hr.attendance.export",
-    "hr.salaries.view",
-    "hr.salaries.view_all",
-    "hr.salaries.create",
-    "hr.salaries.edit",
-    "hr.salaries.approve",
-    "hr.salaries.delete",
-    "hr.salaries.export",
-    "hr.permission_requests.view",
-    "hr.permission_requests.view_all",
-    "hr.permission_requests.approve",
-    "hr.short_leave.view",
-    "hr.short_leave.view_all",
-    "hr.short_leave.approve",
-    "hr.salary_advance.view",
-    "hr.salary_advance.view_all",
-    "hr.salary_advance.approve",
-    "hr.appreciations.view",
-    "hr.appreciations.create",
-    "hr.appreciations.edit",
-    "hr.performance.view",
-    "hr.performance.manage",
-    "hr.dashboard.view",
-    "hr.reports.view",
-    "kpis.view",
-    "kpis.create",
-    "kpis.edit",
-    "kpis.delete",
-    "kpis.manage",
-    "finance.figures.hidden",
-    "finance.dashboard.view",
-    "finance.branches.view_all",
-    "finance.cost_centers.view",
-    "finance.cost_centers.create",
-    "finance.cost_centers.edit",
-    "finance.cost_centers.delete",
-    "finance.budgets.view",
-    "finance.budgets.create",
-    "finance.budgets.edit",
-    "finance.budgets.delete",
-    "finance.budgets.approve",
-    "finance.chart_of_accounts.view",
-    "finance.chart_of_accounts.create",
-    "finance.chart_of_accounts.edit",
-    "finance.chart_of_accounts.delete",
-    "finance.journal_entries.view",
-    "finance.journal_entries.create",
-    "finance.journal_entries.edit",
-    "finance.journal_entries.delete",
-    "finance.journal_entries.line_actions",
-    "finance.fiscal_periods.view",
-    "finance.fiscal_periods.create",
-    "finance.fiscal_periods.edit",
-    "finance.fiscal_periods.delete",
-    "finance.fiscal_periods.close",
-    "finance.fiscal_periods.post_closed",
-    "finance.invoices.create",
-    "finance.invoices.view",
-    "finance.invoices.edit",
-    "finance.invoices.delete",
-    "finance.invoices.export",
-    "finance.estimates.view",
-    "finance.estimates.create",
-    "finance.estimates.edit",
-    "finance.estimates.delete",
-    "finance.proposals.view",
-    "finance.proposals.create",
-    "finance.proposals.edit",
-    "finance.proposals.delete",
-    "finance.price_quotes.view",
-    "finance.price_quotes.create",
-    "finance.price_quotes.edit",
-    "finance.price_quotes.delete",
-    "finance.price_quotes.offer3d",
-    "finance.price_quotes.offer3d.sections.add",
-    "finance.price_quotes.offer3d.sections.edit",
-    "finance.price_quotes.offer3d.sections.delete",
-    "finance.government_invoices.view",
-    "finance.government_invoices.create",
-    "finance.government_invoices.edit",
-    "finance.government_invoices.delete",
-    "finance.credit_notes.view",
-    "finance.credit_notes.create",
-    "finance.credit_notes.edit",
-    "finance.credit_notes.delete",
-    "finance.payments.view",
-    "finance.payments.create",
-    "finance.payments.edit",
-    "finance.payments.delete",
-    "finance.payments.approve",
-    "finance.vouchers.view",
-    "finance.vouchers.edit",
-    "finance.supplier_payments.view",
-    "finance.supplier_payments.create",
-    "finance.supplier_payments.delete",
-    "finance.suppliers.view",
-    "finance.suppliers.create",
-    "finance.supplier_invoices.create",
-    "finance.supplier_invoices.delete",
-    "finance.progress_claims.view",
-    "finance.progress_claims.create",
-    "finance.progress_claims.edit",
-    "finance.progress_claims.delete",
-    "finance.progress_claims.approve",
-    "finance.liabilities.view",
-    "finance.liabilities.create",
-    "finance.liabilities.edit",
-    "finance.liabilities.delete",
-    "finance.liabilities.pay",
-    "finance.treasury.view",
-    "finance.treasury.create",
-    "finance.treasury.delete",
-    "finance.cheques.view",
-    "finance.cheques.create",
-    "finance.cheques.edit",
-    "finance.cheques.delete",
-    "finance.bank_instruments.view",
-    "finance.bank_instruments.create",
-    "finance.bank_instruments.edit",
-    "finance.bank_instruments.delete",
-    "finance.bank_accounts.view",
-    "finance.bank_accounts.create",
-    "finance.bank_accounts.edit",
-    "finance.bank_accounts.delete",
-    "finance.expenses.view",
-    "finance.expenses.create",
-    "finance.expenses.edit",
-    "finance.expenses.delete",
-    "finance.expenses.approve",
-    "finance.custodies.view",
-    "finance.custodies.create",
-    "finance.custodies.activate_on_create",
-    "finance.custodies.edit",
-    "finance.custodies.approve",
-    "finance.custodies.delete",
-    "finance.reconciliations.view",
-    "finance.reconciliations.create",
-    "finance.reports.view",
-    "finance.reports.export",
-    "finance.petty_cash.view",
-    "finance.petty_cash.create",
-    "finance.petty_cash.edit",
-    "finance.petty_cash.delete",
-    "finance.petty_cash.approve",
-    "finance.client_files.view",
-    "finance.client_files.create",
-    "finance.client_files.edit",
-    "finance.client_files.delete",
-    "finance.client_files.set_honorarium",
-    "inventory.items.create",
-    "inventory.items.view",
-    "inventory.items.edit",
-    "inventory.items.delete",
-    "warehouses.main.view",
-    "warehouses.main.create",
-    "warehouses.main.edit",
-    "warehouses.main.delete",
-    "warehouses.items.view",
-    "warehouses.items.create",
-    "warehouses.items.edit",
-    "warehouses.items.delete",
-    "warehouses.movements.view",
-    "warehouses.movements.create",
-    "warehouses.transfers.view",
-    "warehouses.transfers.create",
-    "warehouses.damage.view",
-    "warehouses.damage.create",
-    "warehouses.damage.approve",
-    "warehouses.count.view",
-    "warehouses.count.create",
-    "warehouses.count.approve",
-    "warehouses.suppliers.view",
-    "warehouses.suppliers.create",
-    "warehouses.suppliers.edit",
-    "warehouses.suppliers.delete",
-    "warehouses.supply_orders.view",
-    "warehouses.supply_orders.edit",
-    "warehouses.supply_orders.delete",
-    "warehouses.reports.view",
-    "warehouses.reports.export",
-    "assets.main.view",
-    "assets.main.create",
-    "assets.main.edit",
-    "assets.main.delete",
-    "assets.main.assign",
-    "assets.main.depreciate",
-    "transport.vehicles.view",
-    "transport.vehicles.create",
-    "transport.vehicles.edit",
-    "transport.vehicles.delete",
-    "transport.trips.view",
-    "transport.trips.create",
-    "transport.trips.edit",
-    "transport.trips.delete",
-    "calendar.view",
-    "calendar.create",
-    "calendar.edit",
-    "calendar.delete",
-    "tickets.view",
-    "tickets.view_all",
-    "tickets.create",
-    "tickets.edit",
-    "tickets.delete",
-    "tickets.export",
-    "qr.view",
-    "qr.create",
-    "qr.edit",
-    "qr.delete",
-    "qr.export",
-    "reports.view",
-    "reports.export",
-    "settings.roles.view",
-    "settings.roles.create",
-    "settings.roles.edit",
-    "settings.roles.delete",
-    "settings.roles.manage",
-    "settings.permissions.view",
-    "settings.permissions.manage",
-    "settings.system.view",
-    "settings.system.edit",
-    "settings.trash.restore",
-    "settings.ai_brain.view",
-    "users.view",
-    "users.create",
-    "users.edit",
-    "users.delete",
-    "users.export",
-    "audit_logs.view",
-    "dashboard.view",
-    "notifications.view",
-    "api.health.sensitive",
-    "landing.content.view",
-    "landing.contacts.view",
-    "landing.contacts.edit",
-    "landing.contacts.delete",
-    "landing.trusted.view",
-    "landing.trusted.create",
-    "landing.trusted.edit",
-    "landing.trusted.delete",
-    "landing.footer.view",
-    "landing.footer.edit",
-    "landing.stats.view",
-    "landing.stats.edit",
-    "landing.stats.create",
-    "landing.stats.delete",
-    "landing.about.view",
-    "landing.about.edit",
-    "landing.about.create",
-    "landing.about.delete",
-    "site.contact_infos.view",
-    "site.contact_infos.create",
-    "site.contact_infos.edit",
-    "site.contact_infos.delete",
-    "site.services.view",
-    "site.services.create",
-    "site.services.edit",
-    "site.services.delete",
-    "site.resource_articles.view",
-    "site.resource_articles.create",
-    "site.resource_articles.edit",
-    "site.resource_articles.delete",
-    "site.blog_settings.edit",
-    "site.article_leads.view",
-    "site.article_leads.delete",
-    "ai_brain.view",
-    "financial_records.view",
-    "financial_records.edit",
-    "workflow.materials.manage",
-    "workflow.materials.view",
-    "workflow.materials.add",
-    "workflow.materials.export",
-    "workflow.materials.import",
-    "workflow.materials.complete",
-    "workflow.materials.edit_approved",
-    "workflow.reassign",
-    "workflow.manager.technical_office",
-    "workflow.manager.accounts",
-    "workflow.helpers.act"
-]
+{
+    "leads.view": [
+        "leads",
+        "View potential clients",
+        "عرض العملاء المحتملين"
+    ],
+    "clients.create": [
+        "clients",
+        "Create Clients",
+        "إنشاء عملاء"
+    ],
+    "clients.view": [
+        "clients",
+        "View Clients",
+        "عرض العملاء"
+    ],
+    "clients.edit": [
+        "clients",
+        "Edit Clients",
+        "تعديل العملاء"
+    ],
+    "clients.delete": [
+        "clients",
+        "Delete Clients",
+        "حذف العملاء"
+    ],
+    "clients.export": [
+        "clients",
+        "Export Clients",
+        "تصدير العملاء"
+    ],
+    "clients.copy_portal_credentials": [
+        "clients",
+        "Reveal/copy client portal password",
+        "كشف ونسخ كلمة مرور بوابة العميل"
+    ],
+    "clients.history.view": [
+        "clients",
+        "View client action history",
+        "عرض سجل إجراءات العميل"
+    ],
+    "clients.own_only": [
+        "clients",
+        "Restrict to own clients only",
+        "قيد: عملاؤه المسندون إليه فقط"
+    ],
+    "clients.profile.hidden": [
+        "clients",
+        "Restriction: cannot open client profile page",
+        "قيد: لا يفتح صفحة العميل"
+    ],
+    "clients.boq.view": [
+        "clients",
+        "View client BOQ (prices included)",
+        "عرض مقايسة العميل (بالأسعار)"
+    ],
+    "clients.boq.edit": [
+        "clients",
+        "Edit client BOQ",
+        "تعديل مقايسة العميل"
+    ],
+    "clients.boq.guide": [
+        "clients",
+        "View client account guide (internal)",
+        "عرض دليل الحسابات (داخلي)"
+    ],
+    "clients.boq.columns.add": [
+        "clients",
+        "Add BOQ column",
+        "إضافة عمود في المقايسة"
+    ],
+    "clients.boq.columns.edit": [
+        "clients",
+        "Edit BOQ columns (label, visibility, order)",
+        "تعديل أعمدة المقايسة"
+    ],
+    "clients.boq.columns.delete": [
+        "clients",
+        "Delete BOQ column",
+        "حذف عمود من المقايسة"
+    ],
+    "clients.boq.guide.columns.add": [
+        "clients",
+        "Add account guide column",
+        "إضافة عمود في دليل الحسابات"
+    ],
+    "clients.boq.guide.columns.edit": [
+        "clients",
+        "Edit account guide columns",
+        "تعديل أعمدة دليل الحسابات"
+    ],
+    "clients.boq.guide.columns.delete": [
+        "clients",
+        "Delete account guide column",
+        "حذف عمود من دليل الحسابات"
+    ],
+    "clients.stage.data.view": [
+        "clients",
+        "View stage: Data",
+        "عرض مرحلة بيانات وبياناتها"
+    ],
+    "clients.stage.data.act": [
+        "clients",
+        "Act on stage: Data (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة بيانات (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.data.note": [
+        "clients",
+        "Add notes on stage: Data",
+        "إضافة ملاحظات على مرحلة بيانات"
+    ],
+    "clients.stage.data.reassign": [
+        "clients",
+        "Reassign stage: Data",
+        "تغيير مسؤول مرحلة بيانات"
+    ],
+    "clients.stage.data.rewind": [
+        "clients",
+        "Send client back to stage: Data",
+        "إرجاع العميل إلى مرحلة بيانات"
+    ],
+    "clients.stage.booking.view": [
+        "clients",
+        "View stage: Visit booking",
+        "عرض مرحلة اتفاق على معاينة وبياناتها"
+    ],
+    "clients.stage.booking.act": [
+        "clients",
+        "Act on stage: Visit booking (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة اتفاق على معاينة (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.booking.note": [
+        "clients",
+        "Add notes on stage: Visit booking",
+        "إضافة ملاحظات على مرحلة اتفاق على معاينة"
+    ],
+    "clients.stage.booking.reassign": [
+        "clients",
+        "Reassign stage: Visit booking",
+        "تغيير مسؤول مرحلة اتفاق على معاينة"
+    ],
+    "clients.stage.booking.rewind": [
+        "clients",
+        "Send client back to stage: Visit booking",
+        "إرجاع العميل إلى مرحلة اتفاق على معاينة"
+    ],
+    "clients.stage.visit.view": [
+        "clients",
+        "View stage: Visit",
+        "عرض مرحلة معاينة وبياناتها"
+    ],
+    "clients.stage.visit.act": [
+        "clients",
+        "Act on stage: Visit (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة معاينة (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.visit.note": [
+        "clients",
+        "Add notes on stage: Visit",
+        "إضافة ملاحظات على مرحلة معاينة"
+    ],
+    "clients.stage.visit.reassign": [
+        "clients",
+        "Reassign stage: Visit",
+        "تغيير مسؤول مرحلة معاينة"
+    ],
+    "clients.stage.visit.rewind": [
+        "clients",
+        "Send client back to stage: Visit",
+        "إرجاع العميل إلى مرحلة معاينة"
+    ],
+    "clients.stage.design2d.view": [
+        "clients",
+        "View stage: 2D design",
+        "عرض مرحلة تصميم 2D وبياناتها"
+    ],
+    "clients.stage.design2d.act": [
+        "clients",
+        "Act on stage: 2D design (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة تصميم 2D (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.design2d.note": [
+        "clients",
+        "Add notes on stage: 2D design",
+        "إضافة ملاحظات على مرحلة تصميم 2D"
+    ],
+    "clients.stage.design2d.reassign": [
+        "clients",
+        "Reassign stage: 2D design",
+        "تغيير مسؤول مرحلة تصميم 2D"
+    ],
+    "clients.stage.design2d.rewind": [
+        "clients",
+        "Send client back to stage: 2D design",
+        "إرجاع العميل إلى مرحلة تصميم 2D"
+    ],
+    "clients.stage.meeting.view": [
+        "clients",
+        "View stage: Owner meeting",
+        "عرض مرحلة اجتماع المالك وبياناتها"
+    ],
+    "clients.stage.meeting.act": [
+        "clients",
+        "Act on stage: Owner meeting (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة اجتماع المالك (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.meeting.note": [
+        "clients",
+        "Add notes on stage: Owner meeting",
+        "إضافة ملاحظات على مرحلة اجتماع المالك"
+    ],
+    "clients.stage.meeting.reassign": [
+        "clients",
+        "Reassign stage: Owner meeting",
+        "تغيير مسؤول مرحلة اجتماع المالك"
+    ],
+    "clients.stage.meeting.rewind": [
+        "clients",
+        "Send client back to stage: Owner meeting",
+        "إرجاع العميل إلى مرحلة اجتماع المالك"
+    ],
+    "clients.stage.price3d.view": [
+        "clients",
+        "View stage: 3D price offer",
+        "عرض مرحلة عرض سعر 3D وبياناتها"
+    ],
+    "clients.stage.price3d.act": [
+        "clients",
+        "Act on stage: 3D price offer (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة عرض سعر 3D (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.price3d.note": [
+        "clients",
+        "Add notes on stage: 3D price offer",
+        "إضافة ملاحظات على مرحلة عرض سعر 3D"
+    ],
+    "clients.stage.price3d.reassign": [
+        "clients",
+        "Reassign stage: 3D price offer",
+        "تغيير مسؤول مرحلة عرض سعر 3D"
+    ],
+    "clients.stage.price3d.rewind": [
+        "clients",
+        "Send client back to stage: 3D price offer",
+        "إرجاع العميل إلى مرحلة عرض سعر 3D"
+    ],
+    "clients.stage.design3d.view": [
+        "clients",
+        "View stage: 3D design",
+        "عرض مرحلة تصميم 3D وبياناتها"
+    ],
+    "clients.stage.design3d.act": [
+        "clients",
+        "Act on stage: 3D design (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة تصميم 3D (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.design3d.note": [
+        "clients",
+        "Add notes on stage: 3D design",
+        "إضافة ملاحظات على مرحلة تصميم 3D"
+    ],
+    "clients.stage.design3d.reassign": [
+        "clients",
+        "Reassign stage: 3D design",
+        "تغيير مسؤول مرحلة تصميم 3D"
+    ],
+    "clients.stage.design3d.rewind": [
+        "clients",
+        "Send client back to stage: 3D design",
+        "إرجاع العميل إلى مرحلة تصميم 3D"
+    ],
+    "clients.stage.shop_drawing.view": [
+        "clients",
+        "View stage: Shop drawing",
+        "عرض مرحلة شوب دروينج وبياناتها"
+    ],
+    "clients.stage.shop_drawing.act": [
+        "clients",
+        "Act on stage: Shop drawing (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة شوب دروينج (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.shop_drawing.note": [
+        "clients",
+        "Add notes on stage: Shop drawing",
+        "إضافة ملاحظات على مرحلة شوب دروينج"
+    ],
+    "clients.stage.shop_drawing.reassign": [
+        "clients",
+        "Reassign stage: Shop drawing",
+        "تغيير مسؤول مرحلة شوب دروينج"
+    ],
+    "clients.stage.shop_drawing.rewind": [
+        "clients",
+        "Send client back to stage: Shop drawing",
+        "إرجاع العميل إلى مرحلة شوب دروينج"
+    ],
+    "clients.stage.materials.view": [
+        "clients",
+        "View stage: Quantity take-off",
+        "عرض مرحلة حصر الكمية وبياناتها"
+    ],
+    "clients.stage.materials.act": [
+        "clients",
+        "Act on stage: Quantity take-off (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة حصر الكمية (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.materials.note": [
+        "clients",
+        "Add notes on stage: Quantity take-off",
+        "إضافة ملاحظات على مرحلة حصر الكمية"
+    ],
+    "clients.stage.materials.reassign": [
+        "clients",
+        "Reassign stage: Quantity take-off",
+        "تغيير مسؤول مرحلة حصر الكمية"
+    ],
+    "clients.stage.materials.rewind": [
+        "clients",
+        "Send client back to stage: Quantity take-off",
+        "إرجاع العميل إلى مرحلة حصر الكمية"
+    ],
+    "clients.stage.boq_pricing.view": [
+        "clients",
+        "View stage: BOQ pricing",
+        "عرض مرحلة التسعير وبياناتها"
+    ],
+    "clients.stage.boq_pricing.act": [
+        "clients",
+        "Act on stage: BOQ pricing (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة التسعير (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.boq_pricing.note": [
+        "clients",
+        "Add notes on stage: BOQ pricing",
+        "إضافة ملاحظات على مرحلة التسعير"
+    ],
+    "clients.stage.boq_pricing.reassign": [
+        "clients",
+        "Reassign stage: BOQ pricing",
+        "تغيير مسؤول مرحلة التسعير"
+    ],
+    "clients.stage.boq_pricing.rewind": [
+        "clients",
+        "Send client back to stage: BOQ pricing",
+        "إرجاع العميل إلى مرحلة التسعير"
+    ],
+    "clients.stage.offer.view": [
+        "clients",
+        "View stage: Offer",
+        "عرض مرحلة العرض وبياناتها"
+    ],
+    "clients.stage.offer.act": [
+        "clients",
+        "Act on stage: Offer (record, upload, complete)",
+        "تنفيذ إجراءات مرحلة العرض (تسجيل، رفع ملفات، إنهاء)"
+    ],
+    "clients.stage.offer.note": [
+        "clients",
+        "Add notes on stage: Offer",
+        "إضافة ملاحظات على مرحلة العرض"
+    ],
+    "clients.stage.offer.reassign": [
+        "clients",
+        "Reassign stage: Offer",
+        "تغيير مسؤول مرحلة العرض"
+    ],
+    "clients.stage.offer.rewind": [
+        "clients",
+        "Send client back to stage: Offer",
+        "إرجاع العميل إلى مرحلة العرض"
+    ],
+    "clients.end_journey": [
+        "clients",
+        "End client journey at current stage",
+        "إنهاء رحلة العميل عند المرحلة الحالية"
+    ],
+    "clients.stages.add": [
+        "clients",
+        "Add/restore journey stages",
+        "إضافة واستعادة مراحل رحلة العميل"
+    ],
+    "clients.stages.edit": [
+        "clients",
+        "Edit/reorder journey stages",
+        "تعديل وترتيب مراحل رحلة العميل"
+    ],
+    "clients.stages.delete": [
+        "clients",
+        "Delete journey stages",
+        "حذف مراحل رحلة العميل"
+    ],
+    "clients.stages.merge": [
+        "clients",
+        "Merge journey stages (needs delete)",
+        "دمج مراحل رحلة العميل (مع صلاحية الحذف)"
+    ],
+    "clients.manage_lead_statuses": [
+        "clients",
+        "Manage client lead stages",
+        "إدارة مراحل متابعة العملاء"
+    ],
+    "clients.manage_unit_options": [
+        "clients",
+        "Manage client unit settings",
+        "إدارة إعدادات الوحدات (أنواع وحالات الوحدات)"
+    ],
+    "crm.deals.view": [
+        "crm",
+        "View Deals",
+        "عرض الصفقات"
+    ],
+    "crm.deals.create": [
+        "crm",
+        "Create Deals",
+        "إنشاء صفقة"
+    ],
+    "crm.deals.edit": [
+        "crm",
+        "Edit Deals",
+        "تعديل الصفقات"
+    ],
+    "crm.deals.delete": [
+        "crm",
+        "Delete Deals",
+        "حذف صفقة"
+    ],
+    "work.projects.create": [
+        "work",
+        "Create Projects",
+        "إنشاء مشاريع"
+    ],
+    "work.projects.optional_honorarium": [
+        "work",
+        "Optional project honorarium",
+        "إنشاء مشروع دون إلزام بتحديد الأتعاب"
+    ],
+    "work.projects.view": [
+        "work",
+        "View Projects",
+        "عرض المشاريع"
+    ],
+    "work.projects.edit": [
+        "work",
+        "Edit Projects",
+        "تعديل المشاريع"
+    ],
+    "work.projects.delete": [
+        "work",
+        "Delete Projects",
+        "حذف المشاريع"
+    ],
+    "work.projects.export": [
+        "work",
+        "Export Projects",
+        "تصدير المشاريع"
+    ],
+    "work.projects.boq_freeze": [
+        "work",
+        "Freeze project BOQ and set estimated cost",
+        "تجميد مقايسة المشروع وتعديل التكلفة التقديرية"
+    ],
+    "work.tasks.create": [
+        "work",
+        "Create Tasks",
+        "إنشاء مهام"
+    ],
+    "work.tasks.view": [
+        "work",
+        "View Tasks",
+        "عرض المهام"
+    ],
+    "work.tasks.edit": [
+        "work",
+        "Edit Tasks",
+        "تعديل المهام"
+    ],
+    "work.tasks.delete": [
+        "work",
+        "Delete Tasks",
+        "حذف المهام"
+    ],
+    "work.tasks.export": [
+        "work",
+        "Export Tasks",
+        "تصدير المهام"
+    ],
+    "work.contracts.create": [
+        "work",
+        "Create Contracts",
+        "إنشاء عقود"
+    ],
+    "work.contracts.view": [
+        "work",
+        "View Contracts",
+        "عرض العقود"
+    ],
+    "work.contracts.edit": [
+        "work",
+        "Edit Contracts",
+        "تعديل العقود"
+    ],
+    "work.contracts.delete": [
+        "work",
+        "Delete Contracts",
+        "حذف العقود"
+    ],
+    "work.contracts.export": [
+        "work",
+        "Export Contracts",
+        "تصدير العقود"
+    ],
+    "work.timesheets.view": [
+        "work",
+        "View Timesheets",
+        "عرض سجلات الوقت"
+    ],
+    "work.timesheets.create": [
+        "work",
+        "Create Timesheets",
+        "إنشاء سجل وقت"
+    ],
+    "work.timesheets.edit": [
+        "work",
+        "Edit Timesheets",
+        "تعديل سجلات الوقت"
+    ],
+    "work.timesheets.delete": [
+        "work",
+        "Delete Timesheets",
+        "حذف سجلات الوقت"
+    ],
+    "work.timesheets.approve": [
+        "work",
+        "Approve Timesheets",
+        "اعتماد سجلات الوقت"
+    ],
+    "work.timesheets.export": [
+        "work",
+        "Export Timesheets",
+        "تصدير سجلات الوقت"
+    ],
+    "work.roadmap.view": [
+        "work",
+        "View Roadmaps",
+        "عرض الخرائط الزمنية"
+    ],
+    "work.roadmap.create": [
+        "work",
+        "Create Roadmaps",
+        "إنشاء خارطة زمنية"
+    ],
+    "work.roadmap.edit": [
+        "work",
+        "Edit Roadmaps",
+        "تعديل الخرائط الزمنية"
+    ],
+    "work.roadmap.delete": [
+        "work",
+        "Delete Roadmaps",
+        "حذف الخرائط الزمنية"
+    ],
+    "work.roadmap.export": [
+        "work",
+        "Export Roadmaps",
+        "تصدير الخرائط الزمنية"
+    ],
+    "branches.view": [
+        "branches",
+        "View Branches",
+        "عرض الفروع"
+    ],
+    "branches.create": [
+        "branches",
+        "Create Branches",
+        "إنشاء فرع"
+    ],
+    "branches.edit": [
+        "branches",
+        "Edit Branches",
+        "تعديل الفروع"
+    ],
+    "branches.delete": [
+        "branches",
+        "Delete Branches",
+        "حذف الفروع"
+    ],
+    "branches.export": [
+        "branches",
+        "Export Branches",
+        "تصدير الفروع"
+    ],
+    "hr.settings.manage": [
+        "hr",
+        "Manage HR Settings",
+        "إدارة إعدادات الموارد البشرية"
+    ],
+    "hr.requests.approve_as_manager": [
+        "hr",
+        "Approve Requests For The Direct Manager",
+        "الاعتماد مكان المدير المباشر"
+    ],
+    "hr.recruitment.view": [
+        "hr",
+        "View Recruitment",
+        "عرض التوظيف"
+    ],
+    "hr.overtime.view": [
+        "hr",
+        "View Overtime",
+        "عرض الساعات الإضافية"
+    ],
+    "hr.overtime.approve": [
+        "hr",
+        "Generate and Approve Overtime",
+        "تجميع واعتماد الساعات الإضافية"
+    ],
+    "hr.salary_adjustment.view": [
+        "hr",
+        "View Salary Adjustments",
+        "عرض الإضافات والخصومات"
+    ],
+    "hr.salary_adjustment.create": [
+        "hr",
+        "Request Salary Adjustment",
+        "طلب إضافة أو خصم على الراتب"
+    ],
+    "hr.salary_adjustment.approve": [
+        "hr",
+        "Approve Salary Adjustments",
+        "اعتماد الإضافات والخصومات"
+    ],
+    "hr.recruitment.manage": [
+        "hr",
+        "Manage Recruitment",
+        "إدارة التوظيف"
+    ],
+    "hr.training.view": [
+        "hr",
+        "View Training",
+        "عرض التدريب والدورات"
+    ],
+    "hr.training.manage": [
+        "hr",
+        "Manage Training And Approve Nominations",
+        "إدارة الدورات واعتماد الترشيحات"
+    ],
+    "hr.penalties.view": [
+        "hr",
+        "View Penalties",
+        "عرض العقوبات"
+    ],
+    "hr.penalties.manage": [
+        "hr",
+        "Record Penalties And Types",
+        "تسجيل العقوبات وإدارة أنواعها"
+    ],
+    "hr.employees.create": [
+        "hr",
+        "Create Employees",
+        "إنشاء موظفين"
+    ],
+    "hr.employees.view": [
+        "hr",
+        "View Employees",
+        "عرض الموظفين"
+    ],
+    "hr.employees.edit": [
+        "hr",
+        "Edit Employees",
+        "تعديل الموظفين"
+    ],
+    "hr.employees.delete": [
+        "hr",
+        "Delete Employees",
+        "حذف الموظفين"
+    ],
+    "hr.employees.export": [
+        "hr",
+        "Export Employees",
+        "تصدير الموظفين"
+    ],
+    "hr.employees.copy_credentials": [
+        "hr",
+        "View/copy employee login",
+        "عرض ونسخ بيانات دخول الموظف"
+    ],
+    "hr.departments.view": [
+        "hr",
+        "View Departments",
+        "عرض الأقسام"
+    ],
+    "hr.departments.create": [
+        "hr",
+        "Create Departments",
+        "إنشاء قسم"
+    ],
+    "hr.departments.edit": [
+        "hr",
+        "Edit Departments",
+        "تعديل الأقسام"
+    ],
+    "hr.departments.delete": [
+        "hr",
+        "Delete Departments",
+        "حذف الأقسام"
+    ],
+    "hr.departments.export": [
+        "hr",
+        "Export Departments",
+        "تصدير الأقسام"
+    ],
+    "hr.designations.view": [
+        "hr",
+        "View Designations",
+        "عرض المسميات"
+    ],
+    "hr.designations.create": [
+        "hr",
+        "Create Designations",
+        "إنشاء مسمى"
+    ],
+    "hr.designations.edit": [
+        "hr",
+        "Edit Designations",
+        "تعديل المسميات"
+    ],
+    "hr.designations.delete": [
+        "hr",
+        "Delete Designations",
+        "حذف المسميات"
+    ],
+    "hr.designations.export": [
+        "hr",
+        "Export Designations",
+        "تصدير المسميات"
+    ],
+    "hr.shifts.view": [
+        "hr",
+        "View Shifts",
+        "عرض الورديات"
+    ],
+    "hr.shifts.create": [
+        "hr",
+        "Create Shifts",
+        "إنشاء وردية"
+    ],
+    "hr.shifts.edit": [
+        "hr",
+        "Edit Shifts",
+        "تعديل الورديات"
+    ],
+    "hr.shifts.delete": [
+        "hr",
+        "Delete Shifts",
+        "حذف الورديات"
+    ],
+    "hr.shifts.export": [
+        "hr",
+        "Export Shifts",
+        "تصدير الورديات"
+    ],
+    "hr.leaves.view": [
+        "hr",
+        "View Leaves",
+        "عرض الإجازات"
+    ],
+    "hr.leaves.view_all": [
+        "hr",
+        "View All Leaves",
+        "عرض كل الإجازات"
+    ],
+    "hr.leaves.create": [
+        "hr",
+        "Create Leaves",
+        "إنشاء إجازة"
+    ],
+    "hr.leaves.edit": [
+        "hr",
+        "Edit Leaves",
+        "تعديل الإجازات"
+    ],
+    "hr.leaves.approve": [
+        "hr",
+        "Approve Leaves",
+        "الموافقة على الإجازات"
+    ],
+    "hr.leaves.delete": [
+        "hr",
+        "Delete Leaves",
+        "حذف الإجازات"
+    ],
+    "hr.leaves.export": [
+        "hr",
+        "Export Leaves",
+        "تصدير الإجازات"
+    ],
+    "hr.attendance.view": [
+        "hr",
+        "View Attendance",
+        "عرض الحضور"
+    ],
+    "hr.attendance.view_all": [
+        "hr",
+        "View All Attendance",
+        "عرض كل الحضور"
+    ],
+    "hr.attendance.checkin": [
+        "hr",
+        "Self check-in/out attendance",
+        "تسجيل حضور/انصراف ذاتي"
+    ],
+    "hr.attendance.create": [
+        "hr",
+        "Create Attendance",
+        "تسجيل حضور"
+    ],
+    "hr.attendance.edit": [
+        "hr",
+        "Edit Attendance",
+        "تعديل الحضور"
+    ],
+    "hr.attendance.export": [
+        "hr",
+        "Export Attendance",
+        "تصدير الحضور"
+    ],
+    "hr.salaries.view": [
+        "hr",
+        "View Salaries",
+        "عرض الرواتب"
+    ],
+    "hr.salaries.view_all": [
+        "hr",
+        "View All Salaries",
+        "عرض كل الرواتب"
+    ],
+    "hr.salaries.create": [
+        "hr",
+        "Create Salaries",
+        "إنشاء راتب"
+    ],
+    "hr.salaries.edit": [
+        "hr",
+        "Edit Salaries",
+        "تعديل الرواتب"
+    ],
+    "hr.salaries.approve": [
+        "hr",
+        "Approve Salaries",
+        "اعتماد الرواتب"
+    ],
+    "hr.salaries.delete": [
+        "hr",
+        "Delete/Cancel Salaries",
+        "حذف/إلغاء الرواتب"
+    ],
+    "hr.salaries.export": [
+        "hr",
+        "Export Salaries",
+        "تصدير الرواتب"
+    ],
+    "hr.permission_requests.view": [
+        "hr",
+        "View Permission Requests",
+        "عرض طلبات الأذونات"
+    ],
+    "hr.permission_requests.view_all": [
+        "hr",
+        "View All Permission Requests",
+        "عرض كل طلبات الأذونات"
+    ],
+    "hr.permission_requests.approve": [
+        "hr",
+        "Approve Permission Requests",
+        "الموافقة على طلبات الأذونات"
+    ],
+    "hr.short_leave.view": [
+        "hr",
+        "View Short Leave",
+        "عرض الإجازات القصيرة"
+    ],
+    "hr.short_leave.view_all": [
+        "hr",
+        "View All Short Leave",
+        "عرض كل طلبات الإجازات القصيرة"
+    ],
+    "hr.short_leave.approve": [
+        "hr",
+        "Approve Short Leave",
+        "الموافقة على الإجازات القصيرة"
+    ],
+    "hr.salary_advance.view": [
+        "hr",
+        "View Salary Advance",
+        "عرض طلبات السلف"
+    ],
+    "hr.salary_advance.view_all": [
+        "hr",
+        "View All Salary Advance",
+        "عرض كل طلبات السلف"
+    ],
+    "hr.salary_advance.approve": [
+        "hr",
+        "Approve Salary Advance",
+        "الموافقة على السلف"
+    ],
+    "hr.appreciations.view": [
+        "hr",
+        "View Appreciations",
+        "عرض التقديرات"
+    ],
+    "hr.appreciations.create": [
+        "hr",
+        "Create Appreciations",
+        "إضافة تقدير"
+    ],
+    "hr.appreciations.edit": [
+        "hr",
+        "Edit Appreciations",
+        "تعديل التقديرات"
+    ],
+    "hr.performance.view": [
+        "hr",
+        "View Performance",
+        "عرض الأداء"
+    ],
+    "hr.performance.manage": [
+        "hr",
+        "Manage Performance",
+        "إدارة الأداء"
+    ],
+    "hr.dashboard.view": [
+        "hr",
+        "View HR Dashboard",
+        "عرض لوحة الموارد البشرية"
+    ],
+    "hr.reports.view": [
+        "hr",
+        "View HR Reports",
+        "عرض تقارير الموارد البشرية"
+    ],
+    "kpis.view": [
+        "kpis",
+        "View KPIs",
+        "عرض مؤشرات الأداء"
+    ],
+    "kpis.create": [
+        "kpis",
+        "Create KPIs",
+        "إنشاء مؤشرات أداء"
+    ],
+    "kpis.edit": [
+        "kpis",
+        "Edit KPIs",
+        "تعديل مؤشرات الأداء"
+    ],
+    "kpis.delete": [
+        "kpis",
+        "Delete KPIs",
+        "حذف مؤشرات الأداء"
+    ],
+    "kpis.manage": [
+        "kpis",
+        "Manage KPIs",
+        "إدارة مؤشرات الأداء"
+    ],
+    "finance.figures.hidden": [
+        "finance",
+        "Restriction: hide financial amounts",
+        "قيد: إخفاء الأرقام المالية"
+    ],
+    "finance.dashboard.view": [
+        "finance",
+        "View Finance Dashboard",
+        "عرض لوحة المالية"
+    ],
+    "finance.branches.view_all": [
+        "finance",
+        "View Finance Data of All Branches",
+        "عرض بيانات المالية لكل الفروع (بدونها يرى المرتبط بفرع فرعه فقط)"
+    ],
+    "finance.cost_centers.view": [
+        "finance",
+        "View Cost Centers",
+        "عرض مراكز التكلفة"
+    ],
+    "finance.cost_centers.create": [
+        "finance",
+        "Create Cost Centers",
+        "إنشاء مركز تكلفة"
+    ],
+    "finance.cost_centers.edit": [
+        "finance",
+        "Edit Cost Centers",
+        "تعديل مراكز التكلفة"
+    ],
+    "finance.cost_centers.delete": [
+        "finance",
+        "Delete Cost Centers",
+        "حذف مركز تكلفة"
+    ],
+    "finance.budgets.view": [
+        "finance",
+        "View Budgets",
+        "عرض الموازنات"
+    ],
+    "finance.budgets.create": [
+        "finance",
+        "Create Budgets",
+        "إنشاء موازنة"
+    ],
+    "finance.budgets.edit": [
+        "finance",
+        "Edit Budgets",
+        "تعديل الموازنات"
+    ],
+    "finance.budgets.delete": [
+        "finance",
+        "Delete Budgets",
+        "حذف موازنة"
+    ],
+    "finance.budgets.approve": [
+        "finance",
+        "Approve Budgets",
+        "اعتماد الموازنات"
+    ],
+    "finance.chart_of_accounts.view": [
+        "finance",
+        "View Chart of Accounts",
+        "عرض دليل الحسابات"
+    ],
+    "finance.chart_of_accounts.create": [
+        "finance",
+        "Create Chart of Accounts",
+        "إنشاء حساب"
+    ],
+    "finance.chart_of_accounts.edit": [
+        "finance",
+        "Edit Chart of Accounts",
+        "تعديل دليل الحسابات"
+    ],
+    "finance.chart_of_accounts.delete": [
+        "finance",
+        "Delete Chart of Accounts",
+        "حذف حساب"
+    ],
+    "finance.journal_entries.view": [
+        "finance",
+        "View Journal Entries",
+        "عرض قيود اليومية"
+    ],
+    "finance.journal_entries.create": [
+        "finance",
+        "Create Journal Entries",
+        "إنشاء قيد"
+    ],
+    "finance.journal_entries.edit": [
+        "finance",
+        "Edit Journal Entries",
+        "تعديل القيود"
+    ],
+    "finance.journal_entries.delete": [
+        "finance",
+        "Delete Journal Entries",
+        "حذف قيد"
+    ],
+    "finance.journal_entries.line_actions": [
+        "finance",
+        "Manage Journal Entry Line Actions",
+        "إدارة إجراءات بنود القيد"
+    ],
+    "finance.fiscal_periods.view": [
+        "finance",
+        "View Fiscal Periods",
+        "عرض الفترات المالية"
+    ],
+    "finance.fiscal_periods.create": [
+        "finance",
+        "Create Fiscal Periods",
+        "إنشاء فترة"
+    ],
+    "finance.fiscal_periods.edit": [
+        "finance",
+        "Edit Fiscal Periods",
+        "تعديل الفترات"
+    ],
+    "finance.fiscal_periods.delete": [
+        "finance",
+        "Delete Fiscal Periods",
+        "حذف الفترة المالية"
+    ],
+    "finance.fiscal_periods.close": [
+        "finance",
+        "Close Fiscal Periods",
+        "إغلاق الفترة"
+    ],
+    "finance.fiscal_periods.post_closed": [
+        "finance",
+        "Post In Closed Periods And Reopen",
+        "التسجيل في فترة مغلقة وإعادة فتحها"
+    ],
+    "finance.invoices.create": [
+        "finance",
+        "Create Invoices",
+        "إنشاء فواتير"
+    ],
+    "finance.invoices.view": [
+        "finance",
+        "View Invoices",
+        "عرض الفواتير"
+    ],
+    "finance.invoices.edit": [
+        "finance",
+        "Edit Invoices",
+        "تعديل الفواتير"
+    ],
+    "finance.invoices.delete": [
+        "finance",
+        "Delete Invoices",
+        "حذف الفواتير"
+    ],
+    "finance.invoices.export": [
+        "finance",
+        "Export Invoices",
+        "تصدير الفواتير"
+    ],
+    "finance.estimates.view": [
+        "finance",
+        "View Estimates",
+        "عرض التقديرات"
+    ],
+    "finance.estimates.create": [
+        "finance",
+        "Create Estimates",
+        "إنشاء تقدير"
+    ],
+    "finance.estimates.edit": [
+        "finance",
+        "Edit Estimates",
+        "تعديل التقديرات"
+    ],
+    "finance.estimates.delete": [
+        "finance",
+        "Delete Estimates",
+        "حذف التقدير"
+    ],
+    "finance.proposals.view": [
+        "finance",
+        "View Proposals",
+        "عرض المقترحات"
+    ],
+    "finance.proposals.create": [
+        "finance",
+        "Create Proposals",
+        "إنشاء مقترح"
+    ],
+    "finance.proposals.edit": [
+        "finance",
+        "Edit Proposals",
+        "تعديل المقترحات"
+    ],
+    "finance.proposals.delete": [
+        "finance",
+        "Delete Proposals",
+        "حذف المقترحات"
+    ],
+    "finance.price_quotes.view": [
+        "finance",
+        "View Price Quotes",
+        "عرض عروض الأسعار"
+    ],
+    "finance.price_quotes.create": [
+        "finance",
+        "Create Price Quotes",
+        "إنشاء عرض سعر"
+    ],
+    "finance.price_quotes.edit": [
+        "finance",
+        "Edit Price Quotes",
+        "تعديل عروض الأسعار"
+    ],
+    "finance.price_quotes.delete": [
+        "finance",
+        "Delete Price Quotes",
+        "حذف عرض سعر"
+    ],
+    "finance.price_quotes.offer3d": [
+        "finance",
+        "Use 3D offer design",
+        "استخدام تصميم عرض 3D"
+    ],
+    "finance.price_quotes.offer3d.sections.add": [
+        "finance",
+        "Add 3D offer section",
+        "إضافة بند/قسم في عرض 3D"
+    ],
+    "finance.price_quotes.offer3d.sections.edit": [
+        "finance",
+        "Edit 3D offer sections",
+        "تعديل أقسام عرض 3D"
+    ],
+    "finance.price_quotes.offer3d.sections.delete": [
+        "finance",
+        "Delete 3D offer section",
+        "حذف قسم من عرض 3D"
+    ],
+    "finance.government_invoices.view": [
+        "finance",
+        "View Government Invoices",
+        "عرض الفواتير الحكومية"
+    ],
+    "finance.government_invoices.create": [
+        "finance",
+        "Create Government Invoices",
+        "إنشاء فاتورة حكومية"
+    ],
+    "finance.government_invoices.edit": [
+        "finance",
+        "Edit Government Invoices",
+        "تعديل الفواتير الحكومية"
+    ],
+    "finance.government_invoices.delete": [
+        "finance",
+        "Delete Government Invoices",
+        "حذف الفاتورة الحكومية"
+    ],
+    "finance.credit_notes.view": [
+        "finance",
+        "View Credit Notes",
+        "عرض إشعارات الائتمان"
+    ],
+    "finance.credit_notes.create": [
+        "finance",
+        "Create Credit Notes",
+        "إنشاء إشعار ائتمان"
+    ],
+    "finance.credit_notes.edit": [
+        "finance",
+        "Edit Credit Notes",
+        "تعديل إشعارات الائتمان"
+    ],
+    "finance.credit_notes.delete": [
+        "finance",
+        "Delete Credit Notes",
+        "حذف إشعار ائتمان"
+    ],
+    "finance.payments.view": [
+        "finance",
+        "View Payments",
+        "عرض المدفوعات"
+    ],
+    "finance.payments.create": [
+        "finance",
+        "Create Payments",
+        "إنشاء دفعة"
+    ],
+    "finance.payments.edit": [
+        "finance",
+        "Edit Payments",
+        "تعديل المدفوعات"
+    ],
+    "finance.payments.delete": [
+        "finance",
+        "Delete Payments",
+        "حذف المدفوعات"
+    ],
+    "finance.payments.approve": [
+        "finance",
+        "Approve Payments",
+        "الموافقة على المدفوعات"
+    ],
+    "finance.vouchers.view": [
+        "finance",
+        "View Vouchers",
+        "عرض سندات القبض والصرف"
+    ],
+    "finance.vouchers.edit": [
+        "finance",
+        "Edit Voucher Book Number",
+        "تعديل رقم دفتر السند"
+    ],
+    "finance.supplier_payments.view": [
+        "finance",
+        "View Supplier Payments",
+        "عرض دفعات الموردين"
+    ],
+    "finance.supplier_payments.create": [
+        "finance",
+        "Create Supplier Payments",
+        "إنشاء دفعة مورد"
+    ],
+    "finance.supplier_payments.delete": [
+        "finance",
+        "Delete Supplier Payments",
+        "حذف دفعة مورد"
+    ],
+    "finance.suppliers.view": [
+        "finance",
+        "View Supplier Accounts",
+        "عرض حسابات الموردين والمقاولين"
+    ],
+    "finance.suppliers.create": [
+        "finance",
+        "Create Suppliers And Subcontractors",
+        "إضافة مورد أو مقاول من الحسابات"
+    ],
+    "finance.supplier_invoices.create": [
+        "finance",
+        "Create And Edit Supplier Invoices",
+        "تسجيل وتعديل فواتير الموردين"
+    ],
+    "finance.supplier_invoices.delete": [
+        "finance",
+        "Delete Supplier Invoices",
+        "حذف فاتورة مورد"
+    ],
+    "finance.progress_claims.view": [
+        "finance",
+        "View Progress Claims",
+        "عرض المستخلصات"
+    ],
+    "finance.progress_claims.create": [
+        "finance",
+        "Create Progress Claims",
+        "إنشاء مستخلص"
+    ],
+    "finance.progress_claims.edit": [
+        "finance",
+        "Edit Progress Claims",
+        "تعديل المستخلصات وتقديمها"
+    ],
+    "finance.progress_claims.delete": [
+        "finance",
+        "Delete Progress Claims",
+        "حذف مسودة مستخلص"
+    ],
+    "finance.progress_claims.approve": [
+        "finance",
+        "Approve Progress Claims",
+        "اعتماد المستخلصات وإلغاؤها والإفراج عن المحتجز"
+    ],
+    "finance.liabilities.view": [
+        "finance",
+        "View Liabilities",
+        "عرض الالتزامات"
+    ],
+    "finance.liabilities.create": [
+        "finance",
+        "Create Liabilities",
+        "إضافة التزام"
+    ],
+    "finance.liabilities.edit": [
+        "finance",
+        "Edit Liabilities",
+        "تعديل الالتزامات"
+    ],
+    "finance.liabilities.delete": [
+        "finance",
+        "Delete Liabilities",
+        "حذف التزام"
+    ],
+    "finance.liabilities.pay": [
+        "finance",
+        "Pay Liabilities",
+        "سداد الالتزامات"
+    ],
+    "finance.treasury.view": [
+        "finance",
+        "View Treasury Movement",
+        "عرض حركة الخزائن والبنوك"
+    ],
+    "finance.treasury.create": [
+        "finance",
+        "Create Cash Transfers",
+        "تسجيل إيداع أو سحب أو تحويل"
+    ],
+    "finance.treasury.delete": [
+        "finance",
+        "Delete Cash Transfers",
+        "حذف تحويل"
+    ],
+    "finance.cheques.view": [
+        "finance",
+        "View Cheques",
+        "عرض الشيكات"
+    ],
+    "finance.cheques.create": [
+        "finance",
+        "Create Cheques",
+        "تسجيل شيك"
+    ],
+    "finance.cheques.edit": [
+        "finance",
+        "Edit Cheques",
+        "تعديل الشيكات وتحصيلها وصرفها"
+    ],
+    "finance.cheques.delete": [
+        "finance",
+        "Delete Cheques",
+        "حذف شيك"
+    ],
+    "finance.bank_instruments.view": [
+        "finance",
+        "View Facilities, Guarantees And LCs",
+        "عرض التسهيلات والضمانات والاعتمادات"
+    ],
+    "finance.bank_instruments.create": [
+        "finance",
+        "Create Facilities, Guarantees And LCs",
+        "إضافة تسهيل أو ضمان أو اعتماد"
+    ],
+    "finance.bank_instruments.edit": [
+        "finance",
+        "Edit Facilities, Guarantees And LCs",
+        "تعديل التسهيلات والضمانات والاعتمادات وحركاتها"
+    ],
+    "finance.bank_instruments.delete": [
+        "finance",
+        "Delete Facilities, Guarantees And LCs",
+        "حذف تسهيل أو ضمان أو اعتماد"
+    ],
+    "finance.bank_accounts.view": [
+        "finance",
+        "View Bank Accounts",
+        "عرض الحسابات المصرفية"
+    ],
+    "finance.bank_accounts.create": [
+        "finance",
+        "Create Bank Accounts",
+        "إنشاء حساب مصرفي"
+    ],
+    "finance.bank_accounts.edit": [
+        "finance",
+        "Edit Bank Accounts",
+        "تعديل الحسابات المصرفية"
+    ],
+    "finance.bank_accounts.delete": [
+        "finance",
+        "Delete Bank Accounts",
+        "حذف الحساب المصرفي"
+    ],
+    "finance.expenses.view": [
+        "finance",
+        "View Expenses",
+        "عرض المصروفات"
+    ],
+    "finance.expenses.create": [
+        "finance",
+        "Create Expenses",
+        "إنشاء مصروف"
+    ],
+    "finance.expenses.edit": [
+        "finance",
+        "Edit Expenses",
+        "تعديل المصروفات"
+    ],
+    "finance.expenses.delete": [
+        "finance",
+        "Delete Expenses",
+        "حذف مصروف"
+    ],
+    "finance.expenses.approve": [
+        "finance",
+        "Approve Expenses",
+        "اعتماد المصروفات"
+    ],
+    "finance.custodies.view": [
+        "finance",
+        "View Custodies",
+        "عرض العهد"
+    ],
+    "finance.custodies.create": [
+        "finance",
+        "Create Custodies",
+        "إنشاء عهد"
+    ],
+    "finance.custodies.activate_on_create": [
+        "finance",
+        "Activate custody on create (no admin wait)",
+        "تفعيل العهدة عند الإنشاء دون انتظار أدمن"
+    ],
+    "finance.custodies.edit": [
+        "finance",
+        "Edit Custodies",
+        "تعديل العهد"
+    ],
+    "finance.custodies.approve": [
+        "finance",
+        "Approve Custodies",
+        "الموافقة على العهد"
+    ],
+    "finance.custodies.delete": [
+        "finance",
+        "Delete Custodies",
+        "حذف العهد"
+    ],
+    "finance.reconciliations.view": [
+        "finance",
+        "View Reconciliations",
+        "عرض التسويات المصرفية"
+    ],
+    "finance.reconciliations.create": [
+        "finance",
+        "Create Reconciliations",
+        "إنشاء تسوية"
+    ],
+    "finance.reports.view": [
+        "finance",
+        "View Finance Reports",
+        "عرض التقارير المالية"
+    ],
+    "finance.reports.export": [
+        "finance",
+        "Export Finance Reports",
+        "تصدير التقارير المالية"
+    ],
+    "finance.petty_cash.view": [
+        "finance",
+        "View Petty Cash",
+        "عرض الصندوق الصغير"
+    ],
+    "finance.petty_cash.create": [
+        "finance",
+        "Create Petty Cash",
+        "إنشاء صندوق صغير"
+    ],
+    "finance.petty_cash.edit": [
+        "finance",
+        "Edit Petty Cash",
+        "تعديل الصندوق الصغير"
+    ],
+    "finance.petty_cash.delete": [
+        "finance",
+        "Delete Petty Cash",
+        "حذف الصندوق الصغير"
+    ],
+    "finance.petty_cash.approve": [
+        "finance",
+        "Approve Petty Cash",
+        "اعتماد الصندوق الصغير"
+    ],
+    "finance.client_files.view": [
+        "finance",
+        "View Client Files",
+        "عرض ملفات العملاء"
+    ],
+    "finance.client_files.create": [
+        "finance",
+        "Create Client Files",
+        "إنشاء ملف عميل"
+    ],
+    "finance.client_files.edit": [
+        "finance",
+        "Edit Client Files",
+        "تعديل ملفات العملاء"
+    ],
+    "finance.client_files.delete": [
+        "finance",
+        "Delete Client Files",
+        "حذف ملف عميل"
+    ],
+    "finance.client_files.set_honorarium": [
+        "finance",
+        "Set Client File Honorarium",
+        "تحديد أتعاب ملف التسوية"
+    ],
+    "inventory.items.create": [
+        "inventory",
+        "Create Items",
+        "إنشاء عناصر"
+    ],
+    "inventory.items.view": [
+        "inventory",
+        "View Items",
+        "عرض العناصر"
+    ],
+    "inventory.items.edit": [
+        "inventory",
+        "Edit Items",
+        "تعديل العناصر"
+    ],
+    "inventory.items.delete": [
+        "inventory",
+        "Delete Items",
+        "حذف العناصر"
+    ],
+    "warehouses.main.view": [
+        "warehouses",
+        "View Warehouses",
+        "عرض المخازن"
+    ],
+    "warehouses.main.create": [
+        "warehouses",
+        "Create Warehouses",
+        "إنشاء مخزن"
+    ],
+    "warehouses.main.edit": [
+        "warehouses",
+        "Edit Warehouses",
+        "تعديل المخازن"
+    ],
+    "warehouses.main.delete": [
+        "warehouses",
+        "Delete Warehouses",
+        "حذف المخازن"
+    ],
+    "warehouses.items.view": [
+        "warehouses",
+        "View Warehouse Items",
+        "عرض أصناف المخازن"
+    ],
+    "warehouses.items.create": [
+        "warehouses",
+        "Create Warehouse Items",
+        "إضافة صنف"
+    ],
+    "warehouses.items.edit": [
+        "warehouses",
+        "Edit Warehouse Items",
+        "تعديل الأصناف"
+    ],
+    "warehouses.items.delete": [
+        "warehouses",
+        "Delete Warehouse Items",
+        "حذف الأصناف"
+    ],
+    "warehouses.movements.view": [
+        "warehouses",
+        "View Stock Movements",
+        "عرض حركة المخزون"
+    ],
+    "warehouses.movements.create": [
+        "warehouses",
+        "Create Stock Movement",
+        "تسجيل حركة"
+    ],
+    "warehouses.transfers.view": [
+        "warehouses",
+        "View Transfers",
+        "عرض التحويلات"
+    ],
+    "warehouses.transfers.create": [
+        "warehouses",
+        "Create Transfer",
+        "تحويل"
+    ],
+    "warehouses.damage.view": [
+        "warehouses",
+        "View Damage Records",
+        "عرض التالف"
+    ],
+    "warehouses.damage.create": [
+        "warehouses",
+        "Create Damage Record",
+        "تسجيل تالف"
+    ],
+    "warehouses.damage.approve": [
+        "warehouses",
+        "Approve Damage",
+        "اعتماد التالف"
+    ],
+    "warehouses.count.view": [
+        "warehouses",
+        "View Stock Count",
+        "عرض الجرد"
+    ],
+    "warehouses.count.create": [
+        "warehouses",
+        "Create Stock Count",
+        "إنشاء جرد وإدخال الكميات"
+    ],
+    "warehouses.count.approve": [
+        "warehouses",
+        "Approve Stock Count",
+        "اعتماد الجرد"
+    ],
+    "warehouses.suppliers.view": [
+        "warehouses",
+        "View Suppliers",
+        "عرض الموردين"
+    ],
+    "warehouses.suppliers.create": [
+        "warehouses",
+        "Create Suppliers",
+        "إضافة مورد"
+    ],
+    "warehouses.suppliers.edit": [
+        "warehouses",
+        "Edit Suppliers",
+        "تعديل الموردين"
+    ],
+    "warehouses.suppliers.delete": [
+        "warehouses",
+        "Delete Suppliers",
+        "حذف الموردين"
+    ],
+    "warehouses.supply_orders.view": [
+        "warehouses",
+        "View Supply Orders",
+        "عرض أوامر التوريد"
+    ],
+    "warehouses.supply_orders.edit": [
+        "warehouses",
+        "Edit Supply Orders",
+        "تعديل أوامر التوريد"
+    ],
+    "warehouses.supply_orders.delete": [
+        "warehouses",
+        "Delete Supply Orders",
+        "حذف أوامر التوريد"
+    ],
+    "warehouses.reports.view": [
+        "warehouses",
+        "View Inventory Reports",
+        "عرض تقارير المخزون"
+    ],
+    "warehouses.reports.export": [
+        "warehouses",
+        "Export Inventory Reports",
+        "تصدير تقارير المخزون"
+    ],
+    "assets.main.view": [
+        "assets",
+        "View Assets",
+        "عرض الأصول"
+    ],
+    "assets.main.create": [
+        "assets",
+        "Create Assets",
+        "إنشاء أصل"
+    ],
+    "assets.main.edit": [
+        "assets",
+        "Edit Assets",
+        "تعديل الأصول"
+    ],
+    "assets.main.delete": [
+        "assets",
+        "Delete Assets",
+        "حذف الأصول"
+    ],
+    "assets.main.assign": [
+        "assets",
+        "Assign Assets",
+        "تعيين الأصول"
+    ],
+    "assets.main.depreciate": [
+        "assets",
+        "Depreciate Assets",
+        "إهلاك الأصول وإضافاتها"
+    ],
+    "transport.vehicles.view": [
+        "transport",
+        "View Vehicles",
+        "عرض المركبات"
+    ],
+    "transport.vehicles.create": [
+        "transport",
+        "Create Vehicles",
+        "إنشاء مركبة"
+    ],
+    "transport.vehicles.edit": [
+        "transport",
+        "Edit Vehicles",
+        "تعديل المركبات"
+    ],
+    "transport.vehicles.delete": [
+        "transport",
+        "Delete Vehicles",
+        "حذف مركبة"
+    ],
+    "transport.trips.view": [
+        "transport",
+        "View Trips",
+        "عرض الرحلات"
+    ],
+    "transport.trips.create": [
+        "transport",
+        "Create Trips",
+        "إنشاء رحلة"
+    ],
+    "transport.trips.edit": [
+        "transport",
+        "Edit Trips",
+        "تعديل الرحلات"
+    ],
+    "transport.trips.delete": [
+        "transport",
+        "Delete Trips",
+        "حذف رحلة"
+    ],
+    "calendar.view": [
+        "calendar",
+        "View Calendar",
+        "عرض التقويم"
+    ],
+    "calendar.create": [
+        "calendar",
+        "Create Calendar Events",
+        "إنشاء حدث"
+    ],
+    "calendar.edit": [
+        "calendar",
+        "Edit Calendar Events",
+        "تعديل الأحداث"
+    ],
+    "calendar.delete": [
+        "calendar",
+        "Delete Calendar Events",
+        "حذف الأحداث"
+    ],
+    "tickets.view": [
+        "tickets",
+        "View Tickets",
+        "عرض الشكاوي"
+    ],
+    "tickets.view_all": [
+        "tickets",
+        "View All Tickets",
+        "عرض كل الشكاوي"
+    ],
+    "tickets.create": [
+        "tickets",
+        "Create Tickets",
+        "إنشاء شكوى"
+    ],
+    "tickets.edit": [
+        "tickets",
+        "Edit Tickets",
+        "تعديل الشكاوي"
+    ],
+    "tickets.delete": [
+        "tickets",
+        "Delete Tickets",
+        "حذف الشكاوي"
+    ],
+    "tickets.export": [
+        "tickets",
+        "Export Tickets",
+        "تصدير الشكاوي"
+    ],
+    "qr.view": [
+        "qr",
+        "View QR Codes",
+        "عرض رموز QR"
+    ],
+    "qr.create": [
+        "qr",
+        "Create QR Codes",
+        "إنشاء رمز QR"
+    ],
+    "qr.edit": [
+        "qr",
+        "Edit QR Codes",
+        "تعديل الرموز"
+    ],
+    "qr.delete": [
+        "qr",
+        "Delete QR Codes",
+        "حذف الرموز"
+    ],
+    "qr.export": [
+        "qr",
+        "Export QR Codes",
+        "تصدير رموز QR"
+    ],
+    "reports.view": [
+        "reports",
+        "View Reports",
+        "عرض التقارير الشاملة"
+    ],
+    "reports.export": [
+        "reports",
+        "Export Reports",
+        "تصدير التقارير"
+    ],
+    "settings.roles.view": [
+        "settings",
+        "View Roles",
+        "عرض الأدوار"
+    ],
+    "settings.roles.create": [
+        "settings",
+        "Create Roles",
+        "إنشاء أدوار"
+    ],
+    "settings.roles.edit": [
+        "settings",
+        "Edit Roles",
+        "تعديل الأدوار"
+    ],
+    "settings.roles.delete": [
+        "settings",
+        "Delete Roles",
+        "حذف الأدوار"
+    ],
+    "settings.roles.manage": [
+        "settings",
+        "Manage Roles",
+        "إدارة الأدوار"
+    ],
+    "settings.permissions.view": [
+        "settings",
+        "View Permissions",
+        "عرض الصلاحيات"
+    ],
+    "settings.permissions.manage": [
+        "settings",
+        "Manage Permissions",
+        "إدارة الصلاحيات"
+    ],
+    "settings.system.view": [
+        "settings",
+        "View System Settings",
+        "عرض إعدادات النظام"
+    ],
+    "settings.system.edit": [
+        "settings",
+        "Edit System Settings",
+        "تعديل إعدادات النظام"
+    ],
+    "settings.trash.restore": [
+        "settings",
+        "Restore Deleted Records",
+        "سلة المحذوفات والاستعادة منها"
+    ],
+    "settings.ai_brain.view": [
+        "settings",
+        "View AI ERP Brain",
+        "عرض ذكاء النظام (AI ERP Brain)"
+    ],
+    "users.view": [
+        "users",
+        "View Users",
+        "عرض المستخدمين"
+    ],
+    "users.create": [
+        "users",
+        "Create Users",
+        "إنشاء مستخدم"
+    ],
+    "users.edit": [
+        "users",
+        "Edit Users",
+        "تعديل المستخدمين"
+    ],
+    "users.delete": [
+        "users",
+        "Delete Users",
+        "حذف المستخدمين"
+    ],
+    "users.export": [
+        "users",
+        "Export Users",
+        "تصدير المستخدمين"
+    ],
+    "audit_logs.view": [
+        "audit_logs",
+        "View Audit Logs",
+        "عرض سجل التدقيق"
+    ],
+    "dashboard.view": [
+        "dashboard",
+        "View Dashboard",
+        "عرض لوحة التحكم"
+    ],
+    "notifications.view": [
+        "notifications",
+        "View Notifications",
+        "عرض الإشعارات"
+    ],
+    "api.health.sensitive": [
+        "api",
+        "View Sensitive API Health",
+        "عرض فحوصات صحة API التفصيلية"
+    ],
+    "landing.content.view": [
+        "landing",
+        "View Website Content Hub",
+        "عرض مركز محتوى الموقع (الصفحة الرئيسية)"
+    ],
+    "landing.contacts.view": [
+        "landing",
+        "View Landing Contacts",
+        "عرض رسائل الموقع"
+    ],
+    "landing.contacts.edit": [
+        "landing",
+        "Edit Landing Contacts",
+        "تعديل رسائل الموقع"
+    ],
+    "landing.contacts.delete": [
+        "landing",
+        "Delete Landing Contacts",
+        "حذف رسائل الموقع"
+    ],
+    "landing.trusted.view": [
+        "landing",
+        "View Landing Trust Section",
+        "عرض قسم يثق بنا (اللاندينغ)"
+    ],
+    "landing.trusted.create": [
+        "landing",
+        "Create Landing Trust Items",
+        "إضافة شعارات قسم يثق بنا"
+    ],
+    "landing.trusted.edit": [
+        "landing",
+        "Edit Landing Trust Section",
+        "تعديل قسم يثق بنا والشعارات"
+    ],
+    "landing.trusted.delete": [
+        "landing",
+        "Delete Landing Trust Items",
+        "حذف عناصر قسم يثق بنا"
+    ],
+    "landing.footer.view": [
+        "landing",
+        "View Landing Footer & Map Settings",
+        "عرض إعدادات الفوتر والخريطة (اللاندينغ)"
+    ],
+    "landing.footer.edit": [
+        "landing",
+        "Edit Landing Footer & Map Settings",
+        "تعديل الفوتر وخريطة الموقع العام"
+    ],
+    "landing.stats.view": [
+        "landing",
+        "View Landing Stats Section",
+        "عرض إدارة قسم أرقامنا تتحدث"
+    ],
+    "landing.stats.edit": [
+        "landing",
+        "Edit Landing Stats Section",
+        "تعديل عنوان القسم وشريط الثقة"
+    ],
+    "landing.stats.create": [
+        "landing",
+        "Create Landing Stats Items",
+        "إضافة بطاقة إحصائية"
+    ],
+    "landing.stats.delete": [
+        "landing",
+        "Delete Landing Stats Items",
+        "حذف بطاقة إحصائية"
+    ],
+    "landing.about.view": [
+        "landing",
+        "View Landing Page Content",
+        "عرض إدارة محتوى الصفحة الرئيسية (هيرو، من نحن، لماذا نحن، منهجية…)"
+    ],
+    "landing.about.edit": [
+        "landing",
+        "Edit Landing Page Content",
+        "تعديل نصوص الصفحة الرئيسية والأيقونات"
+    ],
+    "landing.about.create": [
+        "landing",
+        "Create Landing Page Feature/Process Items",
+        "إضافة ميزات أو خطوات عمل على اللاندينغ"
+    ],
+    "landing.about.delete": [
+        "landing",
+        "Delete Landing Page Feature/Process Items",
+        "حذف ميزات أو خطوات عمل من اللاندينغ"
+    ],
+    "site.contact_infos.view": [
+        "site",
+        "View Site Contact Info",
+        "عرض معلومات الاتصال بالموقع"
+    ],
+    "site.contact_infos.create": [
+        "site",
+        "Create Site Contact Info",
+        "إضافة معلومات اتصال"
+    ],
+    "site.contact_infos.edit": [
+        "site",
+        "Edit Site Contact Info",
+        "تعديل معلومات الاتصال"
+    ],
+    "site.contact_infos.delete": [
+        "site",
+        "Delete Site Contact Info",
+        "حذف معلومات الاتصال"
+    ],
+    "site.services.view": [
+        "site",
+        "View Site Services",
+        "عرض خدمات الموقع"
+    ],
+    "site.services.create": [
+        "site",
+        "Create Site Services",
+        "إضافة خدمة"
+    ],
+    "site.services.edit": [
+        "site",
+        "Edit Site Services",
+        "تعديل الخدمات"
+    ],
+    "site.services.delete": [
+        "site",
+        "Delete Site Services",
+        "حذف الخدمات"
+    ],
+    "site.resource_articles.view": [
+        "site",
+        "View Resource Articles",
+        "عرض مقالات الموقع والموارد"
+    ],
+    "site.resource_articles.create": [
+        "site",
+        "Create Resource Articles",
+        "إضافة مقال"
+    ],
+    "site.resource_articles.edit": [
+        "site",
+        "Edit Resource Articles",
+        "تعديل المقالات"
+    ],
+    "site.resource_articles.delete": [
+        "site",
+        "Delete Resource Articles",
+        "حذف المقالات"
+    ],
+    "site.blog_settings.edit": [
+        "site",
+        "Edit Blog Section on Landing",
+        "تعديل عنوان ووصف قسم المقالات على اللاندينغ"
+    ],
+    "site.article_leads.view": [
+        "site",
+        "View Article Leads",
+        "عرض العملاء المحتملين من المقالات"
+    ],
+    "site.article_leads.delete": [
+        "site",
+        "Delete Article Leads",
+        "حذف طلبات العملاء المحتملين"
+    ],
+    "ai_brain.view": [
+        "ai_brain",
+        "View AI ERP Brain",
+        "عرض لوحة الذكاء الاصطناعي للنظام"
+    ],
+    "financial_records.view": [
+        "financial_records",
+        "View Financial Records",
+        "عرض السجلات المالية"
+    ],
+    "financial_records.edit": [
+        "financial_records",
+        "Edit Financial Records",
+        "تعديل السجلات المالية"
+    ],
+    "workflow.materials.manage": [
+        "workflow",
+        "Manage workflow materials",
+        "إدارة خامات الدراسة"
+    ],
+    "workflow.materials.view": [
+        "workflow",
+        "View technical office",
+        "عرض المكتب الفني"
+    ],
+    "workflow.materials.add": [
+        "workflow",
+        "Add requests, shortages and supply orders",
+        "إضافة طلب/نقص/أمر توريد"
+    ],
+    "workflow.materials.export": [
+        "workflow",
+        "Export technical office Excel",
+        "تصدير Excel"
+    ],
+    "workflow.materials.import": [
+        "workflow",
+        "Import technical office Excel",
+        "استيراد Excel"
+    ],
+    "workflow.materials.complete": [
+        "workflow",
+        "Approve technical study",
+        "اعتماد الدراسة الفنية"
+    ],
+    "workflow.materials.edit_approved": [
+        "workflow",
+        "Edit approved technical study",
+        "تعديل الدراسة الفنية بعد الاعتماد"
+    ],
+    "workflow.reassign": [
+        "workflow",
+        "Reassign workflow stage owner",
+        "إعادة تعيين مسؤول المرحلة"
+    ],
+    "workflow.manager.technical_office": [
+        "workflow",
+        "Technical office manager",
+        "مدير المكتب الفني"
+    ],
+    "workflow.manager.accounts": [
+        "workflow",
+        "Accounts manager",
+        "مدير الحسابات"
+    ],
+    "workflow.helpers.act": [
+        "workflow",
+        "Client helpers can work on and finish the open stage",
+        "المساعد يعمل على مرحلة العميل وينهيها"
+    ]
+}

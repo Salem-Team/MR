@@ -3,8 +3,9 @@ import { context } from '../common/context';
 import { ENV, Env } from '../config/env';
 import { deniesPermission } from '../tenancy/tenancy';
 import { CurrentUser, needsExplicitGrant } from './current-user';
-import registry from './registry.json';
+import names from './registry.json';
 
+const registry = Object.keys(names);
 const WORKING_STATUSES = ['active', 'on_leave'];
 const strings = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
 

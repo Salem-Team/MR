@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { context, currentUser, web } from '../../common/context';
+import { dashboardStale } from '../../common/dashboard';
 import { dayText, wallClockNow } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
 import { Check, eachOf, every, integer, list, maxItems, parseDay, plainForm, required, text } from '../../common/fields';
@@ -104,6 +105,7 @@ export class HrService {
   async dashboardChanged() {
     const { cache } = web();
     await cache.put('dashboard_cache_version', ((await cache.get('dashboard_cache_version')) ?? 0) + 1, 86_400);
+    dashboardStale();
   }
 
   /**

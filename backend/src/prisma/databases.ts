@@ -17,6 +17,9 @@ export class Databases implements OnApplicationShutdown {
     return this.client(url.toString());
   }
 
+  /** Where a company's database is, for tools that are not Prisma. */
+  address = (client: PrismaClient) => [...this.clients].find(([, open]) => open === client)![0];
+
   registry(): PrismaClient {
     return this.client(this.env.platform!.url);
   }

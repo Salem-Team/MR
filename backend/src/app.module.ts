@@ -212,6 +212,14 @@ import { ReportsController } from './modules/reports/reports.controller';
 import { SeoService } from './modules/site/seo';
 import { SiteServicesController } from './modules/site/site-services.controller';
 import { SiteContent } from './modules/site/site';
+import { CalendarNews } from './common/calendar-news';
+import { Push } from './common/push';
+import { SystemAlerts } from './common/system-alerts';
+import { Backup } from './jobs/backup.service';
+import { Brain } from './jobs/brain.service';
+import { Jobs } from './jobs/jobs.service';
+import { Reminders } from './jobs/reminders.service';
+import { Upkeep } from './jobs/upkeep.service';
 
 @Module({
   controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
@@ -224,7 +232,7 @@ import { SiteContent } from './modules/site/site';
     NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, DashboardController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
-  providers: [ProfileTabs, Boards, 
+  providers: [ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, Jobs,
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, ClientPapers, OfferSending, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
     Databases, TenantPrisma, Attachments, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
@@ -234,6 +242,7 @@ import { SiteContent } from './modules/site/site';
     { provide: APP_PIPE, useClass: LaravelValidationPipe },
     { provide: APP_FILTER, useClass: ErrorFilter },
     { provide: APP_INTERCEPTOR, useValue: { intercept: (_: unknown, next: { handle(): import('rxjs').Observable<unknown> }) => next.handle().pipe(map(serialize)) } },
+    { provide: APP_INTERCEPTOR, useClass: CalendarNews },
   ],
 })
 export class AppModule {}

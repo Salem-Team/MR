@@ -11,6 +11,8 @@ import { context, currentUser, web } from '../../common/context';
 import { iso8601, wallClockNow } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
 import { Check, eachOf, every, flag, list, matches, maxItems, nullable, oneOf, plainForm, required, sometimes, string, validForm, wrongFields } from '../../common/fields';
+import { NotificationsService } from '../../common/notifications.service';
+import { Push } from '../../common/push';
 import { ENV, Env } from '../../config/env';
 import { Screen } from '../../web/screen';
 import { SharedProps } from '../../web/shared-props';
@@ -35,7 +37,7 @@ const seconds = () => Math.floor(Date.now() / 1000);
 export class AccountController {
   constructor(
     private readonly web: WebService, private readonly tabs: ProfileTabs, private readonly shared: SharedProps,
-    private readonly signIn: SignInService, private readonly activity: ActivityService, @Inject(ENV) private readonly env: Env,
+    private readonly signIn: SignInService, private readonly activity: ActivityService, private readonly notices: NotificationsService, private readonly push: Push, @Inject(ENV) private readonly env: Env,
   ) {}
   private get settings() { return this.env.web!; }
   private now = () => wallClockNow(this.env.timezone);
@@ -123,12 +125,12 @@ export class AccountController {
     return this.web.back({ success: 'تم حفظ تفضيلات الإشعارات.' });
   }
 
-  // Notifications outside the page. Sending one to try them stays in Laravel, with the sending itself.
+  // Notifications outside the page.
   private mine = () => ({ subscribable_type: OWNER, subscribable_id: currentUser().id });
 
   @Get('user-profile/push/status')
   async pushStatus(@Res() _res: Response) {
-    return this.web.json({ enabled: (await context().db.push_subscriptions.count({ where: this.mine() })) > 0, vapid_public_key: this.settings.pushKey });
+    return this.web.json({ enabled: (await context().db.push_subscriptions.count({ where: this.mine() })) > 0, vapid_public_key: (await this.push.keys())?.publicKey ?? '' });
   }
   @Post('user-profile/push/subscribe') @HttpCode(200)
   async subscribe(@Res() _res: Response) {
@@ -145,6 +147,13 @@ export class AccountController {
     const { endpoint } = await plainForm({ endpoint: required(string(1000)) });
     await context().db.push_subscriptions.deleteMany({ where: { ...this.mine(), endpoint: text(endpoint) } });
     return this.web.json({ ok: true, message: 'Push subscription removed' });
+  }
+
+  @Post('user-profile/push/test') @HttpCode(200)
+  async tryPush(@Res() _res: Response) {
+    if (!(await context().db.push_subscriptions.count({ where: this.mine() }))) return this.web.json({ ok: false, message: 'Push is not enabled yet' }, 422);
+    await this.notices.send([currentUser().id], { type: 'info', title: 'إشعار تجريبي', message: 'تم إرسال هذا الإشعار للتأكد من وصول إشعارات المتصفح خارج الموقع.', path: '/notifications/history', label: 'فتح سجل الإشعارات', literal: true, meta: { event: 'webpush_test', category: 'notifications' } });
+    return this.web.json({ ok: true, message: 'Test notification sent' });
   }
 
   @Put('user/password')

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { Work } from '../modules/clients/records.service';
-import { web } from './context';
+import { Broadcasts } from './broadcasts';
+import { currentUser, web } from './context';
 import { dayText } from './dates';
 import { float } from './numbers';
 
@@ -13,11 +14,13 @@ export async function announce({ tx }: Work, tenantId: bigint | null, type: stri
   await tx.dashboard_event_feed.create({ data: { tenant_id: tenantId, type, entity_id: id, client_id: clientId, payload, created_at: at } });
   await tx.dashboard_snapshots.deleteMany({ where: { tenant_id: tenantId } });
 }
+/** Dashboards that are open read their figures again. Nobody waits for it. */
+export const dashboardStale = () => void Broadcasts.live?.send(`dashboard.tenant.${currentUser().tenantId ?? 0}`, 'dashboard.stale', { version: Date.now() });
 /** Laravel keeps figures and news under a version: the next one makes it read them again. */
 export function dashboardChanged(work: Work, newsOf: bigint | null, figures = true) {
   const next = async (key: string, seconds: number) => { const { cache } = web(); await cache.put(key, ((await cache.get(key)) ?? 0) + 1, seconds); };
   work.after.push(async () => {
-    if (figures) await next('dashboard_cache_version', 86_400);
+    if (figures) { await next('dashboard_cache_version', 86_400); dashboardStale(); }
     if (newsOf) await next(`dashboard_feed_ver:${newsOf}`, 315_360_000);
   });
 }

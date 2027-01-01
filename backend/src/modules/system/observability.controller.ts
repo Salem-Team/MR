@@ -1,4 +1,6 @@
 import { Controller, Get, HttpCode, Inject, Param, Post, Res } from '@nestjs/common';
+import { Brain } from '../../jobs/brain.service';
+import { SystemAlerts } from '../../common/system-alerts';
 import { ai_brain_alerts, observability_error_logs, observability_system_alerts, Prisma } from '@prisma/client';
 import { isEmail } from 'class-validator';
 import type { Response } from 'express';
@@ -35,7 +37,7 @@ const EMPTY = ['', 'undefined', 'null', '[object object]', 'unhandledrejection: 
 @Screen('signed-in')
 @RequirePermission('audit_logs.view')
 export class ObservabilityController {
-  constructor(private readonly web: WebService, private readonly lookups: Lookups, private readonly limiter: RateLimiter, @Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly web: WebService, private readonly lookups: Lookups, private readonly limiter: RateLimiter, private readonly systemAlerts: SystemAlerts, private readonly brain: Brain, @Inject(ENV) private readonly env: Env) {}
   private now = () => wallClockNow(this.env.timezone);
   private iso = (at: Date | null) => at && iso8601(this.env.timezone, at);
   private people = (ids: (bigint | null)[]) => context().db.users.findMany({ where: { deleted_at: null, id: { in: ids.filter((id) => id !== null) } }, select: { id: true, name: true, email: true } });
@@ -138,6 +140,18 @@ export class ObservabilityController {
     return this.web.back({ success: 'تم إقرار التنبيه.' });
   }
 
+  @Get('ai-erp-brain') @RequirePermission('settings.ai_brain.view')
+  async brainPage(@Res() _res: Response) { return this.web.page('pages/apps/ai-erp-brain/Index', await this.brain.thoughts()); }
+  @Post('ai-erp-brain/run') @RequirePermission('settings.ai_brain.view')
+  async think(@Res() _res: Response) { return this.web.redirect('/ai-erp-brain', { success: `تم تشغيل الفحص. عدد التنبيهات الجديدة: ${await this.brain.think(15)}` }); }
+  @Get('autonomous-system') @RequirePermission('settings.ai_brain.view')
+  async systemPage(@Res() _res: Response) { return this.web.page('pages/apps/autonomous-system/Index', await this.brain.condition()); }
+  @Post('autonomous-system/run') @RequirePermission('settings.ai_brain.view')
+  async round(@Res() _res: Response) {
+    await this.brain.round();
+    return this.web.redirect('/autonomous-system', { success: 'تم تشغيل الوكيل. المراقبة والكشف والإصلاح والتوصيات تم تنفيذها.' });
+  }
+
   @Get('ai-erp-brain/alerts') @RequirePermission('settings.ai_brain.view')
   async brainAlerts(@Res() _res: Response) {
     const { req } = web();
@@ -204,7 +218,7 @@ export class ObservabilityController {
     const count = (held[minute] ?? 0) + 1;
     await cache.put('observability:error_counts', { buckets: Object.fromEntries(Object.entries({ ...held, [minute]: count }).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-60)) }, 3600);
     if (alerts && errorsPerMinute > 0 && count % errorsPerMinute === 0) {
-      await context().db.observability_system_alerts.create({ data: { type: 'high_error_rate', severity: 'warning', title: 'معدل أخطاء مرتفع', message: `عدد الأخطاء في الدقيقة الحالية: ${count} (الحد: ${errorsPerMinute})`, context: { bucket: minute, count, threshold: errorsPerMinute }, created_at: now, updated_at: now } });
+      await this.systemAlerts.raise('high_error_rate', 'warning', 'معدل أخطاء مرتفع', `عدد الأخطاء في الدقيقة الحالية: ${count} (الحد: ${errorsPerMinute})`, { bucket: minute, count, threshold: errorsPerMinute });
     }
   }
 

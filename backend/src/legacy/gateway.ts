@@ -34,12 +34,12 @@ const FILES: [methods: string[], path: RegExp][] = [
 const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge|forgot-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/],
   // Trying a browser notification stays in Laravel, with the sending itself.
-  [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/(un)?subscribe$/],
+  [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/((un)?subscribe|test)$/],
   [['PUT'], /^\/user\/password$/], [['GET', 'POST'], /^\/user\/(confirm-password|two-factor-recovery-codes)$/], [['GET'], /^\/user\/(confirmed-password-status|two-factor-(qr-code|secret-key))$/],
   [['POST', 'DELETE'], /^\/user\/two-factor-authentication$/], [['POST'], /^\/(user\/confirmed-two-factor-authentication|user-invites)$/],
   // The two dashboards of the checking programs, and starting them, stay in Laravel.
-  [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain\/alerts|unauthorized|errors\/(unified|offline))$/],
-  [['POST'], /^\/(observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/alerts\/\d{1,18}\/resolve|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
+  [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain(\/alerts)?|autonomous-system|unauthorized|errors\/(unified|offline))$/],
+  [['POST'], /^\/(observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/(run|alerts\/\d{1,18}\/resolve)|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
   [['GET', 'POST'], /^\/roles$/],
   [['GET'], /^\/roles\/(create|dashboard)$/],
   [['GET', 'PUT', 'DELETE'], /^\/roles\/\d{1,18}$/],

@@ -6,7 +6,10 @@ import { ENV, Env } from '../config/env';
 @Injectable()
 export class Broadcasts {
   private readonly log = new Logger('Broadcasts');
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  /** For what is no service of its own, like the counting of the dashboard's figures. */
+  static live?: Broadcasts;
+  constructor(@Inject(ENV) private readonly env: Env) { Broadcasts.live = this; }
+  get on() { return this.env.broadcast !== null; }
 
   /** Never stops the work it tells of: who misses it learns it at the next look. */
   async send(channel: string, event: string, data: Record<string, unknown>) {
