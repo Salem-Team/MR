@@ -71,9 +71,9 @@ class FortifyServiceProvider extends ServiceProvider
 
                 // One indexed lookup per attempt (users.email is unique). Do not cache the row:
                 // caching made account deactivation / password changes visible only after TTL — a security gap under load.
+                // Load the full row: Fortify reads two_factor_* and remember_token from it, and a partial select skips 2FA silently.
                 $user = User::query()
                     ->where('email', $email)
-                    ->select(['id', 'email', 'password', 'status', 'role', 'portal_client_id'])
                     ->first();
 
                 // Constant-time-ish verify: always run bcrypt even when the user is missing.
