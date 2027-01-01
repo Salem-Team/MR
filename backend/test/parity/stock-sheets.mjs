@@ -18,7 +18,7 @@ part('items', async (t) => {
   const row = (over = {}) => { const { code = '', name = 'جبس', kind = 'خامات', unit = 'م2', place = 'W-1', n = 10, brand = '', model = '', words = '', wear = '', price = '' } = over; return [code, name, kind, unit, place, n, brand, model, words, wear, price]; };
   // Laravel shows the items that have no warehouse to every company.
   both('delete from assets where inventory_item_id = 605; delete from inventory_items where id = 605');
-  both("update inventory_items set asset_tag='T-1', description='=cmd', purchase_price=12.5, depreciation_rate=7.25 where id=203");
+  both("update inventory_items set asset_tag='T-1', description='=cmd', purchase_price=12.5, depreciation_rate=7.25 where id=203; update inventory_items set purchase_price=0, depreciation_rate=0 where id=(select min(id) from inventory_items where id<>203)");
   await files(t, STAFF, path);
   await send(t, 'super', `${path}/import`, HEAD, [
     ...bad(11), ['سليم', [row({ price: 50, wear: 5 }), row({ name: 'سلك', code: 'S-9', place: 'مخزن فاضي', brand: 'ماركة', model: 12, words: "'=1+1" }), row({ name: 'بلا مخزن جديد', place: '', n: '' }), row({ code: 'IT-00203', name: '', kind: '', unit: '', place: '', n: 99, brand: 'جديدة' }), row({ code: 'T-1', name: 'رمل ناعم', kind: '', unit: '', place: '', n: '', price: 9.99 }), row({ name: 'بلا مخزن', place: 'W-2', n: '', kind: '' })]],

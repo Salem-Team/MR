@@ -14,7 +14,8 @@ const run = promisify(execFile);
 const PLACES = ['/opt/chromium-pdf-hs/chrome-headless-shell', '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'];
 /** Prints one at a time beyond this: each takes a few hundred megabytes. */
 const TOGETHER = 3;
-const FLAGS = ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-crash-reporter', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-pdf-header-footer'];
+/** The last one waits for the fonts inside the page: without it about one print in four came out with most of its words missing. */
+const FLAGS = ['--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-crash-reporter', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-pdf-header-footer', '--virtual-time-budget=10000'];
 
 /** Prints a page to PDF with Chromium, as App\Support\Pdf\ChromiumPdfRenderer does. Laravel's second engine (DomPDF) is not here, so the server must have Chromium. */
 @Injectable()

@@ -108,7 +108,7 @@ export class FinanceScope {
   }
   /** The row the address names. A paper of another branch is refused. */
   async find<T>(table: string, id: string): Promise<T> {
-    const row = await this.one<T>(table, BigInt(id));
+    const row = /^\d{1,18}$/.test(id) ? await this.one<T>(table, BigInt(id)) : null;
     if (!row) throw new NotFound();
     if (!EVERY_BRANCH.has(table) && !(await this.one(table, BigInt(id), this.limit(table, this.locked(), 't')))) throw new Refused();
     return row;

@@ -128,6 +128,8 @@ final class ChromiumPdfRenderer
                     // بروفايل فريد لكل عملية: يمنع تعارض SingletonLock بين تصديرات متزامنة
                     '--user-data-dir='.$profileDir,
                     '--no-pdf-header-footer',
+                    // ينتظر تحميل الخطوط المضمّنة: بدونها تُطبع قرابة ربع النسخ وكلامها ناقص
+                    '--virtual-time-budget=10000',
                     '--print-to-pdf='.$pdfPath,
                     self::fileUrl($htmlPath),
                 ],

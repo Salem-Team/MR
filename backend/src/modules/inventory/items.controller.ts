@@ -130,7 +130,7 @@ export class ItemsController {
     const rows = await context().db.inventory_items.findMany({ where: this.stock.ownItems(), orderBy: [{ name: 'asc' }, { id: 'asc' }] });
     const warehouse = await this.lookups.named('warehouses', rows.map((row) => row.warehouse_id));
     return this.sheets.export('items', 'الأصناف', this.columns(), rows.map((row) => [
-      row.asset_tag || `IT-${String(row.id).padStart(5, '0')}`, row.name, row.category, row.unit, warehouse(row.warehouse_id)?.name, row.quantity, row.brand, row.model, row.description, row.depreciation_rate, row.purchase_price,
+      row.asset_tag || `IT-${String(row.id).padStart(5, '0')}`, row.name, row.category, row.unit, warehouse(row.warehouse_id)?.name, row.quantity, row.brand, row.model, row.description, row.depreciation_rate?.toFixed(2), row.purchase_price?.toFixed(2),
     ]));
   }
   @Get('template') @RequirePermission('warehouses.main.view', 'warehouses.items.create')

@@ -92,6 +92,14 @@ export class ShellService {
     return brandOf(this.env.laravelPath, { company: look, host: look ? this.registry.host(look) : '', stored, panel });
   }
 
+  /** What the company is called in its mail: BrandingService::displayName. Works outside a request too. */
+  async companyName(): Promise<string> {
+    const { company } = context();
+    if (company) return company.name;
+    const { displayName, displayNameAr } = await this.brand(null);
+    return this.env.site.locale.startsWith('ar') ? displayNameAr : displayName;
+  }
+
   private async read(origin: string): Promise<Shell> {
     const { company, db, panel } = context(); const { site, schedule: { appUrl } } = this.env;
     const { hostname, port } = new URL(origin);

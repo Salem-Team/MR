@@ -134,7 +134,11 @@ Every page that is only read was opened as each of the 14 users on Laravel with 
 - Money reports were equal for the administrator. No other user of the company may open them, in either system.
 - NestJS is stricter on purpose: `/api/v1/tasks` gives an employee only the tasks of their own projects, and somebody limited to a branch cannot name a client of another branch even if that client names no company.
 - Laravel asks for no order in some lists (contracts, project and task reports, the people of a role), and PostgreSQL then returns them as it likes. `LOOSE=1` compares those without their order.
-- Not compared: exported files on the server, mail and push, scheduled jobs, load.
+- Exported files, all 14 users and the second company: the Excel and CSV files hold the same cells, but for the time of attendance, where Laravel also writes the day the file was made. An item's price or rate of zero was left empty; it is written as 0 now. Three printed lists come from Chromium here and from DomPDF in Laravel. The amount in words is missing from Laravel's papers on this server, because its PHP has no `intl`.
+- PDF files came out incomplete in both systems, about one print in four of a contract: Chromium printed before the fonts inside the page were ready, so words were missing or in another font. Both now pass `--virtual-time-budget=10000`; 60 prints of four pages, and 12 downloads of three papers from each system, all held every word.
+- Scheduled jobs: 13 were run on both for both companies and wrote the same rows and notifications, each once. The backup was made, restored into an empty database, and no table differed in its number of rows. NestJS's own timer ran for six minutes and told each person once. Laravel's commands for the second company were pointed at its database by hand, so their links carry the main address.
+- Mail: contracts, offers and the critical alert were sent by both to a mail box on the server itself. Same addressee, subject, words, files and pages. The sender's name came from the settings here and from the company's brand in Laravel; it is the brand now.
+- Not tried: a real mail server, a real push (nobody has turned push on), Telegram, load, the timer over a whole day.
 
 ## Releases 1.8.30 to 1.8.33, moved on 1 January 2027
 
