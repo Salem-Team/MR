@@ -1,20 +1,25 @@
-import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
-import { invoices, Prisma } from '@prisma/client';
+import { Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Res } from '@nestjs/common';
+import { invoice_attachments, invoices, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
-import { amount, atLeast, date, eachOf, every, flag, list, matches, nullable, oneOf, parseDay, plainForm, required, say, sometimes, string } from '../../common/fields';
+import { amount, atLeast, date, eachOf, every, flag, list, matches, nullable, oneOf, parseDay, plainForm, required, say, sometimes, string, validForm } from '../../common/fields';
 import { NotificationsService } from '../../common/notifications.service';
-import { float, round, sum } from '../../common/numbers';
+import { float } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { setting } from '../../common/settings';
+import { PublicFiles } from '../../common/public-files';
+import { file, kinds, maxKilobytes, storedAs, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
+import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
 import { asked, askedNumber, contains, flagged } from '../inventory/lookups';
 import { LedgerService } from './ledger.service';
+import { sendFile } from './paper-files';
+import { PrintedPapers } from './printed-papers.service';
 import { FinanceLists } from './lists';
 import { CURRENCIES, dayMonthYear, email, exchangeRate, EXCHANGE_RATE, idIn, LARGEST, mustBeAllowed, notBefore, readForm, UNKNOWN, upTo } from './paper-form';
 import { InvoiceData, money, PapersService, VAT_NUMBER } from './papers.service';
@@ -30,13 +35,13 @@ const NEEDED = {
   client_name: 'اسم العميل مطلوب', items: 'يجب إضافة عنصر واحد على الأقل', 'items.*.description': 'وصف العنصر مطلوب', 'items.*.quantity': 'الكمية مطلوبة', 'items.*.rate': 'السعر مطلوب', currency: 'العملة مطلوبة', exchange_rate: EXCHANGE_RATE, invoice_date: 'تاريخ الفاتورة مطلوب',
 };
 
-/** Invoices for services. Files, the lists as sheets and the printed invoice stay in Laravel. */
+/** Invoices for services. */
 @Controller('finance/invoices')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class InvoicesController {
   constructor(
-    private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly notifications: NotificationsService,
+    private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly prints: PrintedPapers, private readonly files: PublicFiles, private readonly ledger: LedgerService, private readonly notifications: NotificationsService,
   ) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<invoices>('invoices', id);
@@ -97,22 +102,61 @@ export class InvoicesController {
       (await this.lists.named<{ id: bigint; contract_number: string; subject: string }>('contracts', 'id, contract_number, subject', [row.contract_id]))(row.contract_id), (await this.lists.named<{ id: bigint; code: string; name: string }>('projects', 'id, code, name', [row.project_id]))(row.project_id),
       (await this.lists.people([row.created_by]))(row.created_by),
     ];
-    const notes = (await db.credit_notes.findMany({ where: { invoice_id: row.id, status: 'applied', deleted_at: null }, orderBy: { id: 'asc' } })).map((note) => ({ number: note.credit_note_number, amount: Number(note.amount) }));
     const payments = await db.payments.findMany({ where: { invoice_id: row.id, status: 'completed', deleted_at: null }, orderBy: [{ payment_date: 'asc' }, { id: 'asc' }] });
-    const paid = sum(payments.map((payment) => Number(payment.amount)));
-    const due = round(Math.max(0, total - sum(notes.map((note) => note.amount)) - paid));
+    const { credit_notes: notes, paid, amount_due: due } = await this.prints.settlement(row);
     const today = parseDay(this.lists.today())!;
     const late = row.due_date !== null && due > 0 && row.due_date < today && !['paid', 'cancelled'].includes(row.status);
     const files = `${origin}${HOME}/${row.id}/attachments`;
     return this.web.page('Finance/Invoices/Show', {
       invoice: {
         ...this.shown(row), contract_number: contract?.contract_number ?? null, contract_subject: contract?.subject ?? null, project_code: project?.code ?? null, project_name: project?.name ?? null, subtotal: Number(row.subtotal), tax_amount: Number(row.tax_amount),
-        retention_amount: Number(row.retention_amount), total, credit_notes: notes, paid: round(paid), amount_due: due,
+        retention_amount: Number(row.retention_amount), total, credit_notes: notes, paid, amount_due: due,
         payments: payments.map((payment) => ({ id: payment.id, number: payment.payment_number, amount: Number(payment.amount), date: dayText(payment.payment_date), payment_method: payment.payment_method })), status_label: STATUSES[row.status] ?? UNKNOWN,
         paid_date: row.paid_date && dayText(row.paid_date), created_at: row.created_at && dayText(row.created_at), created_at_formatted: dayMonthYear(row.created_at), creator_name: creator?.name ?? null, is_overdue: late, overdue_days: late ? Math.round((today.getTime() - row.due_date!.getTime()) / 86_400_000) : 0,
         attachments: (await db.invoice_attachments.findMany({ where: { invoice_id: row.id }, orderBy: { id: 'asc' } })).map((file) => ({ id: file.id, original_filename: file.original_filename, file_size: file.file_size, mime_type: file.mime_type, view_url: `${files}/${file.id}/view`, download_url: `${files}/${file.id}/download` })),
       }, can: { edit: user.can(EDIT), delete: user.can('finance.invoices.delete'), export: user.can(VIEW) },
     });
+  }
+
+  @Get(':id/export')
+  async print(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    return this.prints.invoice(row, STATUSES[row.status] ?? UNKNOWN);
+  }
+
+  // Files kept with it
+
+  @Post(':id/attachments') @RequirePermission(VIEW, EDIT) @HttpCode(302)
+  async attach(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    await this.scope.mayWrite(row);
+    const sent = (await validForm({ file: required(every(file, maxKilobytes(10_240), kinds('pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'))) })).file as Upload;
+    const [filename, now] = [storedAs(sent), this.records.now()];
+    const path = `invoice-attachments/${row.id}/${filename}`;
+    await this.records.transaction(async (work) => {
+      (work.undo ??= []).push(() => this.files.remove(path));
+      await this.files.keep(sent, `invoice-attachments/${row.id}`, filename);
+      await work.tx.invoice_attachments.create({ data: { invoice_id: row.id, filename, original_filename: sent.name, file_path: path, file_size: sent.size, mime_type: sent.mime, uploaded_by: currentUser().id, created_at: now, updated_at: now } });
+    });
+    return this.web.back({ success: 'تم رفع صورة الفاتورة بنجاح' });
+  }
+  private async attached(id: string, file: string): Promise<invoice_attachments> {
+    const row = await this.find(id);
+    const found = await context().db.invoice_attachments.findFirst({ where: { id: BigInt(file), invoice_id: row.id } });
+    if (!found) throw new NotFound();
+    return found;
+  }
+  @Get(':id/attachments/:file/download')
+  async download(@Res() _res: Response, @Param('id') id: string, @Param('file') one: string) { return sendFile(this.web, this.files, await this.attached(id, one)); }
+  @Get(':id/attachments/:file/view')
+  async view(@Res() _res: Response, @Param('id') id: string, @Param('file') one: string) { return sendFile(this.web, this.files, await this.attached(id, one), true); }
+  @Delete(':id/attachments/:file') @RequirePermission(VIEW, EDIT)
+  async detach(@Res() _res: Response, @Param('id') id: string, @Param('file') one: string) {
+    await this.scope.mayWrite(await this.find(id));
+    const row = await this.attached(id, one);
+    await context().db.invoice_attachments.delete({ where: { id: row.id } });
+    await this.files.remove(row.file_path);
+    return this.web.back({ success: 'تم حذف المرفق بنجاح' });
   }
 
   private async form(row: invoices | null): Promise<InvoiceData> {

@@ -8,6 +8,8 @@ import { dayIn, keyIn, numberIn, wordsOrNull } from '../../common/imports.servic
 import { dayText } from '../../common/dates';
 import { Check, date, every, formBody, nullable, oneOf, plainForm, required, say, string, text, validForm } from '../../common/fields';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
+import { PublicFiles } from '../../common/public-files';
+import { namedByKind, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { all } from '../clients/client-scope';
@@ -17,6 +19,7 @@ import { FinanceSheets } from './finance-sheets.service';
 import { LedgerService } from './ledger.service';
 import { FinanceLists, Option } from './lists';
 import { dayMonthYear, exchangeRate, EXCHANGE_RATE, idIn, METHOD_LABELS, mustBeAllowed, paid, PAY_METHODS, readForm, UNKNOWN, upTo, wholeId } from './paper-form';
+import { receipt } from './paper-files';
 import { SPENT } from './paper-postings.service';
 import { PapersService } from './papers.service';
 
@@ -42,12 +45,12 @@ const SHEET = ['التاريخ', 'البيان', 'الفئة', 'المبلغ', '
 const SHEET_CATEGORIES = { operating: 'مصروفات تشغيلية', administrative: 'مصروفات إدارية', marketing: 'مصروفات تسويقية', maintenance: 'مصروفات صيانة', travel: 'مصروفات سفر', other: 'مصروفات أخرى' };
 const SHEET_METHODS = { cash: 'نقدي', bank_transfer: 'تحويل بنكي', instapay: 'إنستاباي', credit_card: 'بطاقة ائتمانية', cheque: 'شيك', online: 'دفع إلكتروني', other: 'أخرى' };
 
-/** What was spent. A receipt sent as a file stays in Laravel. */
+/** What was spent. */
 @Controller('finance/expenses')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class ExpensesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly files: Exports, private readonly sheets: FinanceSheets) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly files: Exports, private readonly sheets: FinanceSheets, private readonly receipts: PublicFiles) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<expenses>('expenses', id);
 
@@ -133,22 +136,24 @@ export class ExpensesController {
     const takesProject: Check = async (value) => (project && (await context().db.chart_of_accounts.count({ where: { id: numbered(value), deleted_at: null, cost_center_policy: 'not_accepted' } })) ? 'هذا الحساب لا يقبل مراكز التكلفة؛ اختر حساباً آخر أو أزل المشروع' : null);
     const body = await read((sent) => ({
       category: required(every(string(255), ofBoq)), description: required(string(5000)), amount: paid, currency: required(every(string(), oneOf('EGP', 'USD', 'EUR', 'GBP'))), ...exchangeRate(sent), expense_date: required(date), status: required(every(oneOf(...Object.keys(STATUSES)), mayDecide)), receipt_number: upTo(255),
-      // A receipt comes as a file, and forms with files go to Laravel.
-      receipt_file: nullable((_, label) => [`${label} يجب أن يكون ملفاً.`, `صيغة ملف ${label} غير مدعومة.`]), notes: upTo(5000), account_id: nullable(every(this.scope.chosen('chart_of_accounts', row ? undefined : this.lists.taking), takesProject)),
+      receipt_file: nullable(receipt(10_240)), notes: upTo(5000), account_id: nullable(every(this.scope.chosen('chart_of_accounts', row ? undefined : this.lists.taking), takesProject)),
       analysis_id: nullable(wholeId(say('التحليل المختار لا يتبع الحساب', this.scope.chosen('account_analyses', sql`t.account_id = ${numbered(account)}`)))), bank_account_id: idIn(this.scope, 'bank_accounts'), payment_method: (leaves ? required : nullable)(oneOf(...PAY_METHODS, 'other')),
       supplier_id: nullable(wholeId(say('المورد المحدد غير موجود', this.scope.chosen('suppliers')))), project_id: idIn(this.scope, 'projects'), cost_center_id: idIn(this.scope, 'cost_centers'), department_id: idIn(this.scope, 'departments'), fiscal_period_id: idIn(this.scope, 'fiscal_periods'),
     }), NEEDED);
     mustBeAllowed(row ? EDIT : CREATE);
-    return readForm<expenses>(body, {
+    const data = readForm<expenses>(body, {
       category: 'text', description: 'text', amount: 'number', currency: 'text', exchange_rate: 'number', expense_date: 'day', status: 'text', receipt_number: 'text', notes: 'text', account_id: 'id', analysis_id: 'id', bank_account_id: 'id', payment_method: 'text', supplier_id: 'id', project_id: 'id',
       cost_center_id: 'id', department_id: 'id', fiscal_period_id: 'id',
     });
+    return { data, receipt: body.receipt_file instanceof Upload ? body.receipt_file : null };
   }
   private async save(row: expenses | null, read = plainForm) {
-    const data = await this.form(row, read);
+    const { data, receipt: sent } = await this.form(row, read);
     return this.records.transaction(async (work) => {
       const period = await this.ledger.periodForPosting(work, (data.expense_date ?? row!.expense_date) as Date);
-      return this.papers.saveExpense(work, row, { ...data, ...(period && { fiscal_period_id: period.id }) });
+      const path = sent && (await this.receipts.keep(sent, 'expense-receipts', namedByKind(sent)));
+      if (path) { (work.undo ??= []).push(() => this.receipts.remove(path)); work.after.push(() => this.receipts.remove(row?.receipt_file)); }
+      return this.papers.saveExpense(work, row, { ...data, ...(period && { fiscal_period_id: period.id }), ...(path && { receipt_file: path }) });
     });
   }
 

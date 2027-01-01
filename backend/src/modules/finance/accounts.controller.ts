@@ -12,7 +12,7 @@ import { filtersOf, paginate } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import BOQ_TRADES from '../clients/boq-accounts.json';
+import { guideLines, guideTrades } from '../clients/boq-guide';
 import { idOf } from '../clients/checks';
 import { all } from '../clients/client-scope';
 import { ClientRecords, Tx } from '../clients/records.service';
@@ -20,7 +20,7 @@ import { asked, askedNumber, flagged } from '../inventory/lookups';
 import { LABELS, LOG_ACTIONS, shownLogs, typeLabel } from './account-log';
 import { ANALYSIS_COLUMNS, COLUMNS, HELP } from './account-sheets';
 import { AccountsImport } from './accounts-import.service';
-import { ACCOUNT, ACCOUNT_TYPES, ChartService, defaultImpact } from './chart.service';
+import { ACCOUNT, ACCOUNT_TYPES, ChartService, defaultImpact, ownOrShared } from './chart.service';
 import { inList } from './finance-scope';
 import { LedgerService } from './ledger.service';
 import { askedDay, FinanceLists } from './lists';
@@ -30,12 +30,13 @@ import { money } from './report-files';
 const { sql } = Prisma;
 const [DASHBOARD, VIEW, EDIT] = ['finance.dashboard.view', 'finance.chart_of_accounts.view', 'finance.chart_of_accounts.edit'];
 const HOME = '/finance/chart-of-accounts';
+const BOQ_PARENT = 'تكلفة أعمال المقايسة';
 const MOST_LOGGED = 10_000;
 type Account = chart_of_accounts;
 const squish = (value: string) => value.trim().replace(/\s+/gu, ' ');
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
 
-/** The chart of accounts. The accounts of the bill of quantities stay in Laravel. */
+/** The chart of accounts. */
 @Controller('finance/chart-of-accounts')
 @Screen('signed-in')
 export class AccountsController {
@@ -79,7 +80,7 @@ export class AccountsController {
         const [row] = await db.$queryRaw<{ n: bigint }[]>`select count(*) as n from chart_of_accounts t where ${this.scope.rows('chart_of_accounts', 't', true)} and t.deleted_at is not null and ${this.scope.limit('chart_of_accounts', this.scope.locked(), 't')}`;
         return Number(row!.n);
       },
-      boqTrades: [...new Set(BOQ_TRADES.map(squish))], importPreview: () => web().session.get('accounts_import'), canLedger: user.can('finance.reports.view'), can: this.lists.can('chart_of_accounts'),
+      boqTrades: [...(await guideTrades()).keys()], importPreview: () => web().session.get('accounts_import'), canLedger: user.can('finance.reports.view'), can: this.lists.can('chart_of_accounts'),
     });
   }
 
@@ -308,6 +309,66 @@ export class AccountsController {
       this.chart.log(work, account, 'analysis', null, null, `إضافة تحليل: ${await this.label(row, work.tx)}`);
     });
     return this.web.back({ success: 'تم إضافة التحليل' });
+  }
+
+  /** Adds the lines of an account of the bill of quantities' guide as general analyses, with each kind of expense under every one. Returns how many were not there. */
+  private async addGuide(tx: Tx, account: Account, lines: string[]): Promise<number> {
+    const now = this.records.now();
+    const short = (words: string[]) => [...new Set(words.map((word) => [...squish(word)].slice(0, 150).join('').trimEnd()))].filter(Boolean);
+    const [names, types] = [short(lines), short(await guideLines('expense_types'))];
+    const old = await tx.account_analyses.findMany({ where: { account_id: account.id }, select: { id: true, name: true, parent_id: true } });
+    const own = { tenant_id: account.tenant_id ?? currentUser().tenantId, account_id: account.id, created_at: now, updated_at: now };
+    const general = new Map(old.filter((row) => row.parent_id === null).map((row) => [row.name, row.id]));
+    const added = await tx.account_analyses.createManyAndReturn({ data: names.filter((name) => !general.has(name)).map((name) => ({ ...own, name })), select: { id: true, name: true } });
+    for (const row of added) general.set(row.name, row.id);
+    const under = new Set(old.map((row) => `${row.parent_id} ${row.name}`));
+    const { count } = await tx.account_analyses.createMany({ data: names.flatMap((name) => types.map((type) => ({ ...own, parent_id: general.get(name)!, name: type }))).filter((row) => !under.has(`${row.parent_id} ${row.name}`)) });
+    return added.length + count;
+  }
+  /** What the bill of quantities' guide says under one of its accounts, as analyses of this one. */
+  @Post(':id/analyses/from-boq') @RequirePermission(DASHBOARD, EDIT)
+  async analysesFromBoq(@Res() _res: Response, @Param('id') id: string) {
+    const account = await this.find(id);
+    await this.scope.mayWrite(account);
+    const trades = await guideTrades();
+    const trade = text((await validForm({ trade: required(oneOf(...trades.keys())) })).trade);
+    const added = await this.records.transaction(async (work) => {
+      const count = await this.addGuide(work.tx, account, trades.get(trade)!);
+      if (count) this.chart.log(work, account, 'analysis', null, null, `إضافة ${count} تحليل من المقايسة: ${trade}`);
+      return count;
+    });
+    return this.web.back({ success: added ? `تم إضافة ${added} تحليل من المقايسة` : 'بنود هذا الحساب مضافة من قبل' });
+  }
+  /** An expense account for each account of the guide, with its analyses. One of the same name is used, not made twice. */
+  @Post('boq-accounts') @RequirePermission(DASHBOARD, 'finance.chart_of_accounts.create', EDIT)
+  async accountsFromBoq(@Res() _res: Response) {
+    await this.scope.mayWrite();
+    const trades = await guideTrades();
+    // The same account is written in more than one way.
+    const key = (name: string) => squish(name).replace(/[أإآ]/g, 'ا').replace(/^اعمال /, '').replace(/^ال/, '');
+    const made = await this.records.transaction(async (work) => {
+      const { tx } = work;
+      const old = new Map((await tx.chart_of_accounts.findMany({ where: { account_type: 'expenses', deleted_at: null, ...ownOrShared() }, orderBy: { id: 'asc' } })).map((row) => [key(row.account_name), row]));
+      const used = new Set((await tx.chart_of_accounts.findMany({ select: { account_code: true } })).map((row) => row.account_code));
+      let [code, accounts, analyses] = [5700, 0, 0];
+      const create = (name: string, parent?: Account) => {
+        while (used.has(String(code))) code++;
+        return this.chart.create(work, { account_code: String(code++), account_name: name, account_type: 'expenses', activity_type: 'operating', tenant_id: currentUser().tenantId, ...(parent && { parent_account_id: parent.id }) });
+      };
+      let parent: Account | undefined;
+      for (const [trade, lines] of trades) {
+        let account = old.get(key(trade));
+        if (!account) {
+          parent ??= old.get(key(BOQ_PARENT)) ?? (await create(BOQ_PARENT));
+          account = await create(trade, parent);
+          old.set(key(trade), account);
+          accounts++;
+        }
+        analyses += await this.addGuide(tx, account, lines);
+      }
+      return { accounts, analyses };
+    });
+    return this.web.back({ success: made.accounts || made.analyses ? `تم إنشاء ${made.accounts} حساب و${made.analyses} تحليل من المقايسة` : 'حسابات المقايسة موجودة من قبل' });
   }
 
   /** Another name, or a special one dragged under another general one. Its movements go with it. */

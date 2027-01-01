@@ -1,21 +1,23 @@
-import { Controller, Delete, Get, Param, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { petty_cashes, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
-import { amount, Check, date, every, nullable, oneOf, required, string, text, validForm } from '../../common/fields';
+import { amount, Check, date, every, flag, formBody, nullable, oneOf, required, string, text, validForm } from '../../common/fields';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
+import { Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { all, any } from '../clients/client-scope';
 import { fileUrl } from '../clients/documents';
 import { ClientRecords } from '../clients/records.service';
-import { asked, contains, minutes } from '../inventory/lookups';
+import { asked, contains, flagged, minutes } from '../inventory/lookups';
 import { StockService } from '../inventory/stock.service';
 import { NON_CASH, LedgerService } from './ledger.service';
 import { askedDay, FinanceLists } from './lists';
 import { dayMonthYear, exchangeRate, idIn, PAY_METHODS, readForm, UNKNOWN, upTo, wholeId } from './paper-form';
+import { receipt } from './paper-files';
 import { PettyCashService } from './petty-cash.service';
 
 const { sql, raw } = Prisma;
@@ -33,7 +35,7 @@ const SORTS = [
 const CLOSED = 'لا يمكن تعديل المصروفات المعتمدة أو المرفوضة';
 const byBytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
-/** Small expenses that employees paid and are given back. The edit form, which is always sent as one with a receipt, and the receipts themselves stay in Laravel. */
+/** Small expenses that employees paid and are given back. */
 @Controller('finance/petty-cash')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
@@ -119,23 +121,36 @@ export class PettyCashController {
 
   private banks = async () => (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id));
   private among = (banks: string[]) => every(wholeId(() => null), (value, label) => (banks.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`));
-  private async form() {
+  private async form(row: petty_cashes | null = null) {
     const banks = await this.banks();
-    const project: Check = async (value) => ((await context().db.$queryRaw<unknown[]>`select 1 from projects where projects.id = ${BigInt(text(value))} and projects.deleted_at is null and ${this.lists.clientScope.own('projects')} and (${this.pickable(null)})`).length ? null : 'المشروع المختار غير متاح.');
+    const project: Check = async (value) => ((await context().db.$queryRaw<unknown[]>`select 1 from projects where projects.id = ${BigInt(text(value))} and projects.deleted_at is null and ${this.lists.clientScope.own('projects')} and (${this.pickable(row?.project_id ?? null)})`).length ? null : 'المشروع المختار غير متاح.');
     const body = await validForm((sent) => ({
       expense_date: required(date), description: required(string(255)), amount: required(amount(0.01, 99_999_999.99)), currency: required(string(3)), ...exchangeRate(sent), employee_name: required(string(255)), category: upTo(100), project_id: nullable(wholeId(project)), cost_center_id: idIn(this.scope, 'cost_centers'),
-      payment_method: nullable(oneOf(...PAY_METHODS, 'other')), bank_account_id: (NON_CASH.includes(text(sent.payment_method)) && banks.length > 1 ? required : nullable)(this.among(banks)), receipt_notes: nullable(string()), receipt_file: nullable(every((_, label) => [`${label} يجب أن يكون ملفاً.`, `صيغة ملف ${label} غير مدعومة.`])),
+      payment_method: nullable(oneOf(...PAY_METHODS, 'other')), bank_account_id: (NON_CASH.includes(text(sent.payment_method)) && banks.length > 1 ? required : nullable)(this.among(banks)), receipt_notes: nullable(string()), remove_receipt: nullable(flag), receipt_file: nullable(receipt(2048)),
     }));
-    return readForm<petty_cashes>(body, {
+    const data = readForm<petty_cashes>(body, {
       expense_date: 'day', description: 'text', amount: 'number', currency: 'text', exchange_rate: 'number', employee_name: 'text', category: 'text', project_id: 'id', cost_center_id: 'id', payment_method: 'text', bank_account_id: 'id', receipt_notes: 'text',
     });
+    return { data, sent: body.receipt_file instanceof Upload ? body.receipt_file : null, drop: flagged(formBody().remove_receipt) };
   }
   @Post() @RequirePermission(DASHBOARD, VIEW, CREATE)
   async store(@Res() _res: Response) {
     await this.scope.mayWrite();
-    const row = await this.petty.create(await this.form());
+    const { data, sent } = await this.form();
+    const row = await this.petty.save(null, data, sent);
     return this.web.redirect(`${HOME}/${row.id}`, { success: 'تم إنشاء مصروف النثريات بنجاح' });
   }
+  @Put(':id') @RequirePermission(DASHBOARD, VIEW, EDIT)
+  async update(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    await this.scope.mayWrite(row);
+    if (row.status !== 'pending') return this.refused('update', CLOSED, row.id);
+    const { data, sent, drop } = await this.form(row);
+    await this.petty.save(row, data, sent, drop);
+    return this.web.redirect(`${HOME}/${row.id}`, { success: 'تم تحديث مصروف النثريات بنجاح' });
+  }
+  @Patch(':id') @RequirePermission(DASHBOARD, VIEW, EDIT)
+  patch(@Res() res: Response, @Param('id') id: string) { return this.update(res, id); }
   @Delete(':id') @RequirePermission(DASHBOARD, VIEW, 'finance.petty_cash.delete')
   async destroy(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(id);

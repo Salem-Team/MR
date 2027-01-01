@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
-import { journal_entries, journal_entry_lines, Prisma } from '@prisma/client';
+import { expenses, invoices, journal_entries, journal_entry_lines, Prisma, payments } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { ActivityService } from '../../common/activity.service';
@@ -8,10 +8,11 @@ import { Exports } from '../../common/exports.service';
 import { Cell, dayIn, numberIn, words, wordsOrNull, wrong } from '../../common/imports.service';
 import { dayText } from '../../common/dates';
 import { ValidationError } from '../../common/errors';
-import { amount, atLeast, date, eachOf, every, integer, list, nullable, parseDay, required, say, string, text, validForm } from '../../common/fields';
+import { amount, atLeast, date, eachOf, every, integer, list, nullable, oneOf, parseDay, required, say, string, text, validForm } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
+import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { all, Sql } from '../clients/client-scope';
@@ -20,6 +21,7 @@ import { asked, contains } from '../inventory/lookups';
 import { paymentMethods, REVERSAL } from './books';
 import { ownOrShared } from './chart.service';
 import { EntryLine, LedgerService, Rejected } from './ledger.service';
+import { PaperPostings } from './paper-postings.service';
 import { FinanceSheets } from './finance-sheets.service';
 import { askedDay, FinanceLists } from './lists';
 import { YEAR_CLOSE } from './year-close.service';
@@ -48,7 +50,7 @@ const SHEET = ['رقم القيد', 'التاريخ', 'البيان', 'رقم ا
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class EntriesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly activity: ActivityService, private readonly exports: Exports, private readonly sheets: FinanceSheets) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly activity: ActivityService, private readonly exports: Exports, private readonly sheets: FinanceSheets, private readonly postings: PaperPostings) {}
   private get scope() { return this.lists.scope; }
 
   private async count(table: string, where: Sql = sql`true`) { return Number((await context().db.$queryRaw<{ n: bigint }[]>`select count(*) as n from ${raw(table)} t where ${this.scope.rows(table, 't')} and ${where}`)[0]!.n); }
@@ -239,6 +241,30 @@ export class EntriesController {
       this.ledger.auditEntry(work, entry, 'deleted', this.ledger.shown(current), null, 'تم حذف قيد محاسبي');
     });
     return this.web.redirect(HOME, { success: 'تم حذف القيد بنجاح' });
+  }
+
+  /** Brings the entry of a paper in line with it, if it is not already. */
+  @Post('from-transaction') @RequirePermission(DASHBOARD, 'finance.journal_entries.create')
+  async fromPaper(@Res() _res: Response) {
+    const body = await validForm({ type: required(oneOf('invoice', 'payment', 'expense')), source_id: required(integer) });
+    const id = text(body.source_id);
+    try {
+      if (body.type === 'invoice') {
+        const row = await this.scope.find<invoices>('invoices', id);
+        await this.records.transaction((work) => this.postings.invoice(work, row, false));
+      } else if (body.type === 'payment') {
+        const row = await this.scope.find<payments>('payments', id);
+        await this.records.transaction((work) => this.postings.payment(work, row, false));
+      } else {
+        const row = await this.scope.find<expenses>('expenses', id);
+        await this.records.transaction((work) => this.postings.expense(work, row, false, false));
+      }
+    } catch (error) {
+      if (error instanceof Rejected || error instanceof ValidationError) return this.web.json({ message: error.message }, 422);
+      if (error instanceof NotFound) return this.web.json({ message: 'المستند غير موجود' }, 422);
+      throw error;
+    }
+    return this.web.json({ message: 'تم إنشاء وترحيل القيد بنجاح' }, 200);
   }
 
   @Post(':id/post') @RequirePermission(DASHBOARD, EDIT)

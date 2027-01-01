@@ -16,6 +16,7 @@ import { FinanceLists } from './lists';
 import { CREDIT_NOTE } from './paper-postings.service';
 import { exchangeRate, idIn, readForm, UNKNOWN, upTo } from './paper-form';
 import { PapersService } from './papers.service';
+import { PrintedPapers } from './printed-papers.service';
 
 const { sql } = Prisma;
 const [DASHBOARD, VIEW, CREATE, EDIT] = ['finance.dashboard.view', 'finance.credit_notes.view', 'finance.credit_notes.create', 'finance.credit_notes.edit'];
@@ -24,12 +25,12 @@ const STATUSES: Record<string, string> = { draft: 'مسودة', pending: 'قيد
 const SORTS = ['id', 'credit_note_number', 'client_name', 'invoice_number', 'amount', 'status', 'issue_date', 'created_at', 'updated_at'];
 const isOpen = (note: credit_notes) => ['draft', 'pending'].includes(note.status);
 
-/** Credit notes. The printed note stays in Laravel. */
+/** Credit notes. */
 @Controller('finance/credit-notes')
 @Screen('signed-in')
 @RequirePermission(DASHBOARD, VIEW)
 export class CreditNotesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly prints: PrintedPapers, private readonly notifications: NotificationsService) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<credit_notes>('credit_notes', id);
 
@@ -70,6 +71,13 @@ export class CreditNotesController {
       return this.web.redirect(`${HOME}/${row.id}`);
     }
     return this.web.page('Finance/CreditNotes/Edit', { creditNote: { ...this.shown(row), status: row.status === 'pending' ? 'issued' : row.status }, ...(await this.options()) });
+  }
+  @Get(':id/export') @RequirePermission(DASHBOARD, VIEW)
+  async print(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    const invoice = (await this.lists.named<{ id: bigint; total: Prisma.Decimal; currency: string }>('invoices', 'id, total, currency', [row.invoice_id]))(row.invoice_id);
+    const client = (await this.lists.named<{ id: bigint; email: string | null }>('clients', 'id, email', [row.client_id]))(row.client_id);
+    return this.prints.creditNote(row, STATUSES[row.status] ?? UNKNOWN, client?.email, invoice);
   }
   @Get(':id')
   async show(@Res() _res: Response, @Param('id') id: string) {

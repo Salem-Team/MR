@@ -2,7 +2,8 @@
 // Same setup as web.mjs, on a database that also has seed-hr.sql, seed-crm.sql, seed-inventory.sql and seed-finance.sql.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { idOf, LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
+import { bare, samePaper } from './steps.mjs';
+import { FILES, idOf, LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
 const RANDOM = /notifications\.\d+\.time_ago: |^\.body\.props\.notifications\.notifications\.\d+\.id: /;
 /** Laravel counts the hours between two days, so it loses a day when the clocks change between them. */
@@ -37,6 +38,10 @@ const tidy = (body) => {
   if (body?.props?.entry?.entry_type === 'Closing' || /^(عكس قيد: )?إقفال السنة/.test(body?.props?.entry?.description)) body.props.entry.lines = body.props.entry.lines.map(({ id: _id, line_order: _order, ...row }) => JSON.stringify(row)).sort();
   // Laravel sends every column of an entry with its accounts and the people behind it. NestJS sends what the list shows.
   delete body?.props?.idempotencyKey;
+  // Analyses made together get their numbers in another order.
+  const analyses = body?.props?.detail?.analyses; if (analyses) { const names = new Map(analyses.map((row) => [row.id, row.name])); body.props.detail.analyses = analyses.map((row) => ({ ...row, id: names.get(row.id), parent_id: names.get(row.parent_id) ?? null })).sort((a, b) => (`${a.parent_id} ${a.id}` < `${b.parent_id} ${b.id}` ? -1 : 1)); }
+  const paper = body?.props?.expense; if (paper) for (const key of ['receipt_file', 'receipt_file_url']) if (paper[key]) paper[key] = unnamed(paper[key]);
+  if (body?.props?.offerDocument) body.props.offerDocument = bare(body.props.offerDocument);
   // Laravel adds the whole client to every contract in the list. The form uses these alone.
   if (/^Finance\/Invoices/.test(body?.component)) body.props.contracts = body.props.contracts?.map(({ id, contract_number, subject, client_id, status }) => ({ id, contract_number, subject, client_id, status }));
   const shown = ['id', 'entry_number', 'entry_date', 'description', 'status', 'entry_type', 'total_debit', 'total_credit', 'payment_method_label'];
@@ -58,6 +63,8 @@ const tidy = (body) => {
   if (body?.component === 'Finance/Treasury/Index') body.props.accounts.sort((a, b) => a.account_id - b.account_id);
   for (const list of [body?.props?.modules, body?.props?.actions]) if (Array.isArray(list)) for (const row of list) row.amounts?.sort((a, b) => (a.currency < b.currency ? -1 : 1));
 };
+/** Stored files have names made at random. */
+const unnamed = (text) => text.replace(/[A-Za-z0-9]{40}(?=\.)|\d{10}_[A-Za-z0-9]{10}(?=\.)/g, 'NAME');
 const people = {};
 test('sign in', async () => { await Promise.all(['super', 'finboss', 'finview', 'finblind', 'finbranch', 'finother', 'finquote', 'manager', 'accounts', 'worker'].map(async (who) => { people[who] = await signIn(who); })); });
 const sorted = (path) => { const [from, query] = path.split('?'); return query ? `${from}?${query.split('&').sort().join('&')}` : path; };
@@ -69,7 +76,7 @@ const views = async (t, who, paths) => { for (const one of who) for (const path 
 const only = process.env.ONLY?.split(',');
 const part = (name, work) => (!only || only.includes(name)) && test(name, work);
 /** Papers of the other branch. */
-const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|bank-instruments\/301|treasury\/transfers\/303|price-quotes\/201|petty-cash\/3\d\d\/edit|government-invoices\/310)|^manager \/finance\/(payments$|bank-instruments\/301|price-quotes\/201|petty-cash\/3\d\d\/edit|government-invoices\/310)/;
+const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|bank-instruments\/301|treasury\/transfers\/303|price-quotes\/201|petty-cash\/3\d\d(\/edit)?|government-invoices\/310)|^manager \/finance\/(payments$|bank-instruments\/301|price-quotes\/201|petty-cash\/3\d\d\/edit|government-invoices\/310)/;
 const STAFF = ['super', 'finboss', 'finview', 'finblind', 'finbranch', 'finother', 'manager', 'accounts', 'worker'];
 const today = new Date();
 const day = (back) => new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
@@ -127,9 +134,10 @@ const PAPERS = ['invoices', 'payments', 'expenses', 'bank_accounts', 'cash_trans
   'vouchers', 'suppliers', 'supplier_invoices', 'supplier_payments', 'liabilities', 'liability_payments', 'cheques', 'bank_instruments', 'bank_instrument_movements', 'progress_claims',
   'credit_notes', 'price_quotes', 'petty_cashes', 'government_invoices', 'reconciliations', 'bank_statement_lines', 'client_files', 'settlement_entries', 'client_file_invoices', 'client_file_invoice_payments', 'calendar_events'];
 /** One change on both, then the page that shows what came of it. */
-const step = async (t, who, method, path, body, look, referer = look) => {
+const step = async (t, who, method, path, body, look, referer = look, { files } = typeof referer === 'object' ? referer : {}) => {
+  if (typeof referer === 'object') referer = look;
   await t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 140) ?? ''} as ${who}`, async () => {
-    const answer = await same(people[who], method, path, { body, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow: (found) => allow(found).filter((line) => (who !== 'finblind' && !REFUSED.test(`${who} ${path}`)) || !refused(line)), tidy });
+    const answer = await same(people[who], method, path, { body, files, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow: (found) => allow(found).filter((line) => (who !== 'finblind' && !REFUSED.test(`${who} ${path}`)) || !refused(line)), tidy });
     // Both sort by the second a row was made, so rows of one second come in any order.
     if (body && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     // Laravel writes some rows before it refuses them, which uses up their numbers.
@@ -368,6 +376,65 @@ part('vouchers', async (t) => {
   const put = (key, body, who = 'finboss') => step(t, who, 'PUT', `${at}/${key}`, body, at);
   await put(1, { book_number: '٤٥/أ' }); await put(1, { book_number: x(51) }); await put(1, { book_number: '' }); await put(3, { book_number: 77 }); await put(3, {}); await put(9999, { book_number: 'x' }); await put(1, { book_number: 'x' }, 'finview'); await put(1, { book_number: 'فرع' }, 'finbranch'); await put(2, { book_number: 'ع' }, 'finother');
 });
+const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, () => samePaper(people[who], path));
+const papersOf = async (t, who, paths) => { for (const path of paths) await paper(t, who, path); };
+part('prints', async (t) => {
+  for (const db of [LARAVEL_DB, NEST_DB]) sql(db, `update invoices set notes=E'سطر\\nسطر & <b>', client_address=E'شارع\\nحي', tax_amount=14.5, tax_rate=14 where id in (301,304);
+    update invoices set is_tax_invoice=true, seller='{"name":"منشأة","vat_number":"300000000000003","commercial_register":"12","phone":"0100","address":"أ\\nب","logo":""}', items='[{"description":"بند","details":"س\\nش","quantity":2.5,"rate":33.335},{"description":"آخر","quantity":1,"rate":10}]', retention_amount=5.25, currency='SAR', client_tax_number='311111111111113' where id=302;
+    update price_quotes set description=E'وصف\\nسطر', notes=E'أ\\n\\nب' where id=301; insert into module_settings(key,value,created_at,updated_at) values ('quote3d.custom_sections','[{"key":"s_one","title":"قسم","default_lines":""}]',now(),now());
+    update price_quotes set offer='{"subtitle":"فيلا","city":"القاهرة","project":"مشروع","owner":"مالك","area":"120","duration":"شهر","works_3d":"أ\\nب","works_interior":"ج","scope":"1. أول\\n2- ثان","payment":"نصف\\nنصف","closing":"","sections":{"s_one":"سطر"}}' where id in (311,312); update price_quotes set offer='{"subtitle":"x"}' where id=310;`);
+  const some = (table, n = 6) => sql(NEST_DB, `select id from ${table} where tenant_id = 1 ${table === 'vouchers' ? '' : 'and deleted_at is null'} order by id limit ${n}`).split('\n');
+  const at = (kind, ids, query) => ids.map((id) => `/finance/${kind}/${id}/export?${query}`);
+  await papersOf(t, 'finboss', [...at('invoices', some('invoices'), 'format=print'), ...at('invoices', ['301', '302'], ''), ...at('credit-notes', some('credit_notes', 4), 'format=print'), ...at('credit-notes', some('credit_notes', 1), ''), ...some('vouchers', 14).map((id) => `/finance/vouchers/${id}/print`)]);
+  await papersOf(t, 'finquote', [...at('price-quotes', ['301', '310', '311', '312'], 'format=print'), '/finance/price-quotes/301/export']);
+  await papersOf(t, 'finboss', [...at('price-quotes', ['301', '310', '311', '312'], 'format=print'), '/finance/price-quotes/311/export']);
+  await views(t, ['finboss', 'super'], ['/finance/price-quotes/create', '/finance/price-quotes/create?return=contracts', '/finance/price-quotes/301/edit', '/finance/price-quotes/310/edit?return=contracts']);
+  await views(t, ['finquote'], at('price-quotes', ['203', '210'], 'format=print')); await paper(t, 'finbranch', '/finance/invoices/303/export?format=print');
+  for (const who of ['worker', 'finother', 'finbranch']) await views(t, [who], [...(who === 'finbranch' ? [] : ['/finance/invoices/303/export?format=print']), '/finance/credit-notes/301/export', '/finance/vouchers/1/print', '/finance/price-quotes/301/export'].filter((path) => who !== 'finbranch' || !path.includes('vouchers')));
+  await t.test('the code on a tax invoice says the same', async () => {
+    const [laravel, nest] = await Promise.all(people.finboss.map(async (visitor) => {
+      const { default: sharp } = await import('sharp'); const { default: read } = await import('jsqr');
+      const page = (await visitor.send('GET', '/finance/invoices/302/export?format=print', { mode: 'html' })).body;
+      const { data, info } = await sharp(Buffer.from(/png;base64,([^"]+)" alt="QR"/.exec(String(page))[1], 'base64')).ensureAlpha().extend({ top: 40, bottom: 40, left: 40, right: 40, background: '#fff' }).raw().toBuffer({ resolveWithObject: true });
+      return read(new Uint8ClampedArray(data), info.width, info.height).data;
+    }));
+    assert.ok(laravel.length > 20); assert.equal(nest, laravel);
+  });
+});
+part('attached', async (t) => {
+  const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const png = ['صورة.png', FILES.png, 'image/png'];
+  const send = (who, path, body, files, see) => step(t, who, 'POST', path, body, see ?? path.replace(/\/attachments$/, ''), { files });
+  for (const [home, id, see] of [['/finance/invoices', 301], ['/finance/vouchers', 1, '/finance/vouchers']]) {
+    const to = `${home}/${id}/attachments`; const table = home.includes('inv') ? 'invoice_attachments' : 'voucher_attachments';
+    for (const [who, files] of [['finboss', { file: pdf }], ['finboss', { file: png }], ['finboss', { file: ['x.pdf', 'hello', 'application/pdf'] }], ['finboss', { file: ['x.html', '<html></html>', 'text/html'] }], ['finboss', { other: pdf }], ['finview', { file: pdf }]]) await send(who, to, {}, files, see);
+    await step(t, 'finboss', 'POST', to, { file: 'x' }, see ?? `${home}/${id}`);
+    await send('finboss', `${home}/9999/attachments`, {}, { file: pdf }, see ?? home);
+    const first = idOf(table, `id = (select min(id) from ${table})`); const tail = home.includes('inv') ? ['/download', '/view'] : [''];
+    for (const end of tail) { await t.test(`${to}/${first}${end}`, () => same(people.finboss, 'GET', `${to}/${first}${end}`, { mode: 'html', allow: (found) => allow(found).filter((line) => !(end === '/view' && /^\.file: .* <> ""$/.test(line))) })); await views(t, ['worker', 'finother'], [`${to}/${first}${end}`]); await views(t, ['finboss'], [`${to}/9999${end}`, `${home}/2/attachments/${first}${end}`]); }
+    await step(t, 'finview', 'DELETE', `${to}/${first}`, undefined, see ?? `${home}/${id}`); await step(t, 'finboss', 'DELETE', `${to}/${first}`, undefined, see ?? `${home}/${id}`); await step(t, 'finboss', 'DELETE', `${to}/${first}`, undefined, see ?? `${home}/${id}`);
+  }
+});
+part('receipts', async (t) => {
+  const pdf = ['r.pdf', FILES.pdf, 'application/pdf']; const png = ['r.png', FILES.png, 'image/png']; const bad = ['r.pdf', 'hello', 'text/plain'];
+  const spent = { category: 'operating', description: 'بإيصال', amount: 20, currency: 'EGP', expense_date: day(1), status: 'pending', payment_method: 'cash' };
+  const go = (who, path, body, files, see) => step(t, who, 'POST', path, body, see, { files });
+  await go('finboss', '/finance/expenses', spent, { receipt_file: pdf }, '/finance/expenses'); await go('finboss', '/finance/expenses', spent, { receipt_file: bad }, '/finance/expenses'); await go('finboss', '/finance/expenses', { ...spent, amount: '' }, { receipt_file: pdf }, '/finance/expenses');
+  const made = last('expenses'); await view(t, 'finboss', `/finance/expenses/${made}`);
+  await go('finboss', `/finance/expenses/${made}`, { ...spent, _method: 'PUT', notes: 'غيره' }, { receipt_file: png }, `/finance/expenses/${made}/edit`); await step(t, 'finboss', 'PUT', `/finance/expenses/${made}`, { ...spent, receipt_file: null }, `/finance/expenses/${made}`); await go('finview', `/finance/expenses/${made}`, { ...spent, _method: 'PUT' }, { receipt_file: png }, `/finance/expenses/${made}`);
+  const at = '/finance/petty-cash'; const row = { expense_date: day(1), description: 'قهوة', amount: 15.555, currency: 'EGP', employee_name: 'موظف', category: 'food', payment_method: 'cash', receipt_notes: 'ن' };
+  await go('finboss', at, row, { receipt_file: pdf }, at); await go('finboss', at, row, { receipt_file: bad }, at); const petty = last('petty_cashes'); const own = `${at}/${petty}`;
+  await go('finboss', own, { ...row, _method: 'PUT', amount: 9, currency: 'USD', exchange_rate: 48.5, project_id: '', cost_center_id: '' }, { receipt_file: png }, `${own}/edit`);
+  for (const [who, body, id = petty] of [['finboss', row], ['finboss', { ...row, remove_receipt: 'x' }], ['finboss', { ...row, remove_receipt: true }], ['finboss', { ...row, project_id: 9999, payment_method: 'instapay' }], ['finboss', {}], ['finview', row], ['finboss', row, 310], ['finboss', row, 9999], ['finbranch', row, 313]]) await step(t, who, 'PUT', `${at}/${id}`, body, `${at}/${id}`);
+});
+part('guide', async (t) => {
+  const at = '/finance/chart-of-accounts'; const trade = sql(NEST_DB, "select 1") && 'اعمال السباكة و العزل'; const some = idOf('chart_of_accounts', "id = (select min(id) from chart_of_accounts where tenant_id = 1 and account_type = 'expenses' and deleted_at is null)");
+  await view(t, 'finboss', at);
+  for (const [who, body, id = some] of [['finboss', {}], ['finboss', { trade: 'x' }], ['finboss', { trade }], ['finboss', { trade }], ['finview', { trade }], ['finboss', { trade }, 9999]]) await step(t, who, 'POST', `${at}/${id}/analyses/from-boq`, body, `${at}?account=${some}`);
+  await step(t, 'finview', 'POST', `${at}/boq-accounts`, {}, at); await step(t, 'finboss', 'POST', `${at}/boq-accounts`, {}, at); await step(t, 'finboss', 'POST', `${at}/boq-accounts`, {}, at);
+  const json = (who, body) => t.test(`from-transaction ${JSON.stringify(body)} as ${who}`, () => same(people[who], 'POST', '/finance/journal-entries/from-transaction', { body, mode: 'json', allow: (found) => allow(found).filter((line) => !/No query results/.test(line)) }));
+  for (const body of [{}, { type: 'x', source_id: 'x' }, ...['invoice', 'payment', 'expense'].flatMap((type) => [301, 302, 303, 304, 9999].map((source_id) => ({ type, source_id })))]) await json('finboss', body);
+  await json('finview', { type: 'invoice', source_id: 301 }); await views(t, ['finboss'], ['/finance/journal-entries', `${r}/trial-balance`]);
+});
 part('suppliers', async (t) => {
   const at = '/finance/suppliers'; const bills = '/finance/supplier-invoices'; const paid = '/finance/supplier-payments';
   await views(t, [...SEES, 'finother'], [at, `${at}/202`, bills, paid, `${paid}/create`]);
@@ -553,7 +620,7 @@ part('cfo', async (t) => {
   const at = '/finance/ai-cfo'; for (const who of [...SEES, 'finother']) { await step(t, who, 'POST', `${at}/clear-cache`, undefined, at); await view(t, who, `${at}/alerts`); }
 });
 
-test('both wrote the same rows', { skip: only && !only.some((name) => ['centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury', 'vouchers', 'suppliers', 'liabilities', 'cheques', 'instruments', 'claims', 'notes', 'quotes', 'queue', 'petty', 'government', 'reconciliations', 'files'].includes(name)) }, () => {
+test('both wrote the same rows', { skip: only && !only.some((name) => ['attached', 'receipts', 'guide', 'centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury', 'vouchers', 'suppliers', 'liabilities', 'cheques', 'instruments', 'claims', 'notes', 'quotes', 'queue', 'petty', 'government', 'reconciliations', 'files'].includes(name)) }, () => {
   const plain = (table, drop = '', where = '') => `select to_jsonb(x) - '{created_at,updated_at,deleted_at${drop}}'::text[], ${/deleted_at/.test(sql(NEST_DB, `select column_name from information_schema.columns where table_name='${table}'`)) ? 'x.deleted_at is null' : '1'} from ${table} x ${where}`;
   const rows = {
     centers: plain('cost_centers'), budgets: plain('budgets', ',approved_at'), periods: plain('fiscal_periods', ',closed_at'), entries: plain('journal_entries', ',posted_at,approved_at').replace('to_jsonb(x)', "to_jsonb(x) - (case when x.reference_type = 'fiscal_year_close' then 'branch_id' else '' end)"), banks: plain('bank_accounts'), invoices: plain('invoices', ',id'), payments: plain('payments', ',processed_at'), expenses: plain('expenses', ',approved_at'), transfers: plain('cash_transfers'), notes: plain('credit_notes', ',approved_at'), custodies: plain('custodies'), cheques: plain('cheques'), days: plain('dashboard_daily_metrics', ',id,payments_total,revenue_sum', 'where x.invoices_created_count <> 0 or x.invoices_total <> 0'),
@@ -562,17 +629,18 @@ test('both wrote the same rows', { skip: only && !only.some((name) => ['centers'
     // Laravel does not write whose these are: whatever it adds has no company.
     ...Object.fromEntries(['petty_cashes', 'government_invoices', 'reconciliations', 'client_files', 'settlement_entries'].map((name) => [name, plain(name, ',tenant_id,approved_at,reimbursed_at,reconciled_at,honorarium_set_at')])), progress_claims: plain('progress_claims', ',approved_at'),
     news: plain('dashboard_event_feed', ',id').replace('to_jsonb(x)', "to_jsonb(x) - (case when x.type = 'invoice' then 'created_at' else '' end)"), stages: "select id, meta::jsonb - 'reopened_at', meta::jsonb ? 'reopened_at' from client_assignments", activity: plain('client_activities', ',id'), told: "select notifiable_id, data::jsonb - 'action_url', split_part(data->>'action_url', '/', 4) from notifications", // Laravel gives a new account no company, then passes it over when a period closes.
+    attached: plain('invoice_attachments', ',id'), papers: plain('voucher_attachments', ',id'),
     balances: plain('account_balances', ',id', 'where x.account_id < 5000'),
     // Laravel leaves the lines that close a year in any order, and gives them numbers in that order.
     lines: plain('journal_entry_lines', ',id,line_order'),
     // Laravel leaves the company of a new account and its analyses empty.
-    accounts: plain('chart_of_accounts', ',tenant_id'), analyses: plain('account_analyses', ',tenant_id'),
+    accounts: plain('chart_of_accounts', ',tenant_id'), analyses: 'select x.account_id, x.name, (select p.name from account_analyses p where p.id = x.parent_id) from account_analyses x',
     // Laravel notes an entry that undoes another with today's date, then moves it to the day of the first. NestJS notes the day it has.
     // The times inside are left out, and so are Laravel's rows for totals still being added up.
     audit: `select model_type,model_id,action,user_id,description,jsonb_strip_nulls(old_values::jsonb - '{closed_at,created_at,updated_at,approved_at,posted_at,fiscal_period,fiscal_period_id,entry_type}'::text[]),(new_values::jsonb - '{closed_at,created_at,updated_at,approved_at,posted_at,fiscal_period,fiscal_period_id,entry_type}'::text[]) - (case when new_values->>'reference_type' = 'journal_entry_reversal' then 'entry_date' else '' end),count(*) from audit_logs where action not in ('login','logout') and model_type<>'web_request' and description<>'تغيير في المبالغ' group by 1,2,3,4,5,6,7`,
   };
   const found = Object.entries(rows).flatMap(([name, text]) => {
-    const [laravel, nest] = [LARAVEL_DB, NEST_DB].map((db) => sql(db, text).split('\n').sort());
+    const [laravel, nest] = [LARAVEL_DB, NEST_DB].map((db) => unnamed(sql(db, text)).split('\n').sort());
     return [...nest.filter((r) => !laravel.includes(r)).map((r) => `${name} NestJS: ${r}`), ...laravel.filter((r) => !nest.includes(r)).map((r) => `${name} Laravel: ${r}`)];
   });
   assert.equal(found.length, 0, `\n${found.slice(0, 80).join('\n')}`);

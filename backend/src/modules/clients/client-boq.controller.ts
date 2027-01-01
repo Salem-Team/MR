@@ -13,7 +13,7 @@ import { Denied, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { saveSetting, settingsChanged } from '../crm/forms';
 import { boqTotals, BoqItem, Column, columnActions, columnsOf, COLUMN_TYPES, Scope, shownItem } from './boq';
-import ACCOUNTS from './boq-accounts.json';
+import { guideTrades } from './boq-guide';
 import { ClientScope } from './client-scope';
 import { JourneyService } from './journey.service';
 import { JourneyView } from './journey-view.service';
@@ -66,17 +66,10 @@ export class ClientBoqController {
         id: boq?.id ?? null, number: boq?.number ?? null, issued_at: boq?.issued_at?.toISOString().slice(0, 10) ?? null, status: boq?.status ?? 'draft', admin_pct: float(rates.admin_pct), vat_pct: float(rates.vat_pct), discount: float(rates.discount),
         supervision_pct: boq?.supervision_pct ? float(boq.supervision_pct) : null, notes: boq?.notes ?? null, items: items.map(shownItem), totals: boqTotals(rates, items),
       },
-      trades: await this.trades(), canEdit: user.canBoq('edit'), canGuide: this.mayUseGuide(), columns: await this.columns('boq'), guideColumns: this.mayUseGuide() ? await this.columns('boq_guide') : [],
+      trades: [...(await guideTrades()).keys()], canEdit: user.canBoq('edit'), canGuide: this.mayUseGuide(), columns: await this.columns('boq'), guideColumns: this.mayUseGuide() ? await this.columns('boq_guide') : [],
       columnPerms: Object.fromEntries(Object.entries(COLUMN_RIGHTS).map(([scope, right]) => [scope, Object.fromEntries(['add', 'edit', 'delete'].map((action) => [action, user.can(`${right}.${action}`)]))])),
     });
   }
-  /** The accounts in the guide's template; the lines under each start with a dash. */
-  private async trades() {
-    const template = await setting('boq_guide.template');
-    const lines = (template === undefined ? ACCOUNTS : String((template as string | null) ?? '').split(/\r\n|\r|\n/)).map((line) => line.trim()).filter((line) => line && line !== '0' && !line.startsWith('-'));
-    return [...new Set(lines.map((line) => line.replace(/\s+/gu, ' ')))];
-  }
-
   @Put()
   async update(@Res() _res: Response, @Param('id') id: string) {
     const client = await this.open(id, 'edit');

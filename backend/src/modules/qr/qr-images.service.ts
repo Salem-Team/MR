@@ -12,8 +12,8 @@ export const scanUrl = (id: bigint) => `${web().origin}/qr/${id}/scan`;
 const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 
 /** The picture: whole squares, with what is left of the size added to the margin. */
-export async function draw(words: string, { size, margin, background_color, foreground_color }: Look, logo?: { file: Buffer; width: number }): Promise<Buffer> {
-  const { size: count, data } = create(words, { errorCorrectionLevel: 'H' }).modules;
+export async function draw(words: string, { size, margin, background_color, foreground_color }: Look, logo?: { file: Buffer; width: number }, level: 'H' | 'L' = 'H'): Promise<Buffer> {
+  const { size: count, data } = create(words, { errorCorrectionLevel: level }).modules;
   const square = Math.floor(size / count);
   if (square < 1) throw new Error('The picture is too small for its words');
   const side = size + 2 * margin;

@@ -23,6 +23,7 @@ import { Contracts } from '../work/contracts.service';
 import { FinanceLists } from './lists';
 import { readForm, upTo } from './paper-form';
 import { PapersService } from './papers.service';
+import { PrintedPapers } from './printed-papers.service';
 import { DEFAULT_COLUMNS, QuoteColumn, QuoteLine, quoteTotals } from './quote-totals';
 
 const { sql } = Prisma;
@@ -38,12 +39,12 @@ const written = (value: unknown): boolean => (value !== null && typeof value ===
 const refuse = (field: string, message: string): never => { throw new ValidationError({ [field]: [message] }); };
 type Section = { key: string; title: string; default_lines?: string };
 
-/** Price quotes. The printed quote and the forms of those who write 3D offers inside the document itself stay in Laravel. */
+/** Price quotes. Whoever may write 3D offers does it inside the document itself. */
 @Controller('finance')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class PriceQuotesController {
-  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly contracts: Contracts, private readonly notifications: NotificationsService) {}
+  constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly prints: PrintedPapers, private readonly contracts: Contracts, private readonly notifications: NotificationsService) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<price_quotes>('price_quotes', id);
   private clients = () => this.lists.register('id, name, email, phone, address, sort_order');
@@ -95,10 +96,22 @@ export class PriceQuotesController {
   @Get('price-quotes/create') @RequirePermission(VIEW, CREATE)
   async create(@Res() _res: Response) {
     return this.web.page('Finance/PriceQuotes/Create', {
-      clients: await this.clients(), defaultColumns: DEFAULT_COLUMNS, boqPrefill: await this.prefill(), defaultTaxRate: float(await setting('estimation.default_tax_rate')), defaultTaxMode: text(await setting('estimation.tax_mode')), ...this.no3d, offerDefaults: [],
+      clients: await this.clients(), defaultColumns: DEFAULT_COLUMNS, boqPrefill: await this.prefill(), defaultTaxRate: float(await setting('estimation.default_tax_rate')), defaultTaxMode: text(await setting('estimation.tax_mode')), ...(await this.offer3d()), offerDefaults: currentUser().can(OFFER_3D) ? await this.defaults() : [],
     });
   }
-  private no3d = { canOffer3d: false, offerDocument: null, offerSections: [], sectionPerms: { add: false, edit: false, delete: false } };
+  /** The document that a 3D offer is written in, for who may write one. */
+  private async offer3d(number?: string) {
+    const user = currentUser();
+    const may = user.can(OFFER_3D);
+    return {
+      canOffer3d: may, offerDocument: may ? await this.prints.blankOffer(number) : null, offerSections: may ? await this.prints.sections() : [],
+      sectionPerms: Object.fromEntries(['add', 'edit', 'delete'].map((action) => [action, may && user.can(`${OFFER_3D}.sections.${action}`)])),
+    };
+  }
+  private async defaults() {
+    const kept = ['subtitle', 'city', 'project', 'duration', 'works_3d', 'works_interior', 'scope', 'payment', 'notes'];
+    return { ...Object.fromEntries(await Promise.all(kept.map(async (key) => [key, text(await setting(`quote3d.default_${key}`))] as const))), closing: await this.prints.closing() };
+  }
 
   private async shown(row: price_quotes) {
     const contract = await context().db.contracts.findFirst({ where: { ...this.papers.own(), price_quote_id: row.id, deleted_at: null }, select: { id: true, contract_number: true, subject: true } });
@@ -121,8 +134,10 @@ export class PriceQuotesController {
     if (!isOpen(row)) return this.to(row.id, { error: 'لا يمكن تعديل عرض سعر في هذه الحالة.' });
     const inContracts = this.asOffer(row, '/edit');
     if (inContracts !== null) return inContracts;
-    return this.web.page('Finance/PriceQuotes/Edit', { quote: await this.shown(row), clients: await this.clients(), defaultColumns: DEFAULT_COLUMNS, ...this.no3d });
+    return this.web.page('Finance/PriceQuotes/Edit', { quote: await this.shown(row), clients: await this.clients(), defaultColumns: DEFAULT_COLUMNS, ...(await this.offer3d(row.quote_number ?? undefined)) });
   }
+  @Get('price-quotes/:id/export')
+  async print(@Res() _res: Response, @Param('id') id: string) { return this.prints.quote(await this.find(id)); }
   @Get('price-quotes/:id')
   async show(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(id);

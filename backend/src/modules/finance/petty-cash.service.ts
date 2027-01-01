@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { petty_cashes, Prisma } from '@prisma/client';
 import { context, currentUser } from '../../common/context';
 import { round } from '../../common/numbers';
+import { PublicFiles } from '../../common/public-files';
+import { namedByKind, Upload } from '../../common/uploads';
 import { ClientRecords } from '../clients/records.service';
 import { LedgerService } from './ledger.service';
 import { PapersService } from './papers.service';
@@ -12,10 +14,16 @@ const PETTY_CASH = 'petty_cash';
 /** App\Models\Finance\PettyCash and its entry. */
 @Injectable()
 export class PettyCashService {
-  constructor(private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly vouchers: VoucherService) {}
+  constructor(private readonly records: ClientRecords, private readonly papers: PapersService, private readonly ledger: LedgerService, private readonly vouchers: VoucherService, private readonly files: PublicFiles) {}
 
-  create = (given: Partial<Record<keyof petty_cashes, unknown>>) => this.records.transaction(async ({ tx }) => {
-    const next = this.papers.rounded({ exchange_rate: new Prisma.Decimal(1), ...given } as petty_cashes);
+  /** A new one, or changes to one that waits, with its receipt. `drop`: the receipt is taken away. */
+  save = (row: petty_cashes | null, given: Partial<Record<keyof petty_cashes, unknown>>, sent: Upload | null, drop = false) => this.records.transaction(async (work) => {
+    const { tx } = work;
+    const path = sent && (await this.files.keep(sent, 'petty-cash-receipts', namedByKind(sent)));
+    if (path) (work.undo ??= []).push(() => this.files.remove(path));
+    if (path || drop) { given = { ...given, receipt_file: path }; work.after.push(() => this.files.remove(row?.receipt_file)); }
+    const next = this.papers.rounded({ exchange_rate: new Prisma.Decimal(1), ...row, ...given } as petty_cashes);
+    if (row) return tx.petty_cashes.update({ where: { id: row.id }, data: { ...Object.fromEntries(Object.keys(given).map((key) => [key, next[key as keyof petty_cashes]])), exchange_rate: this.papers.rate(next), updated_at: this.records.now() } });
     return tx.petty_cashes.create({ data: this.papers.stamped({ ...next, exchange_rate: this.papers.rate(next), expense_number: await this.papers.nextNumber(tx, 'petty_cashes', 'expense_number', 'PC-') }) });
   });
 

@@ -4,14 +4,21 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
-/** The words of an answer: of a PDF as pdftotext reads them, of a page without its styles, its scripts and the space between its tags. */
+/** A page in short: without its styles, its scripts, the space between its tags and the time it was made. */
+export const bare = (page) => page.replace(/<(style|script)\b.*?<\/\1>/gs, '').replace(/<!--.*?-->/gs, '').replace(/<meta [^>]*>/g, '').replace(/<\/?tbody>/g, '').replace(/\s+/g, ' ').replace(/\s*(<[^>]*>)\s*/g, '$1').replace(/\s+>/g, '>').replace(/\s*\/>/g, '>').replace(/ class=""/g, '').replace(/"(data:image\/png;base64,)[^"]*" alt="QR"/g, '"$1" alt="QR"').replace(/\b\d\d:\d\d(:\d\d)?( [صم])?/g, 'TIME');
+/** The words of an answer: of a PDF as pdftotext reads them, of a page without how it looks. */
 async function written(visitor, path) {
   const res = await fetch(visitor.base + path, { redirect: 'manual', headers: { Accept: 'text/html', Cookie: Object.entries(visitor.cookies).map((c) => c.join('=')).join('; ') } });
   const bytes = Buffer.from(await res.arrayBuffer());
   const type = (res.headers.get('content-type') ?? '').toLowerCase();
   const words = type.includes('/pdf') ? execFileSync('pdftotext', ['-layout', '-', '-'], { input: bytes, maxBuffer: 1e8 }).toString().replace(/[\u064B-\u0652\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '') : bytes.toString('utf8');
-  const text = words.replace(/<(style|script)\b.*?<\/\1>/gs, '').replace(/<!--.*?-->/gs, '').replace(/<meta [^>]*>/g, '').replace(/\s+/g, ' ').replace(/\s*(<[^>]*>)\s*/g, '$1').replace(/\s+>/g, '>').replaceAll(visitor.base, 'BASE').replace(/\b\d\d:\d\d(:\d\d)?( [صم])?/g, 'TIME');
-  return { status: res.status, type, name: res.headers.get('content-disposition')?.replace(/\d{2}-\d{2}-\d{2}/g, ''), words: text.split(/(?=<)|(?<= )/), nest: !res.headers.get('x-powered-by')?.includes('PHP') };
+  return { status: res.status, type, name: res.headers.get('content-disposition')?.replace(/\d{2}-\d{2}-\d{2}/g, ''), words: bare(words).replaceAll(visitor.base, 'BASE').split(/(?=<)|(?<= )/), nest: !res.headers.get('x-powered-by')?.includes('PHP') };
+}
+/** A page to print or a PDF: what it says, in order, not how it is drawn. */
+export async function samePaper(visitors, path) {
+  const [expected, actual] = await Promise.all(visitors.map((visitor) => written(visitor, path)));
+  assert.ok(actual.nest, `NestJS must answer ${path} itself`);
+  assert.deepEqual({ ...actual, nest: 0 }, { ...expected, nest: 0 });
 }
 
 export const both = (text) => { for (const db of [LARAVEL_DB, NEST_DB]) sql(db, text); };
@@ -41,12 +48,7 @@ export function visits({ hidden = [], other = [], tidy: always = () => undefined
     if (method === 'POST' && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     await same(people[who], 'GET', look, { allow, tidy: always(who) });
   });
-  /** A page to print or a PDF: what it says, in order, not how it is drawn. */
-  const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, async () => {
-    const [expected, actual] = await Promise.all(people[who].map((visitor) => written(visitor, path)));
-    assert.ok(actual.nest, `NestJS must answer ${path} itself`);
-    assert.deepEqual({ ...actual, nest: 0 }, { ...expected, nest: 0 });
-  });
+  const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, () => samePaper(people[who], path));
   return { people, enter, view, step, paper };
 }
 

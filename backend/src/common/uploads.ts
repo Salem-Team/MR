@@ -57,6 +57,9 @@ const RUNS = /^(x?html?|shtml|svgz?|xml|m?js|php\d?|phtml|phar)$/i;
 /** Its own ending, unless that would make the web server show it as a page. */
 export const storedAs = (file: Upload) => { const ending = RUNS.test(file.extension) ? file.kind || 'bin' : file.extension; return `${Math.floor(Date.now() / 1000)}_${randomName(10)}${ending && `.${ending}`}`; };
 
+/** As Laravel names a file it stores, by what is in it. */
+export const namedByKind = (file: Upload) => { const { kind } = file; return `${randomName(40)}${kind && `.${RUNS.test(kind) ? 'bin' : kind}`}`; };
+
 /** Enough for the stream names of an old Office file. A new one lists what is in it at its end. */
 const HEAD = 65_536;
 async function read(file: Express.Multer.File): Promise<Upload> {

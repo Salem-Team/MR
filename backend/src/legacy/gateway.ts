@@ -24,6 +24,7 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(branches|projects|leads|work\/(contracts|tasks|timesheet)|hr\/(shifts|leaves|designations|departments|employees|salaries(\/inventory)?)|finance\/invoices)\/export$/],
   [['GET'], /^\/finance\/((treasury|cheques|liabilities|suppliers(\/\d{1,18})?|facilities|guarantees|letters-of-credit|(client|subcontractor)-claims|budgets|chart-of-accounts|ai-cfo|reports\/(branches|analyses))\/export|progress-claims\/\d{1,18}\/print|chart-of-accounts\/log|reports\/export(-download)?\/[\w-]+)$/],
   [['POST'], /^\/finance\/reports\/export-queue\/[\w-]+$/],
+  [['GET'], /^\/finance\/(invoices|credit-notes|price-quotes)\/\d{1,18}\/export$/],
   [['GET'], /^\/(finance\/(expenses|budgets|journal-entries|chart-of-accounts)|leads|hr\/employees)\/import\/template$/], [['GET'], /^\/projects\/import-template$/],
   [['GET'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/(export|template)$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
@@ -134,13 +135,13 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses$/],
   [['PATCH', 'DELETE'], /^\/finance\/chart-of-accounts\/\d{1,18}\/analyses\/\d{1,18}$/],
   [['POST'], /^\/finance\/(journal-entries\/\d{1,18}\/(post|approve|reverse)|fiscal-periods\/\d{1,18}\/(close|reopen)|fiscal-years\/\d{1,4}\/(close|undo-close)|budgets\/\d{1,18}\/approve)$/],
-  // Attachments, forms with a file, printed papers and sheets stay in Laravel.
   [['GET', 'POST'], /^\/finance\/(invoices|payments|expenses|bank-accounts)$/],
   [['GET'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/(create|\d{1,18}(\/edit)?)$/],
   [['PUT', 'PATCH', 'DELETE'], /^\/finance\/(invoices|payments|expenses|bank-accounts)\/\d{1,18}$/],
   [['GET'], /^\/finance\/treasury$/], [['POST'], /^\/finance\/treasury\/transfers$/], [['DELETE'], /^\/finance\/treasury\/transfers\/\d{1,18}$/],
-  // Printed papers, attached files and sheets stay in Laravel.
   [['GET'], /^\/finance\/vouchers$/], [['PUT'], /^\/finance\/vouchers\/\d{1,18}$/],
+  [['GET'], /^\/finance\/(vouchers\/\d{1,18}\/(print|attachments\/\d{1,18})|invoices\/\d{1,18}\/attachments\/\d{1,18}\/(view|download))$/], [['DELETE'], /^\/finance\/(vouchers|invoices)\/\d{1,18}\/attachments\/\d{1,18}$/],
+  [['POST'], /^\/finance\/(chart-of-accounts\/(boq-accounts|\d{1,18}\/analyses\/from-boq)|journal-entries\/from-transaction)$/], [['PUT', 'PATCH'], /^\/finance\/petty-cash\/\d{1,18}$/],
   [['GET', 'POST'], /^\/finance\/(cheques|liabilities|suppliers|supplier-invoices|facilities|guarantees|letters-of-credit|client-claims|subcontractor-claims)$/],
   [['PUT', 'DELETE'], /^\/finance\/(cheques|liabilities|supplier-invoices|bank-instruments|progress-claims)\/\d{1,18}$/],
   [['POST'], /^\/finance\/(cheques\/\d{1,18}\/move|liabilities\/\d{1,18}\/pay|bank-instruments\/\d{1,18}\/movements|bank-instrument-movements\/\d{1,18}\/post|progress-claims\/\d{1,18}\/(submit|approve|cancel|return|release-retention)|supplier-payments\/\d{1,18})$/],
@@ -184,12 +185,11 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/custodies\/\d{1,18}\/((approve|reject)-(accountant|admin)|close|settle|renew)$/], [['PUT'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}$/], [['POST'], /^\/custodies\/\d{1,18}\/expenses\/\d{1,18}\/(approve|reject|void)$/],
 ];
 
-/** Whoever makes 3D offers writes quotes on a screen of their own, with pictures, which stays in Laravel. */
-const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
+  [['POST'], /^\/finance\/((invoices|vouchers)\/\d{1,18}\/attachments|(expenses|petty-cash)(\/\d{1,18})?)$/],
   [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/import$/],
@@ -228,7 +228,7 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
         const found = await tenancy.resolve(hostOf(req));
         const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
         // A partner's calendar is that of the client portal.
-        if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path)) && !(DRAWS.test(req.path) && opened.user?.can('finance.price_quotes.offer3d'))) {
+        if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path))) {
           runInContext({ ...opened, routeId: idIn(req.path) }, next);
           return;
         }

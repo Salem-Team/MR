@@ -32,6 +32,9 @@ export class PrintParts {
   }
   branding = async () => ((await this.shell.current()).page.props.branding ?? {}) as Record<string, string | null | undefined>;
 
+  /** The company's name as its papers carry it. */
+  async office() { const { displayNameAr, displayName } = await this.branding(); return displayNameAr || (displayName ?? ''); }
+
   async logo(): Promise<string | null> {
     const branding = await this.branding();
     const url = ['logoLightUrl', 'logoDarkUrl', 'logoUrl'].map((key) => branding[key]).find((address) => address && !address.startsWith('http'));

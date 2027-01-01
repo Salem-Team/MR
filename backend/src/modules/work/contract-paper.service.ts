@@ -243,7 +243,7 @@ ${edit ? html`<button type="button" class="add" data-act="add">إضافة بند
       this.parts.branding(), this.parts.logo(), this.contracts.clientOf(contract), type === 'employee' ? person(contract.party_id) : null, person(contract.created_by), this.contracts.schedules(contract),
       db.contract_attachments.findMany({ where: { contract_id: contract.id }, orderBy: { id: 'asc' }, select: { original_filename: true } }),
     ]);
-    const office = branding.displayNameAr || (branding.displayName ?? '');
+    const office = await this.parts.office();
     const colors = (branding.colors ?? {}) as unknown as Record<string, string | undefined>;
     const made = this.records.now().toISOString().slice(0, 16).replace('T', ' ');
     const given = (rows: Record<string, unknown>) => Object.entries(rows).filter(([, words]) => text(words).trim()).map(([label, words]) => html`<div class="party-line"><span class="k">${label}:</span> <span class="v" dir="auto">${text(words)}</span></div>\n`);
@@ -347,8 +347,7 @@ ${box(other.sign, 'موضع الختم / بصمة الاعتماد')}
 
   /** Sends it by mail. Throws when the mail server does not take it. */
   async send(contract: contracts, to: string, message: string, bytes: Buffer) {
-    const branding = await this.parts.branding();
-    const office = branding.displayNameAr || (branding.displayName ?? '');
+    const office = await this.parts.office();
     const client = await this.contracts.clientOf(contract);
     const { contract_number: number, subject } = contract;
     const row = (label: string, value: string | null) => html`<div class="info-row"><span class="label">${label}:</span> <span class="value">${value}</span></div>\n`;
