@@ -14,7 +14,7 @@ const tidyFor = (who) => (body) => { const props = body?.props; if (Array.isArra
   for (const paper of [...(props?.custody?.documents ?? []), ...(props?.custody?.expenses ?? []).flatMap((row) => row.documents ?? [])]) for (const name of ['file_path', 'file_url']) paper[name] = paper[name]?.replace(/\/\w{40}\./, '/x.'); };
 // Where a person may not see a custody, Laravel says that the server failed.
 const refusal = [/^\.status: 403 <> 500$/, /^\.body\.props\.statusCode: 403 <> undefined$/, /^\.body\.props\.type: "permission_denied" <> "server_unavailable"$/, /^\.body\.props\.message: "ليس لديك صلاحية (عرض|الوصول)[^"]*" <> "حدث خطأ أثناء تحميل العهدة/];
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [...refusal, /\.(renewals|expenses|documents)\.\d+\.tenant_id: 1 <> null$/], hidden: [new RegExp(`\\.${PEOPLE}\\.\\w+$`), new RegExp(`\\.${PEOPLE}\\.\\w+\\.`), /\.(invoice|analysis|government_invoice|cost_center|account|journal_entry)(\.|$)/, /^\.body\.props\.custod\w+(\.data\.\d+)?\.(expenses|invoice|accountant_approver|admin_approver|assigned_approver)$/] });
+const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [...refusal, /\.journal_entry_id: 50\d\d <> 50\d\d$/, /\.(renewals|expenses|documents)\.\d+\.tenant_id: 1 <> null$/], hidden: [new RegExp(`\\.${PEOPLE}\\.\\w+$`), new RegExp(`\\.${PEOPLE}\\.\\w+\\.`), /\.(invoice|analysis|government_invoice|cost_center|account|journal_entry)(\.|$)/, /^\.body\.props\.custod\w+(\.data\.\d+)?\.(expenses|invoice|accountant_approver|admin_approver|assigned_approver)$/] });
 test('sign in', async () => { await enter('treasurer', 'clerk', 'instant', 'holder', 'custbranch', 'cosigner', 'super', 'other', 'worker'); people.guest = pair(); });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 const EVERYONE = ['treasurer', 'clerk', 'instant', 'holder', 'custbranch', 'cosigner', 'super', 'worker'];
@@ -123,10 +123,13 @@ if (process.env.ONLY === 'better') part('better', async (t) => {
 });
 else {
 const since = "to_jsonb(k)-'created_at'-'updated_at'-'deleted_at'";
+// An entry is known by its number: Laravel loses an id when two entries ask for one number.
+const entryOf = '(select e.entry_number from journal_entries e where e.id=k.journal_entry_id)';
 sameRows({
-  custodies: `select ${since}-'given_at'-'renewed_at'-'settled_at'-'accountant_approved_at'-'admin_approved_at',deleted_at is null,given_at::date,settled_at::date,renewed_at::date,accountant_approved_at::date,admin_approved_at::date from custodies k`, expenses: `select ${since}-'tenant_id'-'approved_at'-'documents',regexp_replace(documents::text,'\\w{40}','x','g')::jsonb,deleted_at is null,approved_at::date from custody_expenses k`,
-  renewals: `select ${since}-'renewed_at'-'tenant_id',renewed_at::date from custody_renewals k`, documents: "select id,custody_id,custody_expense_id,type,file_name,mime_type,file_size,uploaded_by,regexp_replace(file_path,'/\\w{40}','/x') from custody_documents", papers: `select ${since}-'tenant_id' from government_invoices k`, entries: `select ${since}-'posted_at'-'approved_at' from journal_entries k`, lines: `select ${since} from journal_entry_lines k`,
-  vouchers: 'select id,tenant_id,type,number,source_type,source_id from vouchers', notifications: NOTIFICATIONS, audit: "select model_type,model_id,action,user_id from audit_logs where model_type<>'web_request' and action not in ('login','logout')",
+  custodies: `select ${since}-'given_at'-'renewed_at'-'settled_at'-'accountant_approved_at'-'admin_approved_at',deleted_at is null,given_at::date,settled_at::date,renewed_at::date,accountant_approved_at::date,admin_approved_at::date from custodies k`, expenses: `select ${since}-'tenant_id'-'approved_at'-'documents'-'journal_entry_id',${entryOf},regexp_replace(documents::text,'\\w{40}','x','g')::jsonb,deleted_at is null,approved_at::date from custody_expenses k`,
+  renewals: `select ${since}-'renewed_at'-'tenant_id',renewed_at::date from custody_renewals k`, documents: "select id,custody_id,custody_expense_id,type,file_name,mime_type,file_size,uploaded_by,regexp_replace(file_path,'/\\w{40}','/x') from custody_documents", papers: `select ${since}-'tenant_id' from government_invoices k`, entries: `select ${since}-'id'-'posted_at'-'approved_at' from journal_entries k`, lines: `select ${since}-'journal_entry_id',${entryOf} from journal_entry_lines k`,
+  vouchers: 'select id,tenant_id,type,number,source_type,source_id from vouchers', notifications: NOTIFICATIONS, audit: "select model_type,model_id,action,user_id from audit_logs where model_type<>'web_request' and action not in ('login','logout') and model_type not like '%JournalEntry'",
+  entryAudit: "select distinct e.entry_number,a.action,a.user_id from audit_logs a join journal_entries e on e.id=a.model_id where a.model_type like '%JournalEntry'",
 });
 }
 test('what is left follows from the other amounts', () => assert.equal(sql(NEST_DB, "select count(*) from custodies where round(remaining_amount-(amount+collected_amount-total_expenses),2)<>0 and id>5000"), '0'));

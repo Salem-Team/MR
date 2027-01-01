@@ -78,6 +78,8 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Scheduled jobs, notifications, browser push, live updates | TESTED | `test/parity/jobs.mjs`. No real push service and no real Reverb server were tried, nor the timer over a whole day |
 | AI brain and autonomous pages | TESTED | `test/parity/account.mjs`, part `brain`. What each server says of itself is not compared |
 | Operator's panel, subscriptions, closed addresses, making a new company | VERIFIED | `test/parity/panel.mjs`, 203 checks: a company made by each side has the same tables and rows |
+| Everything together | VERIFIED | 1 January 2027: every comparison suite in `test/parity` was run after the gateway and the page layout had moved. Suites that differed were corrected (rules of the comparison, and test data made before new permissions or before midnight) and run again: no difference is left that is not listed here |
+| Security review | TESTED | By reading: a route without a permission is refused, names put into SQL come from fixed lists, programs are started without a shell. No outside test was made. `npm audit`: 4 high findings, all inside Prisma's own tools |
 | Unused addresses under `/hr`, see "Still in Laravel" | NOT STARTED | No screen calls them |
 | Production data, load, Docker, restore test | NOT STARTED | Production data is BLOCKED: it needs a copy |
 
@@ -260,6 +262,8 @@ Custodies:
 - API: a closed account's token stops at once, a refresh token works once even for two calls at the same moment, and error details of the database are not told.
 - Panel: a company that changed state meanwhile gets a message (Laravel: a bare 422), an id that is no number is a 404 (Laravel: 500).
 - A new company is made from `backend/prisma/new-company.sql`, not by running every migration. Its roles hold what the seeder says whatever its modules are; Laravel leaves a role a few more permissions for modules that were not bought. The log of changes starts empty.
+- Saving a timesheet without a change moves the time of its last change. In Laravel it stays.
+- A client's account that opens the staff calendar is refused on the full page of the system (Laravel: the same refusal on a bare one).
 
 ## Laravel faults kept as they are
 

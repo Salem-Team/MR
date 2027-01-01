@@ -20,7 +20,8 @@ const tidyFor = (who) => (body) => {
   inOrder(props.roadmap?.phases)?.forEach((phase) => tasks(phase.tasks)); tasks(props.roadmap?.tasks);
 };
 const { people, enter, view: seen, step } = visits({
-  tidy: tidyFor, other: [
+  // Saving without a change moves the time of the last change here, not in Laravel.
+  tidy: tidyFor, other: [/\.timesheet\.updated_at: "0\/0\/0 0:0 [صم]" <> "0\/0\/0 0:0 [صم]"$/, 
     /^\.body\.props\.adaptive_ux\.suggestions/,
     // Laravel has no words for this rule and shows its key; it writes no company on a roadmap; and its bell shows these messages only after a while. The rows are compared at the end.
     / <> "validation\.required_without"$/, /^\.body\.props\.roadmaps\.data\.\d+\.tenant_id: 1 <> null$/, /^\.body\.props\.notifications\.(notifications\.\d+: \{.* <> undefined|unread_count: \d+ <> \d+)$/s,
