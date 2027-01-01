@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "prisma generate && tsc -p tsconfig.json && cp src/web/page.html src/web/route.umd.js dist/src/web/",
+    "build": "prisma generate && tsc -p tsconfig.json && cp src/web/page.html src/web/closed.html src/web/route.umd.js dist/src/web/",
     "start": "node --enable-source-maps dist/src/main.js",
     "job": "node --enable-source-maps dist/src/job.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -14,6 +14,7 @@
     "test": "npm run build && node --test --enable-source-maps \"dist/test/**/*.test.js\"",
     "test:parity": "node --test test/parity/branches.mjs test/parity/companies.mjs",
     "test:parity:web": "node --test test/parity/web.mjs",
+    "test:parity:panel": "node --test test/parity/panel.mjs",
     "test:parity:hr": "node --test test/parity/hr.mjs",
     "test:parity:attendance": "node --test test/parity/attendance.mjs",
     "test:parity:leaves": "node --test test/parity/leaves.mjs",

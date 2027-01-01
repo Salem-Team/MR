@@ -3,13 +3,14 @@ import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Plain } from '../laravel/php';
 import type { Request, Response } from 'express';
 import { Account, UsersService } from '../auth/users.service';
-import { context, RequestContext, runInContext, web } from '../common/context';
+import { context, PanelAdmin, RequestContext, runInContext, web } from '../common/context';
 import { formatDates, plainRows } from '../common/dates';
 import { ApiError, NOT_FOUND_MESSAGE, ValidationError } from '../common/errors';
 import { ENV, Env, WebEnv } from '../config/env';
 import { Crypt } from '../laravel/crypt';
 import { UnsupportedPhp } from '../laravel/php';
 import { Stores } from '../laravel/stores';
+import { Databases } from '../prisma/databases';
 import { SharedProps } from './shared-props';
 import { Session } from './session';
 import { PageObject, ShellService } from './shell';
@@ -18,6 +19,9 @@ import { AccountDisabled, Denied, NotFound, NotSignedIn, PageExpired, RedirectTo
 const GUARD = createHash('sha1').update('Illuminate\\Auth\\SessionGuard').digest('hex');
 export const SIGNED_IN = `login_web_${GUARD}`;
 const REMEMBER = `remember_web_${GUARD}`;
+/** The operator's panel keeps its own sign-in, beside that of a company's account. */
+const PANEL_SIGNED_IN = `login_platform_${GUARD}`;
+const PANEL_REMEMBER = `remember_platform_${GUARD}`;
 /** Laravel's encrypter puts this name on the cookie although axios knows it as XSRF. */
 const CSRF_COOKIE = 'MR-XSRF-TOKEN';
 const REMEMBER_MINUTES = 576_000;
@@ -34,8 +38,8 @@ const readCookies = (header: string | undefined) => new Map((header ?? '').split
 
 export const NO_CSRF = 'no-csrf';
 export const SCREEN = 'screen';
-/** Marks a controller that answers screens. "guest" sends signed-in visitors home, "signed-in" needs an account, "any" takes both, "public" too, except for a closed account. */
-export type Access = 'guest' | 'signed-in' | 'any' | 'public';
+/** Marks a controller that answers screens. "guest" sends signed-in visitors home, "signed-in" needs an account, "any" takes both, "public" too, except for a closed account. "panel" and "panel-guest" are the operator's own. */
+export type Access = 'guest' | 'signed-in' | 'any' | 'public' | 'panel' | 'panel-guest';
 
 /** Opens Laravel's session for a screen and answers the way its web routes do: pages, redirects and errors. */
 @Injectable()
@@ -45,7 +49,7 @@ export class WebService {
 
   constructor(
     @Inject(ENV) private readonly env: Env, private readonly stores: Stores, private readonly users: UsersService,
-    private readonly shell: ShellService, private readonly shared: SharedProps,
+    private readonly shell: ShellService, private readonly shared: SharedProps, private readonly databases: Databases,
   ) {
     this.crypt = env.web && new Crypt(env.web.keys);
     if (!env.web) this.log.warn('APP_KEY is not set: every screen is left to Laravel');
@@ -67,7 +71,8 @@ export class WebService {
       if (error instanceof UnsupportedPhp) return null;
       throw error;
     }
-    const found = await runInContext(base, () => this.signedIn(session, cookie(REMEMBER)));
+    const found = base.panel ? null : await runInContext(base, () => this.signedIn(session, cookie(REMEMBER)));
+    if (base.panel) base = { ...base, panel: await this.operator(session, cookie(PANEL_REMEMBER)) };
 
     const accept = (req.get('accept') ?? '').toLowerCase();
     const first = accept.split(',')[0]!;
@@ -119,9 +124,23 @@ export class WebService {
     return account?.rememberToken && same(account.rememberToken, token) ? { account, remembered: true } : null;
   }
 
-  rememberCookie({ user, password }: Account, token: string) {
-    const hash = createHmac('sha256', this.settings.appKey).update(password).digest('hex');
-    web().cookies.set(REMEMBER, `${user.id}|${token}|${hash}`);
+  private rememberedAs = (id: bigint, password: string, token: string) => `${id}|${token}|${createHmac('sha256', this.settings.appKey).update(password).digest('hex')}`;
+  rememberCookie({ user, password }: Account, token: string) { web().cookies.set(REMEMBER, this.rememberedAs(user.id, password, token)); }
+
+  private async operator(session: Session, remember: string | null): Promise<NonNullable<RequestContext['panel']>> {
+    const [userId, token] = remember?.split('|') ?? []; const kept = session.number(PANEL_SIGNED_IN);
+    const find = async (id: bigint) => (await this.databases.registry().$queryRaw<PanelAdmin[]>`select id, name, email, password, must_change_password, remember_token from platform_admins where id = ${id}`)[0] ?? null;
+    const admin = kept === null ? null : await find(BigInt(kept));
+    if (admin || !token || !/^\d{1,18}$/.test(userId!)) return { admin, remembered: false };
+    const known = await find(BigInt(userId!));
+    return known?.remember_token && same(known.remember_token, token) ? { admin: known, remembered: true } : { admin: null, remembered: false };
+  }
+  /** Signs an operator in, or out with null. A new id and token each time. */
+  async enterPanel(admin: PanelAdmin | null, remember?: string) {
+    const { session, cookies, req } = web();
+    if (admin) { session.put(PANEL_SIGNED_IN, Number(admin.id)); await session.regenerate(); } else await session.invalidate();
+    if (admin && remember) cookies.set(PANEL_REMEMBER, this.rememberedAs(admin.id, admin.password, remember));
+    if (!admin && readCookies(req.headers.cookie).has(PANEL_REMEMBER)) cookies.set(PANEL_REMEMBER, null);
   }
 
   forgetRememberCookie() {

@@ -1,10 +1,12 @@
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { Logger } from '@nestjs/common';
+import { join } from 'node:path';
+import { Logger, NotFoundException } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
-import { runInContext } from '../common/context';
+import { Company, RequestContext, runInContext } from '../common/context';
 import type { Env } from '../config/env';
-import { deniesPath, Tenancy } from '../tenancy/tenancy';
+import { Tenancy } from '../tenancy/tenancy';
+import type { ClosedPages } from '../web/closed';
 import type { WebService } from '../web/web.service';
 
 /** Asked by whatever watches the server, without signing in. */
@@ -225,33 +227,40 @@ const hostOf = (req: Request) => (req.get('host') ?? '').replace(/:\d+$/, '');
  * First middleware, before the body is read: opens the company's context for a migrated route, or streams the request to Laravel.
  * An API call without a bearer token is signed in by session cookie, and those stay with Laravel.
  */
-export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
+export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: ClosedPages) {
   const log = new Logger('Gateway');
 
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const health = PROBES.test(req.path);
-      if (isMigrated(req.method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) {
-        const found = await tenancy.resolve(hostOf(req));
-        if (found) {
-          runInContext({ ...found, routeId: idIn(req.path) }, next);
-          return;
-        }
+      const found = await tenancy.resolve(hostOf(req));
+      // Browsers and monitors ask with HEAD for what GET shows.
+      const method = req.method === 'HEAD' ? 'GET' : req.method;
+      if ('shut' in found) {
+        // The page of a closed company shows its logo.
+        if (found.shut !== 'unknown' && method === 'GET' && req.path.startsWith('/storage/tenant-brands/')) return stored(null, req, res, next);
+        return await closed.answer(found.shut, req, res);
       }
-      if (listed(OPEN_API, req.method, req.path) || (listed(API, req.method, req.path) && (/^Bearer /i.test(req.get('authorization') ?? '') || (req.headers.cookie ?? '').includes(`${env.api.cookie.name}=`)))) {
-        const found = await tenancy.resolve(hostOf(req));
-        const opened = found && (await web.openApi(found, req, res));
-        if (opened) { runInContext({ ...opened, routeId: idIn(req.path) }, next); return; }
+      // nginx sends the files of the main install by itself. Those of a company lie in its own folder; logos are written by the panel to the shared one.
+      if ((found.company || found.panel) && method === 'GET' && req.path.startsWith('/storage/')) return stored(found.company, req, res, next);
+      if (found.panel) {
+        // Its addresses are also those of a company's screens, so they get a place of their own.
+        req.url = `/~panel${req.url}`;
+        return runInContext({ ...(await web.open({ ...found, panel: { admin: null, remembered: false } }, req, res))!, routeId: idIn(req.path) }, next);
+      }
+      const place: RequestContext = { company: found.company, db: found.db };
+      const health = PROBES.test(req.path);
+      if (isMigrated(method, req.path) && (health || /^Bearer /i.test(req.get('authorization') ?? ''))) return runInContext({ ...place, routeId: idIn(req.path) }, next);
+      if (listed(OPEN_API, method, req.path) || (listed(API, method, req.path) && (/^Bearer /i.test(req.get('authorization') ?? '') || (req.headers.cookie ?? '').includes(`${env.api.cookie.name}=`)))) {
+        const opened = await web.openApi(place, req, res);
+        if (opened) return runInContext({ ...opened, routeId: idIn(req.path) }, next);
       }
       // The same address asked for as a file is Laravel's.
       const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');
-      if ((listed(TAKES_FILES, req.method, req.path) || (!withFiles && isScreen(req.method, req.path))) && (!('format' in req.query) || listed(FILES, req.method, req.path))) {
-        const found = await tenancy.resolve(hostOf(req));
-        const opened = found && !deniesPath(found.company, req.path) ? await web.open(found, req, res) : null;
+      if ((listed(TAKES_FILES, method, req.path) || (!withFiles && isScreen(method, req.path))) && (!('format' in req.query) || listed(FILES, method, req.path))) {
+        const opened = await web.open(place, req, res);
         // A partner's calendar is that of the client portal.
         if (opened && !(opened.user?.role === 'partner' && /^\/calendar(\/|$)/.test(req.path))) {
-          runInContext({ ...opened, routeId: idIn(req.path) }, next);
-          return;
+          return runInContext({ ...opened, routeId: idIn(req.path) }, next);
         }
       }
     } catch (error) {
@@ -260,6 +269,15 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
     }
     forward(req, res);
   };
+
+  function stored(company: Company | null, req: Request, res: Response, next: NextFunction) {
+    const name = decodeURIComponent(req.path.slice('/storage/'.length)); const shared = name.startsWith('tenant-brands/');
+    if (!company && !shared) return next(new NotFoundException());
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=3600' });
+    res.sendFile(name, { root: join(env.web!.storagePath, 'app', ...(shared ? [] : ['tenants', company!.slug]), 'public'), cacheControl: false }, (error?: Error) => {
+      if (error && !res.headersSent) { res.removeHeader('Cache-Control'); next(new NotFoundException()); }
+    });
+  }
 
   function forward(req: Request, res: Response) {
     const target = new URL(env.legacyUrl);

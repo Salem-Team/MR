@@ -17,6 +17,10 @@ import { RateLimiter } from './auth/rate-limiter';
 import { UserPageController } from './modules/hr/user-page.controller';
 import { OldAddressesController } from './modules/system/old-addresses.controller';
 import { PasswordController } from './auth/password.controller';
+import { PanelController } from './modules/platform/panel.controller';
+import { Provisioner } from './modules/platform/provisioner';
+import { Registry } from './tenancy/registry';
+import { ClosedPages } from './web/closed';
 import { SignInController } from './auth/sign-in.controller';
 import { SignInService } from './auth/sign-in.service';
 import { UsersService } from './auth/users.service';
@@ -226,7 +230,7 @@ import { Reminders } from './jobs/reminders.service';
 import { Upkeep } from './jobs/upkeep.service';
 
 @Module({
-  controllers: [ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController, ApiAuthController, ApiSessionsController, BroadcastingController, ApiCrmController, ApiHealthController, ApiSyncController, ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [PanelController, ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController, ApiAuthController, ApiSessionsController, BroadcastingController, ApiCrmController, ApiHealthController, ApiSyncController, ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
@@ -239,7 +243,7 @@ import { Upkeep } from './jobs/upkeep.service';
   providers: [Tokens, ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, Jobs,
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, ClientPapers, OfferSending, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
-    Databases, TenantPrisma, Attachments, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
+    Databases, Registry, ClosedPages, Provisioner, TenantPrisma, Attachments, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,
     StagesService, ClientScope, ClientRecords, JourneyService, StageEditor, JourneyView, ClientLists, ClientFile, ClientFormReader, PortalAccounts, InspectionCard, JourneyCompletion, ClientRemoval, Restore, PdfPrinter, PrintParts, ClientForms, DocumentRules, LeadStatusesService,
     ChartService, LedgerService, StockPostings, StockService, SupplyOrders, Studies, Lookups, FinanceScope, FinanceLists, YearClose, PaperPostings, PapersService, BankPapers, ClaimsService, SupplierPapers, VoucherService, ClientFilesService, PettyCashService,
     { provide: APP_GUARD, useClass: AuthGuard },

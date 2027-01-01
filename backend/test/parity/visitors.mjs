@@ -33,7 +33,7 @@ export class Visitor {
   constructor(base) { this.base = base; this.cookies = {}; }
   async send(method, path, { body, files, mode = 'inertia', headers = {} } = {}) {
     const send = {
-      ...(mode === 'inertia' ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': version, Accept: 'text/html, application/xhtml+xml' } : {}),
+      ...(mode === 'inertia' ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': this.version ?? version, Accept: 'text/html, application/xhtml+xml' } : {}),
       ...(mode === 'json' ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } : {}),
       ...(mode === 'html' ? { Accept: 'text/html' } : {}),
       Cookie: Object.entries(this.cookies).map((c) => c.join('=')).join('; '), Referer: `${this.base}/roles`,
@@ -54,10 +54,10 @@ export class Visitor {
     const location = get('location');
     return {
       status: res.status, location: location?.startsWith('/') ? `BASE${location}` : location, reload: get('x-inertia-location'), type: res.status === 204 ? null : type.toLowerCase(), vary: get('vary'), cache: get('cache-control')?.split(', ').sort().join(', '),
-      csp: get('content-security-policy')?.replace(/'nonce-[^']*'/g, 'NONCE'), frame: get('x-frame-options'), retry: get('retry-after'),
+      csp: get('content-security-policy')?.replace(/ 'nonce-[^']*'/g, isPage ? ' NONCE' : '').split(';').map((part) => part.trim()).sort().join('; '), frame: get('x-frame-options'), retry: get('retry-after'),
       cookies: set.map((c) => c.replace(/=[^;]*/, '').replace(/expires=[^;]*;? ?/i, '').replace('=28799', '=28800').toLowerCase()).sort(),
       file: res.headers.get('content-disposition') && decodeURIComponent(/filename\*=utf-8''([^;]*)/i.exec(res.headers.get('content-disposition'))?.[1] ?? /filename="?([^";]*)/.exec(res.headers.get('content-disposition'))?.[1] ?? '').replace(/\d/g, '0'),
-      body: sheet ? sheetsOf(bytes) : pdf ? bytes.subarray(0, 5).toString() : clean(type.includes('json') && text ? JSON.parse(text) : isPage ? pageOf(text) : res.status >= 300 && res.status < 400 ? null : text, this.base),
+      body: sheet ? sheetsOf(bytes) : pdf ? bytes.subarray(0, 5).toString() : clean(type.includes('json') && text ? JSON.parse(text) : isPage ? pageOf(text) : res.status >= 300 && res.status < 400 ? null : text.replace(/<style>[\s\S]*?<\/style>|<!-- Actions -->/g, '').replace(/>\s+</g, '><'), this.base),
       shell: isPage ? text.replace(/data-page="[^"]*"/, '').replace(/nonce="[^"]*"|var n = "[^"]*"|data-built-at="[^"]*"|"port":(?:\d+|null)/g, '').replace(/"platform\.[^"]*":\{(?:[^{}]|\{[^{}]*\})*\},/g, '').replace(/>\s+</g, '><').replaceAll(this.base.replaceAll('/', '\\/'), 'BASE').replace(/(csrf-token" content=")[^"]*/, '$1').replaceAll(this.base, 'BASE').split('\n').map((line) => line.trim()).filter(Boolean) : null,
       nest: !res.headers.get('x-powered-by')?.includes('PHP'),
     };

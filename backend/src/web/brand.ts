@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import catalogue from '../tenancy/modules.json';
 
 /** The company's name, logo and colours as the screens get them: App\Services\Branding\BrandingService. */
 type Colors = Record<string, string>;
@@ -150,9 +151,9 @@ function tidy(merged: Part, ownVersion: string): Brand {
 }
 
 /** @param root Laravel's own folder, where branding/ and .rootk/ lie. */
-export function brandOf(root: string, { company = null, host = '', stored = null }: { company?: CompanyLook | null; host?: string; stored?: StoredBrand | null }): Brand {
+export function brandOf(root: string, { company = null, host = '', stored = null, panel = false }: { company?: CompanyLook | null; host?: string; stored?: StoredBrand | null; panel?: boolean }): Brand {
   const folder = new Folder(root);
-  const parts = company ? [fromCompany(company, host)] : [fromTable(stored), fromFiles(folder), fromInstall(folder)];
+  const parts = panel ? [catalogue.brand] : company ? [fromCompany(company, host)] : [fromTable(stored), fromFiles(folder), fromInstall(folder)];
   const ownVersion = word(folder.json('package.json').version) || '1.1.0';
   return tidy(Object.assign({}, PLAIN, ...parts, { colors: Object.assign({}, PLAIN.colors, ...parts.map((some) => some.colors)) as Colors }) as Part, ownVersion);
 }

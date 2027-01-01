@@ -13,7 +13,7 @@ const get = (base, host, path = '/api/v1/branches?search=main', extra = {}) => n
   const { hostname, port } = new URL(base);
   request({ hostname, port, path, headers: { Host: host, Accept: 'application/json', Authorization: `Bearer ${tokens.super}`, ...extra } }, (res) => {
     let text = '';
-    res.on('data', (chunk) => (text += chunk)).on('end', () => resolve({ status: res.statusCode, text, php: Boolean(res.headers['x-powered-by']) }));
+    res.setEncoding('utf8').on('data', (chunk) => (text += chunk)).on('end', () => resolve({ status: res.statusCode, text, php: Boolean(res.headers['x-powered-by']) }));
   }).on('error', reject).end();
 });
 
@@ -26,9 +26,9 @@ test('a company host reads only its own database', async () => {
   assert.match(all.text, /ACME only/);
   assert.doesNotMatch((await get(NEST_URL, 'localhost', '/api/v1/branches')).text, /ACME only/);
 });
-for (const host of ['closed.rootk.test', 'ended.rootk.test', 'nobody.rootk.test', 'admin.rootk.test']) test(`${host} is answered by Laravel`, async () => {
+for (const host of ['closed.rootk.test', 'ended.rootk.test', 'nobody.rootk.test', 'admin.rootk.test']) test(`${host} opens nothing of a company`, async () => {
   const [laravel, nest] = [await get(LARAVEL_URL, host), await get(NEST_URL, host)];
-  assert.equal(nest.php, true);
+  assert.equal(nest.php, false);
   assert.equal(nest.status, laravel.status);
   assert.notEqual(nest.status, 200);
 });
@@ -47,7 +47,7 @@ const web = (base, host, method, path, cookies, body, headers = {}) => new Promi
   } }, (res) => {
     for (const cookie of res.headers['set-cookie'] ?? []) { const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie); cookies[name] = value; }
     let text = '';
-    res.on('data', (chunk) => (text += chunk)).on('end', () => {
+    res.setEncoding('utf8').on('data', (chunk) => (text += chunk)).on('end', () => {
       const data = /data-page="([^"]*)"/.exec(text)?.[1].replace(/&(amp|lt|gt|quot|#0?39);/g, (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[n] ?? "'");
       resolve({ status: res.statusCode, location: res.headers.location, php: Boolean(res.headers['x-powered-by']), page: data && JSON.parse(data) });
     });
@@ -77,6 +77,9 @@ test('company screens', { skip: !WEB_PASSWORD && 'WEB_PASSWORD is not set' }, as
   const elsewhere = await web(NEST_URL, 'localhost', 'GET', '/roles', { ...cookies });
   assert.match(elsewhere.location, /\/login$/);
 });
-test('screens of closed companies and the platform panel stay with Laravel', async () => {
-  for (const host of ['closed.rootk.test', 'ended.rootk.test', 'nobody.rootk.test', 'admin.rootk.test']) assert.equal((await web(NEST_URL, host, 'GET', '/login', {})).php, true, host);
+test('screens of closed companies and the platform panel are not those of a company', async () => {
+  for (const host of ['closed.rootk.test', 'ended.rootk.test', 'nobody.rootk.test', 'admin.rootk.test']) {
+    const [laravel, nest] = [await web(LARAVEL_URL, host, 'GET', '/login', {}), await web(NEST_URL, host, 'GET', '/login', {})];
+    assert.equal(nest.php, false, host); assert.equal(nest.status, laravel.status, host);
+  }
 });

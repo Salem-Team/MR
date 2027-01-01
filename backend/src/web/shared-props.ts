@@ -6,7 +6,7 @@ import { context, web } from '../common/context';
 import { iso8601, systemDateTime, timeAgo, wallClockNow } from '../common/dates';
 import { ENV, Env } from '../config/env';
 import { FinanceScope } from '../modules/finance/finance-scope';
-import { Databases } from '../prisma/databases';
+import { contactLine, Registry } from '../tenancy/registry';
 import adaptive from './adaptive-ux.json';
 import { ShellService } from './shell';
 
@@ -41,11 +41,18 @@ export function safeLink(value: unknown, appHost: string | null): string | null 
 /** What HandleInertiaRequests sends with every screen. Each value is built only when the screen asks for it. */
 @Injectable()
 export class SharedProps {
-  constructor(private readonly users: UsersService, private readonly shell: ShellService, private readonly databases: Databases, private readonly finance: FinanceScope, @Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly users: UsersService, private readonly shell: ShellService, private readonly registry: Registry, private readonly finance: FinanceScope, @Inject(ENV) private readonly env: Env) {}
 
   async build(): Promise<Record<string, Lazy>> {
     const { session, account } = web();
-    const { page } = await this.shell.current();
+    const { page } = await this.shell.current(); const { panel } = context();
+    if (panel) {
+      const { admin } = panel;
+      return {
+        errors: () => this.errors(), ...Object.fromEntries(['branding', 'appName', 'locale'].map((name) => [name, () => page.props[name]])), admin: () => admin && { name: admin.name, email: admin.email, must_change_password: admin.must_change_password },
+        auth: () => ({ user: admin && { name: admin.name } }), flash: () => ({ success: session.get('success'), error: session.get('error') }),
+      };
+    }
     return {
       errors: () => this.errors(),
       ...Object.fromEntries(HOST_PROPS.filter((name) => name in page.props).map((name) => [name, () => page.props[name]])),
@@ -191,18 +198,10 @@ export class SharedProps {
   private async subscription(account: Account | null) {
     const { company } = context();
     if (!company || !account?.user.isAdmin) return null;
-    const registry = this.databases.registry();
-    const [[row], settings] = await Promise.all([
-      registry.$queryRaw<{ ends_at: string | null }[]>`select to_char(ends_at, 'YYYY-MM-DD') as ends_at from platform_tenants where slug = ${company.slug}`,
-      registry.$queryRaw<{ key: string; value: unknown }[]>`select key, value from platform_settings`,
-    ]);
-    if (!row?.ends_at) return null;
-    const setting = (key: string, fallback: unknown) => settings.find((s) => s.key === key)?.value ?? fallback;
-    const today = new Date(wallClockNow(this.env.timezone).toISOString().slice(0, 10));
-    const left = Math.round((new Date(row.ends_at).getTime() - today.getTime()) / day) + 1;
-    if (!setting('notify_tenants', true) || left > Number(setting('warn_days', 14))) return null;
-    const contact = [setting('support_phone', ''), setting('support_email', '')].filter(Boolean).join(' أو ');
-    return { ends_at: row.ends_at, days_left: left, grace_left: Math.max(0, left + Number(setting('grace_days', 0))), contact: contact ? `للتواصل: ${contact}` : null };
+    const [row, rules] = await Promise.all([this.registry.find({ host: new URL(web().origin).hostname }), this.registry.rules()]);
+    const left = row && this.registry.daysLeft(row);
+    if (left === null || !rules.notify_tenants || left > rules.warn_days) return null;
+    return { ends_at: row!.ends_at, days_left: left, grace_left: Math.max(0, left + rules.grace_days), contact: contactLine(rules) };
   }
 
   private async banks(account: Account | null) {

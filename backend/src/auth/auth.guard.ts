@@ -4,12 +4,12 @@ import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { context, web } from '../common/context';
 import { wallClockNow } from '../common/dates';
-import { ApiError } from '../common/errors';
+import { ApiError, NOT_FOUND_MESSAGE } from '../common/errors';
 import { ENV, Env } from '../config/env';
 import { PUBLIC } from '../health/health.controller';
 import { modulePathClosed } from '../tenancy/tenancy';
 import type { CurrentUser } from './current-user';
-import { Denied, NotSignedIn, RedirectTo, Refused, TooManyRequests } from '../web/web-errors';
+import { Denied, NotFound, NotSignedIn, RedirectTo, Refused, TooManyRequests } from '../web/web-errors';
 import { Access, NO_CSRF, SCREEN, WebService } from '../web/web.service';
 import { RateLimiter } from './rate-limiter';
 import { SignInService } from './sign-in.service';
@@ -81,9 +81,13 @@ export class AuthGuard implements CanActivate {
     const { req, account, remembered, ip } = web();
     if (!access) throw new Error(`${req.method} ${req.path} is not marked with Screen()`);
 
-    if (req.method !== 'GET' && !this.reflector.get<boolean>(NO_CSRF, execution.getHandler())) this.web.checkCsrf();
+    if (!['GET', 'HEAD'].includes(req.method) && !this.reflector.get<boolean>(NO_CSRF, execution.getHandler())) this.web.checkCsrf();
+    if (context().panel || access.startsWith('panel')) return this.panel(access);
     if (account && remembered) await this.signIn.enter(account);
     if (access === 'signed-in' && !account) throw new NotSignedIn();
+    const { company } = context();
+    if (company && req.path === '/' && !company.modules.includes('website')) throw new RedirectTo('/dashboard');
+    if (modulePathClosed(req.path)) throw new Refused('هذه الخدمة غير مفعّلة في اشتراككم.', true);
     if ((access === 'signed-in' || access === 'public') && account && !account.active) return this.signIn.expel(account);
     if (!account?.user.isSuperAdmin) {
       const { limits } = this.env.web!;
@@ -102,6 +106,16 @@ export class AuthGuard implements CanActivate {
     if (account?.user.isMoneyBlind && MONEY.test(req.path)) throw new Refused('', true);
     // Laravel answers these two rules differently: the second sends a form back with a message.
     if (needs?.length && !(account && meets(account.user, needs))) throw needs.some((group) => group.length > 1) ? new Refused() : new Denied();
+    return true;
+  }
+  /** The operator's panel. Its addresses open nowhere else, and nothing of a company opens there. */
+  private async panel(access: Access): Promise<boolean> {
+    const { panel } = context(); const { req } = web();
+    if (!panel || !access.startsWith('panel')) throw new NotFound(NOT_FOUND_MESSAGE);
+    if (panel.admin && panel.remembered) await this.web.enterPanel(panel.admin);
+    if (access === 'panel-guest') return true;
+    if (!panel.admin) throw new RedirectTo('/login');
+    if (panel.admin.must_change_password && !/\/(password|logout)$/.test(req.path)) throw new RedirectTo('/password');
     return true;
   }
   private keepInPortal({ clientId }: CurrentUser) {

@@ -1,6 +1,70 @@
 {
+    "reserved_slugs": [
+        "www",
+        "api",
+        "app",
+        "admin",
+        "mail",
+        "smtp",
+        "imap",
+        "ftp",
+        "ns1",
+        "ns2",
+        "cdn",
+        "static",
+        "assets",
+        "staging",
+        "dev",
+        "test",
+        "dashboard",
+        "system",
+        "platform",
+        "tenants",
+        "support",
+        "status",
+        "blog",
+        "docs",
+        "default",
+        "ai",
+        "axora-demo",
+        "azzam",
+        "cirreraapp",
+        "crm",
+        "dar-elkhebra",
+        "dokan-ward",
+        "international-center-for-consultancy",
+        "jundy",
+        "mr",
+        "qt-erp-2026-036",
+        "rootkcrm",
+        "sweilam",
+        "systemrootk",
+        "vps-test",
+        "z"
+    ],
+    "brand": {
+        "displayName": "ROOTK Systems",
+        "displayNameAr": "روتك سيستمز",
+        "shortName": "ROOTK",
+        "websiteTitle": "ROOTK Systems",
+        "websiteDescription": "لوحة إدارة المستأجرين والاشتراكات",
+        "logoLightUrl": "/branding/rootk-mark.svg",
+        "logoDarkUrl": "/branding/rootk-mark-light.svg",
+        "faviconUrl": "/branding/rootk-mark.svg",
+        "colors": {
+            "primary_color": "#1D6FF2",
+            "secondary_color": "#001A5C",
+            "accent_color": "#3B82F6",
+            "panel_color": "#001A5C",
+            "primary_hover": "#00298E",
+            "theme_color_light": "#1D6FF2",
+            "theme_color_dark": "#001A5C"
+        }
+    },
     "modules": {
         "crm": {
+            "label": "العملاء والمبيعات",
+            "icon": "tabler-users",
             "permissions": [
                 "leads",
                 "clients",
@@ -18,6 +82,8 @@
             ]
         },
         "work": {
+            "label": "إدارة العمل والمشاريع",
+            "icon": "tabler-folder",
             "permissions": [
                 "work"
             ],
@@ -29,9 +95,14 @@
                 "api/v1/tasks",
                 "api/v1/contracts",
                 "reports/projects"
+            ],
+            "requires": [
+                "crm"
             ]
         },
         "finance": {
+            "label": "المالية والحسابات",
+            "icon": "tabler-report-money",
             "permissions": [
                 "finance",
                 "financial_records"
@@ -41,9 +112,14 @@
                 "custodies",
                 "reports/finance",
                 "reports/custodies"
+            ],
+            "requires": [
+                "crm"
             ]
         },
         "hr": {
+            "label": "الموارد البشرية",
+            "icon": "tabler-id-badge-2",
             "permissions": [
                 "hr",
                 "kpis"
@@ -55,6 +131,8 @@
             ]
         },
         "inventory": {
+            "label": "المخزون",
+            "icon": "tabler-building-warehouse",
             "permissions": [
                 "inventory",
                 "warehouses",
@@ -68,14 +146,23 @@
             ]
         },
         "technical_office": {
+            "label": "المكتب الفني",
+            "icon": "tabler-ruler-2",
             "permissions": [
                 "workflow"
             ],
             "paths": [
                 "technical-office"
+            ],
+            "requires": [
+                "crm",
+                "finance",
+                "inventory"
             ]
         },
         "calendar": {
+            "label": "التقويم",
+            "icon": "tabler-calendar",
             "permissions": [
                 "calendar"
             ],
@@ -84,6 +171,8 @@
             ]
         },
         "tickets": {
+            "label": "الشكاوي",
+            "icon": "tabler-ticket",
             "permissions": [
                 "tickets"
             ],
@@ -92,6 +181,8 @@
             ]
         },
         "qr": {
+            "label": "رموز الاستجابة السريعة",
+            "icon": "tabler-qrcode",
             "permissions": [
                 "qr"
             ],
@@ -100,6 +191,8 @@
             ]
         },
         "reports": {
+            "label": "التقارير الشاملة",
+            "icon": "tabler-chart-bar",
             "permissions": [
                 "reports"
             ],
@@ -108,6 +201,8 @@
             ]
         },
         "website": {
+            "label": "إدارة الموقع",
+            "icon": "tabler-world",
             "permissions": [
                 "landing",
                 "site"
@@ -122,6 +217,8 @@
             ]
         },
         "ai": {
+            "label": "الذكاء الاصطناعي",
+            "icon": "tabler-sparkles",
             "permissions": [
                 "ai_brain",
                 "settings.ai_brain"
@@ -129,6 +226,10 @@
             "paths": [
                 "ai-erp-brain",
                 "finance/ai-cfo"
+            ],
+            "requires": [
+                "crm",
+                "finance"
             ]
         }
     },

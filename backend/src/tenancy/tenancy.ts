@@ -4,6 +4,7 @@ import { Company, context } from '../common/context';
 import { ENV, Env } from '../config/env';
 import { Databases } from '../prisma/databases';
 import rules from './modules.json';
+import { CompanyRow, Registry } from './registry';
 
 /** Generated from config/platform.php. */
 const catalogue = Object.entries(rules.modules);
@@ -37,39 +38,33 @@ export function deniesPath(company: Company | null, path: string): boolean {
   return winner ? !winner[1] : false;
 }
 
-interface RegistryRow { slug: string; name: string; database: string; modules: string[]; status: string; expired: boolean }
+/** What stands behind a host: a company's system, the operator's panel, or a closed door. */
+export type Place = { company: Company | null; db: PrismaClient; panel?: true } | { shut: CompanyRow | 'unknown' };
 
 @Injectable()
 export class Tenancy {
-  constructor(@Inject(ENV) private readonly env: Env, private readonly databases: Databases) {}
+  constructor(@Inject(ENV) private readonly env: Env, private readonly databases: Databases, private readonly registry: Registry) {}
 
   main = () => ({ company: null, db: this.databases.open(), origin: this.env.schedule.appUrl });
+  private companyOf = ({ slug, name, modules }: CompanyRow): Company => ({ slug, name, modules });
   /** The main install and every open company, for work that nobody asks for from a screen. */
   async all(): Promise<{ company: Company | null; db: PrismaClient; origin: string }[]> {
-    const { platform, schedule: { companyUrl: { scheme, port } } } = this.env;
-    if (!platform) return [this.main()];
-    const rows = await this.databases.registry().$queryRaw<(RegistryRow & { domain: string | null })[]>`
-      select slug, name, database, modules, domain from platform_tenants where status = 'active' and not coalesce(ends_at < (now() at time zone ${this.env.timezone})::date, false) order by id`;
-    return [this.main(), ...rows.map(({ slug, name, database, modules, domain }) => ({ company: { slug, name, modules }, db: this.databases.open(database), origin: `${scheme}://${domain || `${slug}.${platform.apex}`}${port && `:${port}`}` }))];
+    if (!this.env.platform) return [this.main()];
+    const [rows, rules] = await Promise.all([this.registry.companies(), this.registry.rules()]);
+    const open = rows.filter((row) => row.status === 'active' && !this.registry.isOver(row, rules)).reverse();
+    return [this.main(), ...open.map((row) => ({ company: this.companyOf(row), db: this.databases.open(row.database), origin: this.registry.address(row) }))];
   }
 
-  /** The company behind a host, or null when Laravel must answer: admin panel, unknown host, closed or expired company. */
-  async resolve(hostname: string): Promise<{ company: Company | null; db: PrismaClient } | null> {
+  async resolve(hostname: string): Promise<Place> {
     const { platform, defaultHosts } = this.env;
     const host = hostname.toLowerCase().replace(/\.$/, '');
+    if (platform && host === platform.admin) return { company: null, db: this.databases.open(), panel: true };
     if (!platform || defaultHosts.includes(host)) return { company: null, db: this.databases.open() };
-    if (host === platform.admin) return null;
-
-    const bare = host.replace(/^www\./, '');
-    const suffix = `.${platform.apex}`;
-    const slug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : null;
-    // Laravel knows the grace days, so anything past its end date is left to it.
-    const [row] = await this.databases.registry().$queryRaw<RegistryRow[]>`
-      select slug, name, database, modules, status, coalesce(ends_at < (now() at time zone ${this.env.timezone})::date, false) as expired
-      from platform_tenants where domain = ${bare} or slug = ${slug} order by id limit 1`;
-    if (!row || row.status !== 'active' || row.expired) return null;
-
-    return { company: { slug: row.slug, name: row.name, modules: row.modules }, db: this.databases.open(row.database) };
+    const row = await this.registry.find({ host });
+    if (!row) return { shut: 'unknown' };
+    // Its database is not opened while it is closed.
+    if (row.status !== 'active' || (row.ends_at !== null && this.registry.isOver(row, await this.registry.rules()))) return { shut: row };
+    return { company: this.companyOf(row), db: this.databases.open(row.database) };
   }
 }
 

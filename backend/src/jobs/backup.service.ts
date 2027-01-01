@@ -1,14 +1,12 @@
-import { execFile } from 'node:child_process';
 import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { Inject, Injectable } from '@nestjs/common';
 import { context } from '../common/context';
 import { wallClockNow } from '../common/dates';
 import { ENV, Env } from '../config/env';
 import { Databases } from '../prisma/databases';
+import { pgTool } from '../prisma/pg-tool';
 
-const run = promisify(execFile);
 const NAMED = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/;
 
 /** A copy of the database each night, and of the files and settings of the main install, in the folder and under the names that Laravel's command uses. */
@@ -39,12 +37,8 @@ export class Backup {
   }
 
   private async database(file: string) {
-    const url = new URL(this.databases.address(context().db));
-    const ssl = url.searchParams.get('sslmode') ?? 'prefer';
     try {
-      // The password goes by the environment, where the list of programs does not show it.
-      await run('pg_dump', ['--no-owner', '--no-privileges', '--no-password', '-h', url.hostname, '-p', url.port || '5432', '-U', decodeURIComponent(url.username), '-f', file, decodeURIComponent(url.pathname.slice(1))],
-        { env: { ...process.env, PGPASSWORD: decodeURIComponent(url.password), PGSSLMODE: ssl }, timeout: 600_000 });
+      await pgTool('pg_dump', this.databases.address(context().db), ['--no-owner', '--no-privileges', '-f', file]);
       if (!(await stat(file)).size) throw new Error('pg_dump wrote nothing');
     } catch (error) {
       // Half a file could be taken for a good copy.

@@ -5,9 +5,14 @@ import type { WebRequest } from '../web/web-request';
 
 export interface Company { slug: string; name: string; modules: string[] }
 
+/** An operator of the server: they open and close companies, and see none of their data. */
+export interface PanelAdmin { id: bigint; name: string; email: string; password: string; must_change_password: boolean; remember_token: string | null }
+
 export interface RequestContext {
   /** null on a single-company install, where nothing is fenced. */
   company: Company | null;
+  /** Set on the operator's panel, where no account of a company signs in. */
+  panel?: { admin: PanelAdmin | null; remembered: boolean };
   /** Client of this company's own database, without tenant scoping. */
   db: PrismaClient;
   user?: CurrentUser;

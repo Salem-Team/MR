@@ -6,10 +6,10 @@ import names from '../auth/registry.json';
 import { context, web } from '../common/context';
 import { secondText, wallClockNow } from '../common/dates';
 import { ENV, Env } from '../config/env';
-import { Databases } from '../prisma/databases';
+import { CompanyRow, Registry } from '../tenancy/registry';
 import { deniesPermission, pathRules } from '../tenancy/tenancy';
 import { Branch, branchesOf } from './branches';
-import { Brand, brandOf, CompanyLook, cssVariables } from './brand';
+import { Brand, brandOf, cssVariables } from './brand';
 import routes from './routes.json';
 
 export interface PageObject { component: string; props: Record<string, unknown>; url: string; version: string }
@@ -48,7 +48,7 @@ export class ShellService {
   /** The route() function of the screens, from the package that Laravel uses. */
   private readonly routeFunction = readFileSync(join(__dirname, 'route.umd.js'), 'utf8');
 
-  constructor(@Inject(ENV) private readonly env: Env, private readonly databases: Databases) {}
+  constructor(@Inject(ENV) private readonly env: Env, private readonly registry: Registry) {}
 
   async current(): Promise<Shell> {
     const { origin } = web();
@@ -70,6 +70,9 @@ export class ShellService {
   /** The contact details or the name of the articles changed: the next screen must show them. shortcut: this process only, others follow within 30 seconds. */
   forget() { this.shells.delete(web().origin); }
 
+  /** A company's name, colours or logo changed. */
+  forgetAll() { this.shells.clear(); }
+
   render(shell: Shell, page: PageObject, nonce: string, token: string): { html: string; csp: string } {
     const { origin } = web();
     const swap = (text: string) => text.replaceAll(shell.nonce, nonce);
@@ -83,18 +86,22 @@ export class ShellService {
     return { html, csp: swap(shell.headers['content-security-policy'] ?? '') };
   }
 
+  /** The look of a company, of the operator's panel, or of the main install. */
+  async brand(look: CompanyRow | null, panel = false) {
+    const stored = look || panel ? null : await context().db.platform_brands.findFirst({ where: { is_default: true }, orderBy: { id: 'asc' } });
+    return brandOf(this.env.laravelPath, { company: look, host: look ? this.registry.host(look) : '', stored, panel });
+  }
+
   private async read(origin: string): Promise<Shell> {
-    const { company, db } = context(); const { site, laravelPath, schedule: { companyUrl, appUrl }, platform } = this.env;
+    const { company, db, panel } = context(); const { site, schedule: { appUrl } } = this.env;
     const { hostname, port } = new URL(origin);
-    const [look, stored, infos, section] = await Promise.all([
-      company && this.databases.registry().$queryRaw<CompanyLook[]>`select name, slug, domain, logo_path, primary_color, secondary_color, accent_color from platform_tenants where slug = ${company.slug}`.then(([row]) => row ?? null),
-      company ? null : db.platform_brands.findFirst({ where: { is_default: true }, orderBy: { id: 'asc' } }),
+    const [look, infos, section] = await Promise.all([
+      company && this.registry.find({ host: hostname }),
       db.site_contact_infos.findMany({ where: { is_active: true }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] }),
       db.blog_section_settings.findUnique({ where: { id: 1n }, select: { section_label: true } }),
     ]);
-    const host = look ? look.domain || `${look.slug}.${platform!.apex}` : '';
-    const url = look ? `${companyUrl.scheme}://${host}${companyUrl.port && `:${companyUrl.port}`}` : appUrl;
-    const brand = brandOf(laravelPath, { company: look, host, stored });
+    const url = look ? this.registry.address(look) : appUrl; const own = Boolean(look ?? panel);
+    const brand = await this.brand(look, Boolean(panel));
     const name = site.locale.startsWith('ar') ? brand.displayNameAr : brand.displayName;
     const description = brand.websiteDescription || site.description;
     const logo = /^(?:https?:|data:)/.test(brand.logoLightUrl) ? brand.logoLightUrl : `${brand.domain ? (/^https?:\/\//i.test(brand.domain) ? brand.domain : `https://${brand.domain}`).replace(/\/+$/, '') : origin}${brand.logoLightUrl}`;
@@ -103,12 +110,12 @@ export class ShellService {
     const nonce = randomBytes(16).toString('base64');
     const words: Record<string, string> = {
       lang: site.locale.replaceAll('_', '-'), dir: ['ar', 'he', 'fa', 'ur'].includes(site.locale) ? 'rtl' : 'ltr', name, title: brand.websiteTitle, description, keywords: site.keywords, theme: brand.colors.theme_color_dark ?? brand.colors.secondary_color ?? '#0B2A6F',
-      favicon: brand.faviconUrl, logo, origin, mode, now: secondText(wallClockNow(this.env.timezone)), mark: look ? brand.logoLightUrl : `${origin}/branding/logo-splash.png`,
+      favicon: brand.faviconUrl, logo, origin, mode, now: secondText(wallClockNow(this.env.timezone)), mark: own ? brand.logoLightUrl : `${origin}/branding/logo-splash.png`,
     };
     const html = Object.entries({
       ...Object.fromEntries(Object.entries(words).map(([key, value]) => [key, escape(value)])), live: String(site.live ?? (!look && site.reverb)), organization: inScript({ ...organization, '@context': 'https://schema.org' }), colors: cssVariables(brand.colors),
       keep: this.env.debug ? '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">' : '<meta http-equiv="Cache-Control" content="public, max-age=3600">',
-      routes: `const Ziggy=${inScript({ url: origin, port: port ? Number(port) : null, defaults: {}, routes })};${this.routeFunction}`, scripts: tags, splash: look ? ownSplash(brand.colors.primary_color!) : '', missing: tags ? '' : NOT_BUILT, nonce,
+      routes: `const Ziggy=${inScript({ url: origin, port: port ? Number(port) : null, defaults: {}, routes })};${this.routeFunction}`, scripts: tags, splash: own ? ownSplash(brand.colors.primary_color!) : '', missing: tags ? '' : NOT_BUILT, nonce,
     }).reduce((page, [key, value]) => page.replaceAll(`{{${key}}}`, () => value), this.template);
     return { html, headers: this.headers(hostname, url, nonce), nonce, page: { component: '', url: '', version, props: this.props(brand, name, infos, section?.section_label) }, organization, readAt: Date.now() };
   }
