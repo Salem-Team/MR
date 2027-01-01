@@ -118,6 +118,8 @@ Speed, 254 pages, one person, 20,000 clients, 30,000 invoices, 50,000 payments, 
 
 The comparison with Laravel was run again after these changes, 240 parts. 218 were equal at once. The other 22 were run again and agree. The causes: a second passing between two answers, set-up rows that the new balance guard refused, a wrong trial database, the roles screen above, and lists for which Laravel asks no order. `LOOSE=1` lets the last kind through and prints where: the project reports, the tasks report, equal names on `/roles`. Laravel's list of contracts is cut into pages without any order, so what a page holds is chance there; NestJS orders it by number.
 
+Run apart from those 240, and equal as well: the operator's panel with new companies (203 tests), signing in with roles (320), the timed jobs (15), several companies behind one server (91). In one of three runs of the sign-in suite Laravel once sent a signed-in visitor to `/login`; NestJS answered properly, the cause in Laravel was not looked for, and the other two runs were equal throughout.
+
 ## Different from Laravel on purpose
 
 - The roles and access screens show and change only the people of one's own company.

@@ -63,7 +63,12 @@ test('company screens', { skip: !WEB_PASSWORD && 'WEB_PASSWORD is not set' }, as
   assert.equal(laravel.php, true); assert.equal(nest.php, false);
   assert.equal(nest.page.component, 'pages/apps/roles/index');
   assert.ok(nest.page.props.subscription_notice.days_left > 0);
-  const slugs = (p) => { p.auth.user.permissions.sort(); return p; };
+  // Laravel reads the permissions of a role without an order.
+  const slugs = (p) => { p.auth.user.permissions.sort(); for (const role of p.roles.data ?? p.roles) role.permissions?.sort((a, b) => a.id - b.id); return p; };
+  // Laravel lists the people of every company in the database on this screen; NestJS must not. `other` belongs to the second company.
+  const stranger = (p) => p.users.some(({ email }) => email === 'other@parity.test');
+  assert.equal(stranger(nest.page.props), false);
+  laravel.page.props.users = laravel.page.props.users.filter(({ email }) => email !== 'other@parity.test');
   assert.deepEqual(slugs(nest.page.props), slugs(laravel.page.props));
   // The text of a contract starts with the company's own name.
   const made = await web(NEST_URL, 'acme.rootk.test', 'POST', '/work/boq-contract/1', cookies, {});
