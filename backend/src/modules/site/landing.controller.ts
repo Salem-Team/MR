@@ -1,14 +1,13 @@
-import { readFile } from 'node:fs/promises';
 import { Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { landing_contacts as Message, landing_footer_settings as Footer, landing_trusted_partners as Partner } from '@prisma/client';
 import type { Response } from 'express';
 import { RequireAnyPermission, RequirePermission } from '../../auth/auth.guard';
 import { web } from '../../common/context';
-import { between, Check, flag, integer, nullable, plainForm, required, say, string, text, validForm } from '../../common/fields';
+import { between, flag, integer, nullable, plainForm, required, say, string, text, validForm } from '../../common/fields';
 import { float, truthy } from '../../common/numbers';
 import { pageOf, paginate } from '../../common/paginate';
 import { PublicFiles } from '../../common/public-files';
-import { file, kinds, maxKilobytes, randomName, Upload } from '../../common/uploads';
+import { file, kinds, maxKilobytes, plainDrawing, randomName, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { url } from '../clients/client-form.service';
@@ -76,11 +75,9 @@ export class LandingController {
     await this.db.landing_trust_settings.updateMany({ where: { id: (await this.trust()).id }, data: { heading: text(body.heading), updated_at: this.site.now() } });
     return this.web.redirect('/landing/trust', { success: 'تم حفظ عنوان قسم الثقة.' });
   }
-  /** A drawing may carry a script, which would run when its file is opened by itself. */
-  private plainDrawing: Check = async (value) => (value instanceof Upload && value.kind === 'svg' && /<(script|foreignObject|iframe|embed|object)|\son\w+\s*=|javascript:|<!ENTITY/i.test((await readFile(value.path)).toString('utf8')) ? 'ملف SVG يحتوي على أوامر برمجية. احفظه كصورة PNG أو ارفع نسخة بدونها.' : null);
   private async savePartner(old: Partner | null) {
     const body = await validForm({
-      name: required(string(255)), show_name: nullable(flag), icon: words(80), logo: nullable(file, say('اللوجو يجب أن يكون صورة بصيغة PNG أو JPG أو JPEG أو WEBP أو SVG.', kinds('png', 'jpg', 'jpeg', 'webp', 'svg')), say('حجم اللوجو يجب ألا يتجاوز 3 ميجابايت.', maxKilobytes(3072)), this.plainDrawing), remove_logo: nullable(flag), sort_order: place, is_active: nullable(flag),
+      name: required(string(255)), show_name: nullable(flag), icon: words(80), logo: nullable(file, say('اللوجو يجب أن يكون صورة بصيغة PNG أو JPG أو JPEG أو WEBP أو SVG.', kinds('png', 'jpg', 'jpeg', 'webp', 'svg')), say('حجم اللوجو يجب ألا يتجاوز 3 ميجابايت.', maxKilobytes(3072)), plainDrawing), remove_logo: nullable(flag), sort_order: place, is_active: nullable(flag),
     }, { name: 'اسم الشريك أو الجهة مطلوب.' });
     const on = (name: string) => body[name] === undefined || truthy(body[name]);
     const now = this.site.now();

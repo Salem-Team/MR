@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { open, rm } from 'node:fs/promises';
+import { open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import type { NextFunction, Request, Response } from 'express';
 import multer, { diskStorage } from 'multer';
@@ -123,3 +123,5 @@ export const named = (...allowed: string[]): Check => (value, label) => (value i
 /** Laravel's `image`: no SVG, which can carry a script. */
 export const image: Check = (value, label) => (value instanceof Upload && ['jpg', 'png', 'gif', 'bmp', 'webp', 'avif', 'heic'].includes(value.kind) ? null : `${label} يجب أن يكون صورة.`);
 export const maxKilobytes = (max: number): Check => (value, label) => (value instanceof Upload && value.size / 1024 > max ? `يجب ألا يتجاوز حجم ${label} ${max} كيلوبايت.` : null);
+/** A drawing may carry a script, which would run when its file is opened by itself. */
+export const plainDrawing: Check = async (value) => (value instanceof Upload && value.kind === 'svg' && /<(script|foreignObject|iframe|embed|object)|\son\w+\s*=|javascript:|<!ENTITY/i.test((await readFile(value.path)).toString('utf8')) ? 'ملف SVG يحتوي على أوامر برمجية. احفظه كصورة PNG أو ارفع نسخة بدونها.' : null);

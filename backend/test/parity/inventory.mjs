@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { idOf, LARAVEL_DB, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
-const RANDOM = /notifications\.\d+\.time_ago: |^\.body\.props\.notifications\.notifications\.\d+\.id: /;
+const RANDOM = /\.image: "(BASE)?\/storage\/inventory\/\w{40}\.|notifications\.\d+\.time_ago: |^\.body\.props\.notifications\.notifications\.\d+\.id: /;
 const allow = (found) => found.filter((line) => !RANDOM.test(line));
 const tidy = (body) => { body?.props?.notifications?.notifications.sort((a, b) => (a.title + a.message < b.title + b.message ? -1 : 1));
   // Laravel leaves rows of one name, and the lines of a count, in any order.
@@ -22,9 +22,9 @@ test('sign in', async () => { await Promise.all(['super', 'admin', 'stockboss', 
 const sorted = (path) => { const [at, query] = path.split('?'); return query ? `${at}?${query.split('&').sort().join('&')}` : path; };
 const view = (t, who, given, mode = 'inertia', more = {}, path = sorted(given)) => t.test(`${path} ${mode} as ${who}`, () => same(people[who], 'GET', path, { mode, allow, tidy, ...more }));
 const views = async (t, who, paths) => { for (const one of who) for (const path of paths) await view(t, one, path); };
-const step = async (t, who, method, path, body, { referer = '/inventory', look } = {}) => {
-  await t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 140) ?? ''} as ${who}`, async () => {
-    const answer = await same(people[who], method, path, { body, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
+const step = async (t, who, method, path, body, { referer = '/inventory', look, files } = {}) => {
+  await t.test(`${method} ${path} ${JSON.stringify(body)?.slice(0, 140) ?? ''}${files ? ` with ${files.image[0]}` : ''} as ${who}`, async () => {
+    const answer = await same(people[who], method, path, { body, files, headers: (v) => ({ Referer: `${v.base}${referer}` }), allow });
     // Both sort by the second a row was made, so rows of one second come in any order.
     if (body && answer.status < 400) await new Promise((done) => setTimeout(done, 1000 - (Date.now() % 1000)));
     if (look !== null) { const seen = await same(people[who], 'GET', look ?? referer, { allow, tidy }); if (process.env.SHOW) console.log('SEEN', method, path, answer.status, answer.location, JSON.stringify([seen.body?.props?.errors, seen.body?.props?.flash])); }
@@ -32,6 +32,17 @@ const step = async (t, who, method, path, body, { referer = '/inventory', look }
 };
 const only = process.env.ONLY?.split(',');
 const part = (name, work) => (!only || only.includes(name)) && test(name, work);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+part('pictures', async (t) => {
+  const items = '/inventory/items';
+  const item = { name: 'بصورة', category: 'أدوات', unit: 'قطعة', is_asset: '0', quantity: '4' };
+  const big = (bytes) => Buffer.concat([PNG, Buffer.alloc(bytes)]);
+  for (const [who, body, name, bytes] of [['stockboss', item, 'a.png', PNG], ['stockboss', { ...item, name: 'x' }, 'a.pdf', '%PDF-1.4'], ['stockboss', { ...item, name: 'x' }, 'a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'], ['stockboss', { ...item, name: 'x' }, 'big.png', big(10_400_000)], ['stockview', item, 'a.png', PNG], ['stockblind', { ...item, name: 'تاني' }, 'a.png', PNG],
+    ['stockboss', { name: 'أسمنت', category: 'مواد بناء', unit: 'شيكارة', quantity: '1', 'stock[0][warehouse_id]': '201', 'stock[0][quantity]': '1' }, 'c.png', PNG], ['stockboss', { name: 'أسمنت', category: 'مواد بناء', unit: 'شيكارة', quantity: '1', 'stock[0][warehouse_id]': '201', 'stock[0][quantity]': '1' }, 'd.png', PNG]]) await step(t, who, 'POST', items, body, { files: { image: [name, bytes] }, referer: `${items}/create`, look: items });
+  const put = { name: 'سيراميك', category: 'تشطيبات', quantity: '20', _method: 'put' };
+  for (const [who, id, name, bytes] of [['stockboss', 206, 'a.png', PNG], ['stockboss', 206, 'b.png', PNG], ['stockboss', 206, 'big.png', big(2_200_000)], ['stockboss', 206, 'a.txt', 'x'], ['stockview', 206, 'a.png', PNG], ['stockboss', 9999, 'a.png', PNG]]) await step(t, who, 'POST', `${items}/${id}`, put, { files: { image: [name, bytes] }, referer: `${items}/${id}/edit`, look: `${items}/206` });
+  await step(t, 'stockboss', 'POST', items, { ...item, name: 'x', image: 'x' }, { referer: `${items}/create` });
+});
 const last = (table) => idOf(table, `id = (select max(id) from ${table})`);
 const STAFF = ['super', 'stockboss', 'stockview', 'stockblind', 'stockbranch', 'worker'];
 
@@ -205,7 +216,7 @@ test('both wrote the same rows', () => {
   const plain = (table, drop = '') => `select to_jsonb(x) - '{created_at,updated_at${drop}}'::text[] from ${table} x`;
   const rows = {
     // Laravel leaves the company of a new item empty.
-    items: plain('inventory_items', ',deleted_at,tenant_id'), gone: 'select id from inventory_items where deleted_at is not null union all select -id from warehouses where deleted_at is not null union all select 100000 + id from suppliers where deleted_at is not null',
+    items: `${plain('inventory_items', ',deleted_at,tenant_id,image').replace(' from', ", regexp_replace(image, '\\w{40}', 'N') from")}`, gone: 'select id from inventory_items where deleted_at is not null union all select -id from warehouses where deleted_at is not null union all select 100000 + id from suppliers where deleted_at is not null',
     movements: plain('stock_movements', ',movement_date'), warehouses: plain('warehouses', ',deleted_at'), suppliers: plain('suppliers', ',deleted_at'), orders: plain('supply_orders'), materials: plain('client_materials'), returns: plain('client_material_returns'),
     damage: plain('damage_records', ',approved_at'), counts: plain('stock_counts', ',approved_at'), lines: plain('stock_count_lines'), payments: plain('supplier_payments'), vouchers: plain('vouchers', ',id'), cheques: plain('cheques'), assets: plain('assets'),
     periods: plain('fiscal_periods'), entries: plain('journal_entries', ',posted_at,approved_at'), entryLines: plain('journal_entry_lines'), accounts: plain('chart_of_accounts'), balances: plain('account_balances', ',id'), banks: plain('bank_accounts'),

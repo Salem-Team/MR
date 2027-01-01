@@ -208,7 +208,7 @@ export class StockService {
     const existing = warehouse === null ? null : await tx.inventory_items.findFirst({ where: { deleted_at: null, warehouse_id: warehouse, name: data.name, category: data.category, unit: data.unit ?? null }, orderBy: { id: 'asc' } });
     const blank = (value: unknown) => value === null || value === undefined || value === '';
     if (existing) {
-      const fields = ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', ...(existing.is_asset ? ['asset_group'] : [])] as const;
+      const fields = ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image', ...(existing.is_asset ? ['asset_group'] : [])] as const;
       const missing = Object.fromEntries(fields.filter((key) => blank(existing[key as keyof Item]) && !blank(data[key as keyof typeof data])).map((key) => [key, data[key as keyof typeof data]]));
       if (Object.keys(missing).length) await this.save(tx, existing, missing);
     }

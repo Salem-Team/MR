@@ -8,6 +8,7 @@ import { both, Check, every, integer, matches, nullable, oneOf, parseTime, requi
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { html } from '../../common/html';
 import { PublicFiles } from '../../common/public-files';
+import { file, kinds, maxKilobytes, plainDrawing, randomName, Upload } from '../../common/uploads';
 import { secondText } from '../../common/dates';
 import { Screen } from '../../web/screen';
 import { escape } from '../../web/shell';
@@ -45,7 +46,7 @@ const PAPER = 'table { table-layout: fixed } td { overflow-wrap: break-word }';
 const DRAWN = ['content', 'type', 'size', 'margin', 'background_color', 'foreground_color', 'logo_size'] as const;
 const date: Check = say('تاريخ انتهاء الصلاحية غير صالح', (value) => (parseTime(value) ? null : 'x'));
 
-/** The codes of the user's company, known by whoever made each. Codes sent with a logo stay in Laravel. */
+/** The codes of the user's company, known by whoever made each. */
 @Controller('qr')
 @Screen('signed-in')
 @RequirePermission(VIEW)
@@ -101,14 +102,16 @@ export class QrController {
     const body = await validForm({ ...FORM, ...more }, NEEDED);
     const kept = Object.fromEntries(['title', 'content', 'type', 'status', 'background_color', 'foreground_color'].filter((name) => text(body[name])).map((name) => [name, text(body[name])]));
     const numbers = Object.fromEntries(['size', 'margin', 'logo_size'].filter((name) => text(body[name])).map((name) => [name, Number(text(body[name]))]));
-    return { ...kept, ...numbers, ...(body.notes !== undefined && { notes: text(body.notes) || null }), ...(body.expires_at !== undefined && { expires_at: parseTime(body.expires_at) }), updated_at: this.now() } as Partial<qr_codes>;
+    return { ...kept, ...numbers, ...(body.notes !== undefined && { notes: text(body.notes) || null }), ...(body.expires_at !== undefined && { expires_at: parseTime(body.expires_at) }), ...(body.logo instanceof Upload && { logo: body.logo }), updated_at: this.now() } as Partial<qr_codes> & { logo?: Upload };
   }
   @Post() @RequirePermission(VIEW, CREATE)
   async store(@Res() _res: Response) {
     const today = this.now().setUTCHours(0, 0, 0, 0);
     const later: Check = say('تاريخ انتهاء الصلاحية يجب أن يكون بعد اليوم', (value) => ((parseTime(value)?.getTime() ?? 0) > today ? null : 'x'));
-    const data = await this.form({ expires_at: nullable(every(date, later)), logo_size: number('حجم الشعار', 10, 100, 'حجم الشعار يجب أن يكون على الأقل 10%', 'حجم الشعار يجب أن لا يتجاوز 100%'), logo: nullable(every(() => 'الشعار يجب أن يكون ملف', () => 'الشعار يجب أن يكون من نوع: PNG, JPG, JPEG, SVG')) });
-    const code = await context().db.qr_codes.create({ data: { ...(data as qr_codes), user_id: currentUser().id, created_at: data.updated_at } });
+    const { logo, ...data } = await this.form({ expires_at: nullable(every(date, later)), logo_size: number('حجم الشعار', 10, 100, 'حجم الشعار يجب أن يكون على الأقل 10%', 'حجم الشعار يجب أن لا يتجاوز 100%'), logo: nullable(every(say('الشعار يجب أن يكون ملف', file), say('الشعار يجب أن يكون من نوع: PNG, JPG, JPEG, SVG', kinds('png', 'jpg', 'jpeg', 'svg')), say('حجم الشعار يجب أن لا يتجاوز 1 ميجابايت', maxKilobytes(1024)), plainDrawing)) });
+    const path = logo && (await this.files.keep(logo, 'qr-logos', `${randomName(40)}.${logo.kind}`));
+    let code: qr_codes;
+    try { code = await context().db.qr_codes.create({ data: { ...(data as qr_codes), ...(path && { logo_path: path }), user_id: currentUser().id, created_at: data.updated_at } }); } catch (error) { await this.files.remove(path); throw error; }
     await this.images.refresh(code);
     return this.web.redirect(HOME, { success: 'تم إنشاء رمز QR بنجاح' });
   }

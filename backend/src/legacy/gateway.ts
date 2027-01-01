@@ -194,7 +194,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
-  [['POST'], /^\/custodies\/\d{1,18}\/add-expense$/],
+  [['POST'], /^\/(custodies\/\d{1,18}\/add-expense|qr|inventory\/items(\/\d{1,18})?)$/],
   [['POST'], /^\/hr\/((leaves|permission-requests|short-leave-requests|salary-advance-requests|appreciations)(\/\d{1,18})?|employees\/\d{1,18}\/documents|recruitment\/applicants(\/parse-cv)?)$/],
   [['POST'], /^\/finance\/((invoices|vouchers)\/\d{1,18}\/attachments|(expenses|petty-cash)(\/\d{1,18})?)$/],
   [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],

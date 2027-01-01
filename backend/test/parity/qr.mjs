@@ -54,6 +54,16 @@ part('adding', async (t) => {
   for (const who of ['qrmaker', 'qrreader', 'noqr', 'super']) await go(t, who, 'POST', '', good);
   for (const body of [...WRONG, small, { ...small, status: null, size: null, margin: null, background_color: null, foreground_color: null, expires_at: null, notes: null }, { ...good, logo_size: 9 }, { ...good, logo_size: 101 }, { ...good, logo: 'x' }, { ...good, expires_at: '2020-01-01' }]) await go(t, 'qrmaker', 'POST', '', body);
 });
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+part('logos', async (t) => {
+  const send = (who, body, name, bytes) => step(t, who, 'POST', '/qr', body, { referer: '/qr/create', look: '/qr', files: { logo: [name, bytes] } });
+  const form = Object.fromEntries(Object.entries({ ...good, logo_size: 20 }).map(([key, value]) => [key, String(value ?? '')]));
+  for (const [who, name, bytes] of [['qrmaker', 'شعار.png', PNG], ['qrmaker', 'a.pdf', '%PDF-1.4'], ['qrmaker', 'big.png', Buffer.concat([PNG, Buffer.alloc(1_100_000)])], ['qrreader', 'a.png', PNG]]) await send(who, form, name, bytes);
+  const [, nest] = people.qrmaker;
+  // Laravel keeps a code with a drawn logo without its picture.
+  await t.test('a drawing is taken, one with a script is not', async () => { const before = sql(NEST_DB, 'select count(*) from qr_codes'); await nest.send('POST', '/qr', { body: form, files: { logo: ['x.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="a()"/>'] } }); assert.equal(sql(NEST_DB, 'select count(*) from qr_codes'), before);
+    await nest.send('POST', '/qr', { body: form, files: { logo: ['x.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M0 0h9v9z"/></svg>'] } }); assert.equal(sql(NEST_DB, "delete from qr_codes where id=(select max(id) from qr_codes) returning qr_image_path is not null and logo_path like '%.svg'").split('\n')[0], 't'); });
+});
 part('changing', async (t) => {
   for (const [who, id] of [['qrmaker', 801], ['qrreader', 801], ['noqr', 801], ['super', 802], ['qrmaker', 99999], ['qrmaker', 815]]) await go(t, who, 'PUT', `/${id}`, good, id < 803 ? `/qr/${id}` : '/qr');
   for (const body of [...WRONG, small, { ...good, expires_at: '2020-01-01' }, { ...small, notes: null, expires_at: null }]) await go(t, 'qrmaker', 'PUT', '/803', body, '/qr/803');
@@ -103,6 +113,6 @@ part('better', async (t) => {
   await same(people.guest, 'GET', '/qr/801/scan', { mode: 'html' });
 });
 if (!process.env.ONLY?.includes('better')) sameRows({
-  codes: "select id,user_id,title,content,type,status,logo_path,logo_size,size,margin,background_color,foreground_color,qr_image_path is null,scans_count,last_scanned_at is null,expires_at,notes,deleted_at is null from qr_codes",
+  codes: "select id,user_id,title,content,type,status,regexp_replace(logo_path,'\\w{40}','N'),logo_size,size,margin,background_color,foreground_color,qr_image_path is null,scans_count,last_scanned_at is null,expires_at,notes,deleted_at is null from qr_codes",
   events: "select tenant_id,title,description,type,meeting_type,start_date,end_date,color,all_day,location,user_id,attendees::jsonb,notes,is_public from calendar_events where id>5000 or title='اجتماع'",
 });

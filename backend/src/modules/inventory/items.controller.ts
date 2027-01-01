@@ -4,16 +4,18 @@ import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { ValidationError } from '../../common/errors';
-import { amount, Check, distinct, eachOf, flag, formBody, integer, list, nullable, oneOf, required, Rule, say, sometimes, string, text, validForm } from '../../common/fields';
+import { amount, Check, distinct, eachOf, every, flag, formBody, integer, list, nullable, oneOf, required, Rule, say, sometimes, string, text, validForm } from '../../common/fields';
 import { sum } from '../../common/numbers';
 import { filtersOf, paginate, perPageOf } from '../../common/paginate';
+import { PublicFiles } from '../../common/public-files';
+import { image, kinds, maxKilobytes, namedByKind, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { all, Sql } from '../clients/client-scope';
 import { fileUrl } from '../clients/documents';
-import { ClientRecords } from '../clients/records.service';
+import { ClientRecords, Work } from '../clients/records.service';
 import { StockPostings } from '../finance/stock-postings.service';
 import { asked, contains, flagged, Lookups, onField, whole } from './lookups';
 import { only, StockSheets } from './stock-sheets.service';
@@ -39,12 +41,12 @@ const SHEET = {
   code: 'الكود', name: 'الصنف', category: 'الفئة', unit: 'الوحدة', warehouse: 'المخزن', quantity: 'الكمية', brand: 'الماركة', model: 'الموديل', description: 'الوصف', depreciation_rate: 'نسبة الإهلاك', purchase_price: 'سعر الشراء',
 };
 
-/** Items of the stock, a row for each warehouse that has one. Forms with a picture are sent as files and stay in Laravel. */
+/** Items of the stock, a row for each warehouse that has one. */
 @Controller('inventory/items')
 @Screen('signed-in')
 @RequirePermission(...VIEW)
 export class ItemsController {
-  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups, private readonly sheets: StockSheets) {}
+  constructor(private readonly web: WebService, private readonly stock: StockService, private readonly records: ClientRecords, private readonly postings: StockPostings, private readonly lookups: Lookups, private readonly sheets: StockSheets, private readonly files: PublicFiles) {}
 
   @Get()
   async index(@Res() _res: Response) {
@@ -104,13 +106,19 @@ export class ItemsController {
     const warehouses = await this.warehouses();
     const known: Check = (value) => (warehouses.some(({ id }) => String(id) === text(value)) ? null : 'المخزن غير موجود.');
     const body = await validForm((sent) => ({
-      ...this.rules(sent), quantity: required(whole(0)), stock: nullable(list),
+      ...this.rules(sent), image: nullable(every(image, kinds('jpeg', 'png', 'gif', 'svg', 'webp'), maxKilobytes(10_240))), quantity: required(whole(0)), stock: nullable(list),
       ...eachOf(sent, 'stock', { warehouse_id: (given) => required(say('المخزن مكرر.', distinct(given)), known), quantity: () => required(whole(0)) }),
     }), { asset_group: 'اختر نوع الأصل.', 'stock.*.warehouse_id': 'اختر المخزن.', 'stock.*.quantity': 'اكتب الكمية.' });
     const rows = Object.values((body.stock ?? {}) as Record<string, { warehouse_id: unknown; quantity: unknown }>);
     const stock = rows.length ? rows.map((row) => ({ warehouse: idOf(row.warehouse_id), quantity: Number(row.quantity) })) : [{ warehouse: null, quantity: Number(body.quantity) }];
     const data = { ...this.sent(body), is_asset: flagged(body.is_asset), ...(!flagged(body.is_asset) && { asset_group: null }) } as Prisma.inventory_itemsUncheckedCreateInput;
-    const { item, existed } = await this.records.transaction(({ tx }) => this.stock.createItem(tx, data, stock));
+    const { item, existed } = await this.records.transaction(async (work) => {
+      const path = await this.picture(work, body);
+      const saved = await this.stock.createItem(work.tx, { ...data, ...(path && { image: path }) }, stock);
+      // An item that was there keeps the picture it has.
+      if (path && !(await work.tx.inventory_items.count({ where: { image: path } }))) work.after.push(() => this.files.remove(path));
+      return saved;
+    });
     // The asset form adds the item it needs, and goes on with it.
     if (web().req.get('referer')?.includes('/assets/create')) return this.web.redirect(`/assets/create?inventory_item_id=${item.id}`, { success: 'تم إضافة العنصر بنجاح. يمكنك الآن اختياره من القائمة.' });
     return this.web.redirect('/inventory/items', { success: existed ? 'الصنف موجود بالفعل، تمت إضافة الكمية على رصيده' : 'تم إضافة العنصر بنجاح' });
@@ -179,7 +187,7 @@ export class ItemsController {
     const item = await this.find(id);
     const warehouses = await this.warehouses();
     const body = await validForm((sent) => ({
-      ...this.rules(sent),
+      ...this.rules(sent), image: nullable(every(image, kinds('jpeg', 'png', 'gif', 'svg'), maxKilobytes(2048))),
       quantity: currentUser().can('warehouses.movements.create') ? required(whole(0)) : sometimes(integer, say('تغيير الكمية يتطلب صلاحية تسجيل حركات المخزون.', oneOf(String(item.quantity)))),
       warehouse_id: nullable(oneOf(...warehouses.map((row) => String(row.id)))),
     }), { asset_group: 'اختر نوع الأصل.' });
@@ -188,7 +196,10 @@ export class ItemsController {
     if (item.warehouse_id === null && idOf(body.warehouse_id)) data.warehouse_id = idOf(body.warehouse_id);
     await onField('quantity', () => this.records.transaction(async (work) => {
       await this.stock.lock(work.tx, item);
-      await this.stock.save(work.tx, item, data);
+      const path = await this.picture(work, body);
+      await this.stock.save(work.tx, item, { ...data, ...(path && { image: path }) });
+      // The same item in another warehouse may show the same picture.
+      if (path && item.image && !(await work.tx.inventory_items.count({ where: { image: item.image } }))) work.after.push(() => this.files.remove(item.image));
       const quantity = body.quantity === undefined ? item.quantity : Number(body.quantity);
       if (quantity !== item.quantity) await this.postings.adjustment(work, await this.stock.adjust(work.tx, item, quantity, null, 'تعديل من بطاقة الصنف'), item);
     }));
@@ -265,6 +276,12 @@ export class ItemsController {
       purchase_price: currentUser().isMoneyBlind ? nullable((_, label) => `${label} غير مسموح به.`) : nullable(amount()), depreciation_rate: nullable(amount(0, 100)), unit: nullable(string(50)), is_asset: sometimes(flag),
       asset_group: flagged(sent.is_asset) ? required(group) : nullable(group),
     };
+  }
+  private async picture(work: Work, body: ReturnType<typeof formBody>) {
+    if (!(body.image instanceof Upload)) return null;
+    const path = await this.files.keep(body.image, 'inventory', namedByKind(body.image));
+    work.undo!.push(() => this.files.remove(path));
+    return path;
   }
   /** The fields that were sent, and no others. */
   private sent = (body: ReturnType<typeof formBody>) => Object.fromEntries(FIELDS.filter((key) => key in body && !(key === 'purchase_price' && currentUser().isMoneyBlind)).map((key) => [key, key === 'is_asset' ? flagged(body[key]) : body[key]]));
