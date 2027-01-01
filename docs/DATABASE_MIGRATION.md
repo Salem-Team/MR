@@ -25,6 +25,7 @@ State: the structure and the copy are ready and tested on trial data: four trial
 - Sum of every money column, per table and per year.
 - Trial balance, general ledger totals, client balances, bank balances, payroll totals per month.
 - Rows per `tenant_id`, and rows where it is empty.
+  Laravel never writes the company of a petty cash, a reconciliation or a government invoice, and old clients, accounts, items and attendances name none either. Nothing has to be filled in: NestJS shows each of them where Laravel does (`unclaimed` in `test/parity/finance.mjs`). Filling in the clients would bring them into the sales lists, where both systems leave them out today.
 - Roadmaps that belong to no company, which would be hidden: `select id, name from roadmaps r where deleted_at is null and tenant_id is null and not exists (select 1 from projects p where p.id = r.project_id and p.tenant_id is not null) and not exists (select 1 from users u where u.id = r.created_by and u.tenant_id is not null)`.
 - The website's settings are in row 1: `select 'about', id from landing_about_settings union all select 'numbers', id from landing_stat_section_settings union all select 'footer', id from landing_footer_settings union all select 'articles', id from blog_section_settings`. Any other number holds texts that no page shows.
 

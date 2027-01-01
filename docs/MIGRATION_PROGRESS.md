@@ -125,6 +125,17 @@ Run apart from those 240, and equal as well: the operator's panel with new compa
 
 After the last addresses moved, everything was compared again: 240 parts and the HR answers above, equal once rows that Laravel sends without a fixed order are matched by their id. Apart from those: sign-in 320, operator's panel 203, companies 91, timed jobs and hand-run commands 17, races 9. Keeping companies apart passed on two databases; on the HR data nothing leaked, but only 48 of its 161 addresses hold a row, under the 50 the check asks for, so it counts as not proven there.
 
+## Trial on the server with a copy of the company's data, 1 January 2027 (release 1.8.36)
+
+Every page that is only read was opened as each of the 14 users on Laravel with MySQL and on NestJS with PostgreSQL. The live site stays on Laravel.
+
+- Fixed: NestJS hid petty cashes, reconciliations, government invoices and clients that name no company. Laravel shows them in the finance screens.
+- Fixed: the dashboard of somebody limited to their own clients counted too many new and late ones.
+- Money reports were equal for the administrator. No other user of the company may open them, in either system.
+- NestJS is stricter on purpose: `/api/v1/tasks` gives an employee only the tasks of their own projects, and somebody limited to a branch cannot name a client of another branch even if that client names no company.
+- Laravel asks for no order in some lists (contracts, project and task reports, the people of a role), and PostgreSQL then returns them as it likes. `LOOSE=1` compares those without their order.
+- Not compared: exported files on the server, mail and push, scheduled jobs, load.
+
 ## Releases 1.8.30 to 1.8.33, moved on 1 January 2027
 
 Laravel's `main` moved on while the work here went on. Its four releases are merged, and what they added is in NestJS:

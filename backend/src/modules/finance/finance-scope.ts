@@ -25,8 +25,8 @@ const VOUCHER_SOURCES: Record<string, string> = {
   payment: 'payments', client_file_invoice_payment: 'client_file_invoice_payments', expense: 'expenses', supplier_payment: 'supplier_payments', liability_payment: 'liability_payments', custody: 'custodies', custody_renewal: 'custody_renewals',
   salary: 'salaries', salary_advance_request: 'salary_advance_requests', petty_cash: 'petty_cashes', cheque: 'cheques', bank_instrument: 'bank_instrument_movements',
 };
-/** Kept by the company, or shared by every company when they name none. */
-const SHARED = new Set(['chart_of_accounts', 'bank_accounts', 'client_files']);
+/** Kept by the company, or shared by every company when they name none. Laravel never writes whose the last three are. */
+const SHARED = new Set(['chart_of_accounts', 'bank_accounts', 'client_files', 'petty_cashes', 'reconciliations', 'government_invoices']);
 export const inList = (column: Sql, ids: (bigint | number | string)[]) => (ids.length ? sql`${column} in (${Prisma.join(ids)})` : sql`false`);
 
 /** Shared between the branches, so they open for a user kept to one. */
@@ -99,6 +99,10 @@ export class FinanceScope {
   /** Rows this user may read: of the company, and of the user's branch when kept to one. A change counts and checks the papers of every branch, as in Laravel. */
   rows = (table: string, alias = table, trashed = false): Sql => all(this.ofCompany(table, alias, trashed), SCOPED.has(table) && web().req.method === 'GET' ? this.limit(table, this.viewing(), alias) : sql`true`);
 
+  /** Clients a paper may name: old ones that name no company too, as in Laravel's Client::forFinanceContext(). Other lists leave those out. */
+  payers = (alias: string): Sql => all(sql`${raw(alias)}.deleted_at is null`, any(this.clients.own(alias), sql`${raw(alias)}.tenant_id is null`));
+  payer: Check = async (value, label) => (/^\d{1,18}$/.test(text(value)) && (await context().db.$queryRaw<unknown[]>`select 1 from clients t where ${this.payers('t')} and t.id = ${BigInt(text(value))}`).length ? null : `القيمة المختارة في ${label} غير موجودة.`);
+
   private async one<T>(table: string, id: bigint, where: Sql = sql`true`): Promise<T | null> {
     return (await context().db.$queryRaw<T[]>`select t.* from ${raw(table)} t where ${this.ofCompany(table, 't')} and t.id = ${id} and ${where}`)[0] ?? null;
   }
@@ -137,7 +141,7 @@ export class FinanceScope {
     if (!table) return false;
     const columns = COLUMNS.get(table)!;
     const from = OWNERS.filter(([column]) => columns.has(column)).map(([column, owner]) => sql`(select o.branch_id from ${raw(owner)} o where o.id = t.${raw(column)})`);
-    const [row] = await context().db.$queryRaw<{ branch: bigint | null }[]>`select coalesce(${Prisma.join([...(columns.has('branch_id') ? [sql`t.branch_id`] : []), ...from])}) as branch from ${raw(table)} t where ${this.ofCompany(table, 't')} and t.id = ${id}`;
+    const [row] = await context().db.$queryRaw<{ branch: bigint | null }[]>`select coalesce(${Prisma.join([...(columns.has('branch_id') ? [sql`t.branch_id`] : []), ...from])}) as branch from ${raw(table)} t where ${table === 'clients' ? this.payers('t') : this.ofCompany(table, 't')} and t.id = ${id}`;
     // One that another of its links ties to the branch may be chosen.
     return row !== undefined && ![null, branch].includes(row.branch) && !(await this.one(table, id, this.limit(table, branch, 't')));
   }

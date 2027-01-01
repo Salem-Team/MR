@@ -166,7 +166,7 @@ export class InvoicesController {
     const ready = await this.papers.canIssueTax();
     const [positiveNumber, day] = [amount(0, LARGEST), required(date)];
     const body = await plainForm((sent) => ({
-      ...(row === null && { is_tax_invoice: sometimes(every(flag, (value) => (flagged(value) && !ready ? 'أكمل اسم المنشأة ورقمها الضريبي في إعدادات الفاتورة الضريبية أولاً' : null))) }), cost_center_id: idIn(this.scope, 'cost_centers'), client_id: idIn(this.scope, 'clients'), client_name: required(string(255)),
+      ...(row === null && { is_tax_invoice: sometimes(every(flag, (value) => (flagged(value) && !ready ? 'أكمل اسم المنشأة ورقمها الضريبي في إعدادات الفاتورة الضريبية أولاً' : null))) }), cost_center_id: idIn(this.scope, 'cost_centers'), client_id: nullable(this.scope.payer), client_name: required(string(255)),
       client_email: nullable(every(email, string(255))), client_phone: upTo(20), client_address: upTo(1000),
       client_tax_number: nullable(every(string(50), ...((row ? row.is_tax_invoice : flagged(sent.is_tax_invoice)) ? [say('الرقم الضريبي للعميل 15 رقماً يبدأ بـ 3 وينتهي بـ 3', matches(VAT_NUMBER))] : []))), client_commercial_register: upTo(50), retention_percent: nullable(amount(0, 100)),
       contract_id: idIn(this.scope, 'contracts'), project_id: idIn(this.scope, 'projects'), items: required(list, say(NEEDED.items, atLeast(1))),

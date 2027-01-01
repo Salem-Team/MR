@@ -44,7 +44,7 @@ export class UserPageController {
     const [[projectCount], [taskCount], days, salary, salaries, recent, given, lately, done, roles, department, branch, designation] = await Promise.all([
       db.$queryRaw<Record<'total' | 'completed' | 'active', bigint>[]>`select count(*) as total, count(*) filter (where status = 'completed') as completed, count(*) filter (where status = 'active') as active from projects where ${theirs}`,
       db.$queryRaw<Record<'total' | 'completed' | 'pending' | 'in_progress', bigint>[]>`select count(*) as total, count(*) filter (where status = 'completed') as completed, count(*) filter (where status = 'todo') as pending, count(*) filter (where status = 'in_progress') as in_progress from tasks where ${tasks}`,
-      db.attendances.groupBy({ by: ['status'], where: { user_id: person.id, date: { gte: since }, deleted_at: null }, _count: true }),
+      this.prisma.db.attendances.groupBy({ by: ['status'], where: { user_id: person.id, date: { gte: since }, deleted_at: null }, _count: true }),
       seesSalary ? this.prisma.db.salaries.findFirst({ ...own, orderBy: { created_at: 'desc' } }) : null, seesSalary ? this.prisma.db.salaries.count(own) : 0,
       this.projects.rows(theirs, sql`order by projects.created_at desc, projects.id desc limit ${A_PAGE}`), db.$queryRaw<Prisma.tasksGetPayload<object>[]>`select tasks.* from tasks where ${tasks} order by tasks.created_at desc, tasks.id desc limit ${A_PAGE}`,
       this.projects.rows(theirs, sql`order by projects.updated_at desc nulls last, projects.id desc limit 5`), db.$queryRaw<Prisma.tasksGetPayload<object>[]>`select tasks.* from tasks where ${live} and tasks.assigned_to = ${person.id} order by tasks.updated_at desc nulls last, tasks.id desc limit 5`,

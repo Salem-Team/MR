@@ -34,7 +34,7 @@ Run **one** NestJS process. Requests a minute and the page layout are counted in
 ## Each release
 
 1. `php artisan deploy:backup-database`, for every company's database and the registry. Stop if it fails.
-2. In the new release: `cd backend && npm ci && npm run build && npm test`.
+2. In the new release: `cd backend && npm ci && npm run build && npm test`. The build needs about 2.5 GB of free memory (`NODE_OPTIONS=--max-old-space-size=3500`; with 1500 it failed). On a server that is short of it, build elsewhere from the same commit and copy `backend/dist`.
 3. `php artisan migrate --force` and `php artisan tenants:update` if there are migrations. They only add; one that removes needs the owner's approval and a release of its own.
 4. Move `current`, then `sudo systemctl restart mr-nest`.
 5. Wait for `curl -fsS http://127.0.0.1:3001/nest/health/ready`. It answers 503 until the database and the cache both take writes.

@@ -47,7 +47,7 @@ export class PriceQuotesController {
   constructor(private readonly web: WebService, private readonly lists: FinanceLists, private readonly records: ClientRecords, private readonly papers: PapersService, private readonly prints: PrintedPapers, private readonly contracts: Contracts, private readonly notifications: NotificationsService) {}
   private get scope() { return this.lists.scope; }
   private find = (id: string) => this.scope.find<price_quotes>('price_quotes', id);
-  private clients = () => this.lists.register('id, name, email, phone, address, sort_order');
+  private clients = () => this.lists.payers('id, name, email, phone, address, sort_order');
 
   /** Where the reader came from is kept in the address of the quote. */
   private from() { const { req } = web(); return text((req.body as Record<string, unknown> | undefined)?.return ?? req.query.return); }
@@ -68,7 +68,7 @@ export class PriceQuotesController {
     return this.web.page('Finance/PriceQuotes/Index', {
       quotes: paginate(req, rows.map((row) => ({ ...row, ...Object.fromEntries((['document_tax_rate', 'subtotal', 'tax_amount', 'total'] as const).map((key) => [key, row[key].toFixed(2)])) })), total, perPage),
       stats: { total: count(...counts.map((row) => row.status)), ...Object.fromEntries(Object.keys(STATUSES).map((state) => [state, count(state)])) },
-      clients: await this.lists.register('id, name, email, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id', 'sort', 'direction']), can: this.lists.can('price_quotes'),
+      clients: await this.lists.payers('id, name, email, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id', 'sort', 'direction']), can: this.lists.can('price_quotes'),
     });
   }
 
@@ -77,7 +77,7 @@ export class PriceQuotesController {
     const id = askedNumber('client_id');
     // An amount in the address is the agreed price of a 3D offer, not of the works.
     if (!id || asked('amount')) return null;
-    const [client] = await context().db.$queryRaw<{ id: bigint }[]>`select t.id from clients t where ${this.scope.rows('clients', 't')} and t.id = ${id}`;
+    const [client] = await context().db.$queryRaw<{ id: bigint }[]>`select t.id from clients t where ${all(this.scope.payers('t'), this.scope.limit('clients', this.scope.viewing(), 't'))} and t.id = ${id}`;
     const boq = client && (await context().db.client_boqs.findFirst({ where: { ...this.papers.own(), client_id: client.id }, include: { client_boq_items: { orderBy: [{ group_no: 'asc' }, { sort: 'asc' }, { id: 'asc' }] } } }));
     if (!boq?.client_boq_items.length) return null;
     const totals = boqTotals(boq, boq.client_boq_items);
@@ -150,7 +150,7 @@ export class PriceQuotesController {
   private async form() {
     const long = (max: number, ...keys: string[]) => Object.fromEntries(keys.map((key) => [`offer.${key}`, upTo(max)] as [string, Rule]));
     const body = await validForm((sent) => ({
-      client_id: required(this.scope.chosen('clients')), currency: required(string(10)), columns: nullable(list, maxItems(24)),
+      client_id: required(this.scope.payer), currency: required(string(10)), columns: nullable(list, maxItems(24)),
       ...eachOf(sent, 'columns', {
         key: () => required(every(string(64), matches(/^[a-z][a-z0-9_]*$/))), label: () => required(string(120)), kind: () => required(every(string(), oneOf('text', 'number', 'currency', 'percent'))), role: () => nullable(every(string(), oneOf('none', 'qty', 'unit_price', 'line_total', 'line_tax'))),
       }),

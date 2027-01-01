@@ -85,6 +85,8 @@ export class FinanceLists {
     const found = new Map(wanted.length ? (await context().db.$queryRaw<T[]>`select ${raw(columns)} from ${raw(table)} t where ${this.scope.rows(table, 't', trashed)} and t.id in (${Prisma.join(wanted)})`).map((row) => [row.id, row]) : []);
     return (id) => (id === null ? null : found.get(id) ?? null);
   }
+  /** Clients a quote or a credit note may name, in the order of the register. */
+  payers = async (columns: string) => context().db.$queryRaw<object[]>`select ${raw(columns)} from clients where ${all(this.scope.payers('clients'), await this.clientScope.visibleTo(currentUser()), this.scope.limit('clients', this.scope.viewing()))} order by sort_order, id`;
   /** Clients in the order of the register, with these columns. */
   register = async (columns: string) => context().db.$queryRaw<object[]>`select ${raw(columns)} from clients where ${await this.visibleClients()} order by sort_order, id`;
   /** Banks and treasuries that may be used, for a form to choose from. */

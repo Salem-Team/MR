@@ -230,7 +230,7 @@ export class CustodiesController {
     const known: Check = (value, label) => (banks.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`);
     const method = text(sent.payment_method);
     const body = await validForm({
-      amount: required(amount(0.01, ANY)), employee_id: required(wholeId(this.scope.chosen('users', sql`t.status = 'active' and (t.role is null or t.role not in ('client', 'partner'))`))), client_id: nullable(wholeId(this.scope.chosen('clients'))), client_file_id: nullable(wholeId(this.scope.chosen('client_files'))),
+      amount: required(amount(0.01, ANY)), employee_id: required(wholeId(this.scope.chosen('users', sql`t.status = 'active' and (t.role is null or t.role not in ('client', 'partner'))`))), client_id: nullable(wholeId(this.scope.payer)), client_file_id: nullable(wholeId(this.scope.chosen('client_files'))),
       cost_center_id: idIn(this.scope, 'cost_centers'), ...(isNew && { company_percentage: nullable(amount(0, 100)) }), payment_method: (paying ? required : nullable)(oneOf(...PAY_METHODS, 'other')), bank_account_id: (NON_CASH.includes(method) && banks.length > 1 ? required : nullable)(wholeId(known)),
       purpose: nullable(string()), notes: nullable(string()), ...(isNew && { given_at: nullable(date) }),
     });

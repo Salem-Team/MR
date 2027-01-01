@@ -76,7 +76,7 @@ const views = async (t, who, paths) => { for (const one of who) for (const path 
 const only = process.env.ONLY?.split(',');
 const part = (name, work) => (!only || only.includes(name)) && test(name, work);
 /** Papers of the other branch. */
-const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|bank-instruments\/301|treasury\/transfers\/303|price-quotes\/201|petty-cash\/3\d\d(\/edit)?|government-invoices\/310)|^manager \/finance\/(payments$|bank-instruments\/301|price-quotes\/201|petty-cash\/3\d\d\/edit|government-invoices\/310)/;
+const REFUSED = /^finbranch \/finance\/(cost-centers\/302|budgets\/302|journal-entries\/(1011|1055|331)|invoices\/303|payments\/303|expenses\/303|bank-accounts\/30[12]|bank-instruments\/301|treasury\/transfers\/303|price-quotes\/201|petty-cash\/(3\d\d|950)(\/edit)?|government-invoices\/(310|950))|^manager \/finance\/(payments$|bank-instruments\/301|price-quotes\/201|petty-cash\/(3\d\d\/edit|950)|government-invoices\/(310|950))/;
 const STAFF = ['super', 'finboss', 'finview', 'finblind', 'finbranch', 'finother', 'manager', 'accounts', 'worker'];
 const today = new Date();
 const day = (back) => new Date(today.getTime() - back * 86_400_000).toISOString().slice(0, 10);
@@ -620,7 +620,35 @@ part('cfo', async (t) => {
   const at = '/finance/ai-cfo'; for (const who of [...SEES, 'finother']) { await step(t, who, 'POST', `${at}/clear-cache`, undefined, at); await view(t, who, `${at}/alerts`); }
 });
 
-test('both wrote the same rows', { skip: only && !only.some((name) => ['attached', 'receipts', 'guide', 'centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury', 'vouchers', 'suppliers', 'liabilities', 'cheques', 'instruments', 'claims', 'notes', 'quotes', 'queue', 'petty', 'government', 'reconciliations', 'files'].includes(name)) }, () => {
+/** Old rows, and every one Laravel adds to these three tables, name no company. Both show them, and a paper may name such a client. */
+part('unclaimed', async (t) => {
+  const stamp = 'now()::timestamp(0),now()::timestamp(0)';
+  both(`insert into clients (id,name,status,branch_id,sort_order,created_at,updated_at) values (950,'عميل بلا شركة','active',1,950,${stamp}),(951,'عميل فرع آخر','active',2,951,${stamp});
+    insert into petty_cashes (id,expense_number,expense_date,description,amount,currency,exchange_rate,employee_name,payment_method,status,created_by,created_at,updated_at) values (950,'PC-950',current_date,'شاي',12.5,'EGP',1,'موظف','cash','pending',1,${stamp}),(951,'PC-951',current_date,'ورق',20,'EGP',1,'موظف','cash','approved',1,${stamp});
+    insert into government_invoices (id,invoice_number,government_entity,items,subtotal,tax_rate,tax_amount,total,currency,status,invoice_date,created_by,created_at,updated_at) values (950,'GOV-950','الضرائب','[]',6,0,0,6,'EGP','draft',current_date,1,${stamp});
+    insert into reconciliations (id,reconciliation_type,reconciliation_date,entity_type,entity_id,account_id,system_balance,actual_balance,difference,status,created_at,updated_at) values (950,'Bank',current_date,null,202,105,100,90,-10,'Adjustments Needed',${stamp});
+    insert into attendances (user_id,tenant_id,date,status,created_at,updated_at) values (1,null,current_date-1,'present',${stamp}),(1,1,current_date-2,'present',${stamp})`);
+  await views(t, SEES, ['petty-cash', 'petty-cash/950', 'government-invoices', 'government-invoices/950', 'reconciliations', 'reconciliations/950'].map((path) => `/finance/${path}`));
+  for (const [who, name] of [['finboss', 'credit-notes'], ['finquote', 'price-quotes'], ['finboss', 'invoices'], ['finboss', 'payments'], ['finboss', 'client-files']]) await views(t, [who, 'finbranch'], [`/finance/${name}`, `/finance/${name}/create`]);
+  await views(t, ['finquote'], ['/finance/price-quotes/create?client_id=950']); await views(t, ['finboss'], ['/finance', '/user/1']);
+  const act = (key, what, body) => step(t, 'finboss', 'POST', `/finance/petty-cash/${key}/${what}`, body, `/finance/petty-cash/${key}`);
+  await act(950, 'approve'); await act(951, 'reimburse', {}); await view(t, 'finboss', '/finance/journal-entries');
+  const line = { description: 'بند', quantity: 2, rate: 50, amount: 100 }; const client = { client_id: 950, client_name: 'عميل بلا شركة', currency: 'EGP' };
+  const quote = { client_id: 950, currency: 'EGP', items: [line], tax_enabled: false, tax_mode: 'document', status: 'draft', quote_date: day(1) }; const note = { client_id: 950, amount: 10, currency: 'EGP', status: 'draft', issue_date: day(1), reason: 'خصم' };
+  const invoice = { ...client, items: [line], subtotal: 100, tax_rate: 0, tax_amount: 0, total: 100, status: 'draft', invoice_date: day(1) }; const payment = { ...client, amount: 10, payment_method: 'cash', payment_date: day(1), status: 'pending', is_advance: true };
+  for (const [who, name, body] of [['finquote', 'price-quotes', quote], ['finboss', 'credit-notes', note], ['finboss', 'invoices', invoice], ['finboss', 'payments', payment]]) {
+    const { add } = papers(t, `/finance/${name}`); const table = name.replace('-', '_'); const before = last(table);
+    await add(body, who); assert.notEqual(last(table), before, `${name} was not written`);
+    // Laravel looks for such a client within the company, so it misses that the client is of another branch and lets a user kept to one name them.
+    const [, nest] = people.finbranch; const made = sql(NEST_DB, `select count(*) from ${table}`);
+    const { location } = await nest.send('POST', `/finance/${name}`, { body: { ...body, client_id: 951 }, headers: { Referer: `${nest.base}/finance/${name}/create` } });
+    assert.match(location, /\/create$/); assert.equal(sql(NEST_DB, `select count(*) from ${table}`), made);
+  }
+  // In the news of the dashboard Laravel calls the client it just took "not set". NestJS gives the name.
+  assert.equal(sql(NEST_DB, "select count(*) from dashboard_event_feed where client_id=950 and payload->>'description' like '%عميل بلا شركة'"), '2');
+  both('delete from dashboard_event_feed where client_id=950');
+});
+test('both wrote the same rows', { skip: only && !only.some((name) => ['attached', 'receipts', 'guide', 'centers', 'budgets', 'periods', 'entries', 'accounts', 'invoices', 'payments', 'expenses', 'treasury', 'vouchers', 'suppliers', 'liabilities', 'cheques', 'instruments', 'claims', 'notes', 'quotes', 'queue', 'petty', 'government', 'reconciliations', 'files', 'unclaimed'].includes(name)) }, () => {
   const plain = (table, drop = '', where = '') => `select to_jsonb(x) - '{created_at,updated_at,deleted_at${drop}}'::text[], ${/deleted_at/.test(sql(NEST_DB, `select column_name from information_schema.columns where table_name='${table}'`)) ? 'x.deleted_at is null' : '1'} from ${table} x ${where}`;
   const rows = {
     centers: plain('cost_centers'), budgets: plain('budgets', ',approved_at'), periods: plain('fiscal_periods', ',closed_at'), entries: plain('journal_entries', ',posted_at,approved_at').replace('to_jsonb(x)', "to_jsonb(x) - (case when x.reference_type = 'fiscal_year_close' then 'branch_id' else '' end)"), banks: plain('bank_accounts'), invoices: plain('invoices', ',id'), payments: plain('payments', ',processed_at'), expenses: plain('expenses', ',approved_at'), transfers: plain('cash_transfers'), notes: plain('credit_notes', ',approved_at'), custodies: plain('custodies'), cheques: plain('cheques'), days: plain('dashboard_daily_metrics', ',id,payments_total,revenue_sum', 'where x.invoices_created_count <> 0 or x.invoices_total <> 0'),

@@ -47,12 +47,12 @@ export class CreditNotesController {
     const { total: count, draft, pending, approved, applied, rejected } = await this.lists.states('credit_notes', ...Object.keys(STATUSES)) as Record<string, number>;
     return this.web.page('Finance/CreditNotes/Index', {
       creditNotes: paginate(req, rows.map((row) => ({ ...row, amount: row.amount.toFixed(2), exchange_rate: row.exchange_rate.toFixed(6), client: client(row.client_id), invoice: billed(row.invoice_id) })), total, perPage),
-      stats: { total: count, draft, issued: pending! + approved!, applied, cancelled: rejected }, clients: await this.lists.register('id, name, email, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id', 'sort', 'direction']), can: this.lists.can('credit_notes'),
+      stats: { total: count, draft, issued: pending! + approved!, applied, cancelled: rejected }, clients: await this.lists.payers('id, name, email, sort_order'), filters: filtersOf(req, ['search', 'status', 'client_id', 'sort', 'direction']), can: this.lists.can('credit_notes'),
     });
   }
 
   private options = async () => ({
-    clients: await this.lists.register('id, name, email, sort_order'),
+    clients: await this.lists.payers('id, name, email, sort_order'),
     invoices: (await context().db.$queryRaw<{ total: Prisma.Decimal; exchange_rate: Prisma.Decimal }[]>`select t.id, t.invoice_number, t.client_id, t.total, t.currency, t.exchange_rate from invoices t where ${this.scope.rows('invoices', 't')} order by t.invoice_number, t.id`)
       .map((row) => ({ ...row, total: row.total.toFixed(2), exchange_rate: row.exchange_rate.toFixed(6) })),
   });
@@ -91,7 +91,7 @@ export class CreditNotesController {
 
   private async form() {
     const body = await validForm((sent) => ({
-      client_id: required(this.scope.chosen('clients')), invoice_id: idIn(this.scope, 'invoices'), amount: required(every(amount(-Infinity, Infinity), positive)), currency: required(string(3)), ...(filled(sent.invoice_id) ? {} : exchangeRate(sent)),
+      client_id: required(this.scope.payer), invoice_id: idIn(this.scope, 'invoices'), amount: required(every(amount(-Infinity, Infinity), positive)), currency: required(string(3)), ...(filled(sent.invoice_id) ? {} : exchangeRate(sent)),
       status: nullable(oneOf('draft', 'issued', 'pending')), issue_date: required(date), reason: upTo(1000), description: upTo(2000),
     }));
     const data = readForm<credit_notes>({ invoice_id: null, reason: null, description: null, ...body }, {

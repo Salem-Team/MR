@@ -39,7 +39,9 @@ export class PettyCashService {
     await this.ledger.assertOpen(work, now, 'error');
     if (!(await this.move(petty, 'approved', { status: 'reimbursed', reimbursed_by: currentUser().id, reimbursed_at: now, bank_account_id: bankId }, tx))) return false;
     const row = { ...petty, bank_account_id: bankId };
-    const { id, tenant_id: tenantId, expense_number: number } = row;
+    const { id, expense_number: number } = row;
+    // One that Laravel wrote names no company: its entry goes to the books of who pays it.
+    const tenantId = row.tenant_id ?? currentUser().tenantId;
     if (!(await tx.journal_entries.count({ where: { ...this.papers.own(), reference_type: PETTY_CASH, reference_id: id } }))) {
       await this.ledger.guarded(work, tenantId, async () => {
         const cost = await this.ledger.needAccount(tx, tenantId, 'expenses', '5200', 'مصروفات عامة');

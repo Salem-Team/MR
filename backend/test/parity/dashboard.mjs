@@ -12,7 +12,12 @@ const CARDS = ['clients', 'work_projects', 'work_tasks', 'work_contracts', 'fina
 /** The page leaves these modules out. */
 const tidy = (body) => { const { props } = body ?? {}; if (props?.enabledModules) props.enabledModules = props.enabledModules.filter(({ key }) => !CARDS.includes(key)); };
 const WHO = ['super', 'admin', 'director', 'blindpm', 'looker', 'tasker', 'lead1', 'finboss', 'finblind', 'finbranch', 'finview', 'crmboss', 'crmbranch', 'clientsonly', 'stockboss', 'stockbranch', 'hrboss', 'techboss', 'mathead', 'repall', 'repbranch', 'moda', 'worker', 'tech'];
-test('sign in', async () => { await enter(...WHO); });
+test('sign in', async () => {
+  // Who sees only the clients they work with counts those alone, and not deleted ones or those of another company.
+  both(`update users set role = 'site_engineer', permissions = (coalesce(permissions::jsonb, '[]') || '["dashboard.view","clients.view"]')::json where name = 'tech';
+    update clients set assigned_to = (select id from users where name = 'tech') where id % 3 = 0 or tenant_id is distinct from 1 or deleted_at is not null`);
+  await enter(...WHO);
+});
 const look = async (t, who, paths) => { for (const path of paths) await view(t, who, path, 'inertia', tidy); };
 const half = WHO.length / 2;
 

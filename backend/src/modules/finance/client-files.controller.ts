@@ -16,7 +16,7 @@ import { asked, askedNumber, contains, day } from '../inventory/lookups';
 import { activeOf, ClientFilesService, rateOf } from './client-files.service';
 import { daysBetween } from './days';
 import { FinanceLists } from './lists';
-import { idIn, readForm, upTo } from './paper-form';
+import { readForm, upTo } from './paper-form';
 import { money, PapersService } from './papers.service';
 
 const { sql } = Prisma;
@@ -80,7 +80,7 @@ export class ClientFilesController {
     const free: Check = async (value, label) => ((await this.files.isTaken(text(value), client, row?.id ?? null)) ? `قيمة ${label} مستخدمة من قبل.` : null);
     const long = nullable(string());
     const rules: Record<string, Rule> = {
-      file_number: (row ? required : nullable)(every(string(64), free)), client_id: idIn(this.scope, 'clients'), legal_entity: nullable(oneOf(...Object.keys(LEGAL_ENTITIES))), ats: upTo(100), period: upTo(64), work_code: upTo(64), qm: upTo(64), activity: upTo(255), client_phone: upTo(64), phone_number: upTo(64),
+      file_number: (row ? required : nullable)(every(string(64), free)), client_id: nullable(this.scope.payer), legal_entity: nullable(oneOf(...Object.keys(LEGAL_ENTITIES))), ats: upTo(100), period: upTo(64), work_code: upTo(64), qm: upTo(64), activity: upTo(255), client_phone: upTo(64), phone_number: upTo(64),
       funder_name: upTo(255), funder_address: long, mailing_address: long, declaration_signature: upTo(255), card_number: upTo(64), notes: long,
     };
     return readForm<client_files>(await validForm(rules), Object.fromEntries(Object.keys(rules).map((name) => [name, name === 'client_id' ? 'id' : 'text'])));

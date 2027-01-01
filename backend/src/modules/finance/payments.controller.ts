@@ -109,7 +109,7 @@ export class PaymentsController {
     const active = this.scope.chosen('bank_accounts', sql`t.status = 'active'`);
     const banks = nonCash ? (await this.ledger.linked(context().db, currentUser().tenantId, 'bank')).map((bank) => String(bank.id)) : [];
     return {
-      is_advance: sometimes(flag), counter_account_id: idIn(this.scope, 'chart_of_accounts', this.lists.taking), cost_center_id: idIn(this.scope, 'cost_centers'), invoice_id: idIn(this.scope, 'invoices'), client_id: idIn(this.scope, 'clients'), client_name: required(string(255)), amount: paid,
+      is_advance: sometimes(flag), counter_account_id: idIn(this.scope, 'chart_of_accounts', this.lists.taking), cost_center_id: idIn(this.scope, 'cost_centers'), invoice_id: idIn(this.scope, 'invoices'), client_id: nullable(this.scope.payer), client_name: required(string(255)), amount: paid,
       currency: required(every(string(), oneOf(...CURRENCIES))), ...exchangeRate(body), payment_method: required(oneOf(...PAY_METHODS, 'custody', 'other')), custody_id: (method === 'custody' ? required : nullable)(wholeId(this.scope.chosen('custodies', this.lists.openCustodies()))), payment_date: required(date),
       status: required(oneOf(...Object.keys(STATUSES))), reference_number: upTo(255), transaction_id: upTo(255), description: upTo(5000), notes: upTo(5000),
       bank_account_id: nonCash ? required(every(wholeId(active), (value) => (banks.includes(text(value)) ? null : 'اختر حساباً بنكياً مربوطاً بدليل الحسابات'))) : nullable(wholeId(active)), fiscal_period_id: idIn(this.scope, 'fiscal_periods'), ...(isNew && { idempotency_key: upTo(128) }),

@@ -13,7 +13,8 @@ import { StagesService } from './stages.service';
 export type Sql = Prisma.Sql;
 const { sql, join, empty } = Prisma;
 export const all = (...parts: Sql[]) => (parts.length ? join(parts.map((part) => sql`(${part})`), ' and ') : sql`true`);
-export const any = (...parts: Sql[]) => join(parts.map((part) => sql`(${part})`), ' or ');
+/** In brackets of its own: beside an "and" written by hand, an open "or" would let rows past every other condition. */
+export const any = (...parts: Sql[]) => sql`(${join(parts.map((part) => sql`(${part})`), ' or ')})`;
 export const not = (part: Sql) => sql`not (${part})`;
 const SIGNED_STATUSES = ['active', 'completed'];
 export const SEGMENTS = ['unassigned', 'overdue', 'no_action', 'no_contact', 'duplicates'];
@@ -104,7 +105,7 @@ export class ClientScope {
     // A local number (0100...) must find one saved with its country code (+20100...).
     const phone = /^\d+$/.test(text) ? text.replace(/^0+/, '') || text : text;
     const like = `%${text}%`;
-    return sql`clients.name ilike ${like} or clients.company ilike ${like} or clients.email ilike ${like} or clients.phone ilike ${`%${phone}%`}`;
+    return any(sql`clients.name ilike ${like}`, sql`clients.company ilike ${like}`, sql`clients.email ilike ${like}`, sql`clients.phone ilike ${`%${phone}%`}`);
   }
 
   async panel(params: Record<string, unknown>): Promise<Sql> {

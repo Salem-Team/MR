@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Prisma } from '@prisma/client';
 import { meets, RequireAnyPermission, RequirePermission } from '../src/auth/auth.guard';
 import { CurrentUser, UserFacts } from '../src/auth/current-user';
 import { RateLimiter } from '../src/auth/rate-limiter';
@@ -23,6 +24,7 @@ import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq'
 import { faqNode, limit, stripTags, wordsOf } from '../src/modules/site/seo';
 import { slugOf } from '../src/modules/roles/job-titles';
 import { phoneLogin } from '../src/modules/clients/records.service';
+import { any } from '../src/modules/clients/client-scope';
 import { currentStage } from '../src/modules/clients/stages';
 import { freeCode } from '../src/modules/finance/chart.service';
 import { quoteTotals } from '../src/modules/finance/quote-totals';
@@ -311,4 +313,8 @@ test('the wall clock follows the zone through both changes of the hour', () => {
       assert.equal(wallClockNow(zone, at).toISOString().slice(0, 19).replace('T', ' '), read(zone, at));
     }
   }
+});
+
+test('an "or" stays in brackets beside a condition written by hand', () => {
+  assert.equal(Prisma.sql`x and ${any(Prisma.sql`a`, Prisma.sql`b`)} and y`.sql, 'x and ((a) or (b)) and y');
 });
