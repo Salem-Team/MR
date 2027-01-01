@@ -5,7 +5,7 @@ import type { Request, Response } from 'express';
 import { Account, UsersService } from '../auth/users.service';
 import { context, RequestContext, runInContext, web } from '../common/context';
 import { formatDates, plainRows } from '../common/dates';
-import { NOT_FOUND_MESSAGE, ValidationError } from '../common/errors';
+import { ApiError, NOT_FOUND_MESSAGE, ValidationError } from '../common/errors';
 import { ENV, Env, WebEnv } from '../config/env';
 import { Crypt } from '../laravel/crypt';
 import { UnsupportedPhp } from '../laravel/php';
@@ -85,6 +85,26 @@ export class WebService {
         cookies: new Map(),
       },
     };
+  }
+
+  /** A call of the API. The browser may hold its token in a cookie that scripts cannot read. */
+  async openApi(base: RequestContext, req: Request, res: Response): Promise<RequestContext | null> {
+    if (!this.crypt) return null;
+    const { cookie } = this.env.api;
+    const kept = readCookies(req.headers.cookie).get(cookie.name);
+    const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1] ?? (kept ? this.crypt.decryptCookie(cookie.name, kept) : null);
+    return { ...base, web: {
+      req, res, session: await Session.open({ read: () => Promise.resolve(null), write: () => Promise.resolve(), destroy: () => Promise.resolve() }, null), cache: this.stores.cache(base.company), account: null, remembered: false,
+      origin: `${req.protocol}://${req.get('host') ?? ''}`, ip: req.ip ?? '', agent: req.get('user-agent') ?? '', inertia: false, wantsJson: true, expectsJson: true, cookies: new Map(), api: { token, tokenId: null },
+    } };
+  }
+  /** Gives the browser its token, or takes it back. */
+  tokenCookie(token: string | null, minutes = 0) {
+    const { res, req } = web();
+    const { name, path, sameSite } = this.env.api.cookie;
+    const options = { path, httpOnly: true, secure: req.secure, sameSite };
+    if (token === null) res.cookie(name, '', { ...options, maxAge: 0 });
+    else res.cookie(name, this.encrypter.encryptCookie(name, token), { ...options, maxAge: minutes * 60_000 });
   }
 
   private async signedIn(session: Session, remember: string | null): Promise<{ account: Account; remembered: boolean } | null> {
@@ -210,12 +230,19 @@ document.addEventListener('click', ({ target }) => { if (target.closest('[data-p
   }
 
   private async finish(status: number, type: string | null, body: string | Buffer, csp?: string, own: Record<string, string> = {}): Promise<void> {
-    const { req, res, session, account, origin, cookies, keepFor } = web();
-    const shell = await this.shell.current();
+    const { req, res, session, account, origin, cookies, keepFor, api } = web();
+    // Apps, and whoever watches the system, are answered also while the page's layout cannot be read.
+    const shell: { headers: Record<string, string> } = await this.shell.current().catch((error: unknown) => { if (api) return { headers: {} }; throw error; });
     for (const [name, value] of Object.entries(shell.headers)) res.set(name, value);
     if (csp) res.set('Content-Security-Policy', csp);
     // Redirects and data carry no script, so the layout's old nonce must not look valid for them.
     else res.set('Content-Security-Policy', (shell.headers['content-security-policy'] ?? '').replace(/'nonce-[^']*' ?/g, ''));
+    if (api) {
+      res.status(status).set({ 'Cache-Control': 'no-cache, private', ...own });
+      if (type) res.setHeader('Content-Type', type);
+      res.end(body);
+      return;
+    }
     res.set('Vary', 'X-Inertia');
     res.set('Cache-Control', account && (status === 204 || type?.startsWith('text/html')) ? NEVER_STORE : (status === 200 && !(account && type === 'application/json') && keepFor) || 'no-cache, private');
 
@@ -244,6 +271,7 @@ document.addEventListener('click', ({ target }) => { if (target.closest('[data-p
     const { req, res, inertia, wantsJson, expectsJson, account, session, origin } = web();
     const screen = (props: Props, status: number, bare = false) => this.page('errors/UnifiedErrorPage', { ...props, statusCode: status }, status, bare);
 
+    if (web().api && error instanceof ApiError && error.getStatus() !== 404) return this.json(error.getResponse(), error.getStatus());
     if (error instanceof RedirectTo) return this.redirect(error.path, error.flash);
     if (error instanceof AccountDisabled) return this.json({ message: 'تم تعطيل حسابك. يرجى التواصل مع المسؤول.', logout: true }, 403);
     if (error instanceof ValidationError) {

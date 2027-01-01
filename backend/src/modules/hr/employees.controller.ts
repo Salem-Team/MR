@@ -22,7 +22,7 @@ import { PayrollService } from './payroll.service';
 import { monthPerformance } from './performance';
 import { stay } from './stay';
 
-const PROTECTED_EMAIL = 'superadmin@admin.com';
+export const PROTECTED_EMAIL = 'superadmin@admin.com';
 const NOTHING = { base_salary: 0, bonuses: 0, transport_allowance: 0, overtime: 0, deduction_late: 0, deduction_advance: 0, deduction_leave: 0, deduction_misconduct: 0, deduction_absence: 0, deduction_other: 0, deduction_insurance: 0, adjustment_addition: 0, deduction_adjustment: 0, total_income: 0, total_deductions: 0, net_salary: 0 };
 const DAY = 86_400_000;
 const idAndName = { id: true, name: true } as const;

@@ -11,6 +11,12 @@ export class Broadcasts {
   constructor(@Inject(ENV) private readonly env: Env) { Broadcasts.live = this; }
   get on() { return this.env.broadcast !== null; }
 
+  /** Lets one open page listen to a channel of its own. */
+  pass(socket: string, channel: string) {
+    const { key, secret } = this.env.broadcast!;
+    return { auth: `${key}:${createHmac('sha256', secret).update(`${socket}:${channel}`).digest('hex')}` };
+  }
+
   /** Never stops the work it tells of: who misses it learns it at the next look. */
   async send(channel: string, event: string, data: Record<string, unknown>) {
     const { broadcast: to } = this.env;

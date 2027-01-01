@@ -59,7 +59,7 @@ export class ContractForms {
   }
 
   /** Where it is signed: one of our branches, an address we publish, or what was typed. What was typed is never replaced, only completed. */
-  private async place(sent: Record<string, unknown>): Promise<Partial<contracts>> {
+  async place(sent: Record<string, unknown>): Promise<Partial<contracts>> {
     const [type, id, title, link] = [text(sent.location_type), idOf(sent.location_id), text(sent.title).trim(), text(sent.location_link).trim()];
     if (!id || !['branch', 'site'].includes(type)) return { location_type: title || link ? 'manual' : null, location_id: null };
     const places = await this.contracts.places();

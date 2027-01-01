@@ -12,7 +12,7 @@ import { matchTotp } from './totp';
 import { Account, UsersService } from './users.service';
 
 /** Compared against when the email is unknown, so the answer takes the same time. */
-const NOBODY = '$2b$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+export const NOBODY = '$2b$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
 const DAY = 86_400;
 
 /** Clients without an email sign in by phone, stored in one form: ClientsImport::phone(). */
@@ -55,9 +55,11 @@ export class SignInService {
     }
     const account = await this.users.find(row.id);
     if (!account?.active) throw loginError('تعذّر تسجيل الدخول. يرجى الاتصال بالدعم.');
-    await web().cache.forget(...Object.values(lockKeys(email)));
+    await this.unlock(email);
     return account;
   }
+
+  async unlock(email: string) { await web().cache.forget(...Object.values(lockKeys(email))); }
 
   private async refuse(login: string): Promise<never> {
     const email = login.toLowerCase();
@@ -67,7 +69,7 @@ export class SignInService {
     throw loginError('بيانات الدخول أو كلمة المرور غير صحيحة.');
   }
 
-  private async assertNotLocked(email: string) {
+  async assertNotLocked(email: string) {
     if (!this.env.web!.lockout.enabled) return;
     const keys = lockKeys(email);
     if ((await web().cache.get(keys.locked)) === null) return;
@@ -75,7 +77,7 @@ export class SignInService {
     throw loginError(`تم تجاوز عدد محاولات تسجيل الدخول. يرجى المحاولة بعد ${Math.max(1, until - Math.floor(Date.now() / 1000))} ثانية.`);
   }
 
-  private async recordFailure(email: string) {
+  async recordFailure(email: string) {
     const { enabled, maxAttempts, windowSeconds, lockSeconds } = this.env.web!.lockout;
     if (!enabled) return;
     const { cache } = web();
@@ -139,10 +141,8 @@ export class SignInService {
     return step !== null;
   }
 
-  async verify(account: Account, code: string, recoveryCode: string): Promise<void> {
+  async secondStep({ user }: Account, code: string, recoveryCode: string): Promise<boolean> {
     const { db } = context();
-    const { session } = web();
-    const { user } = account;
     const row = await db.users.findUniqueOrThrow({ where: { id: user.id }, select: { two_factor_secret: true, two_factor_recovery_codes: true } });
     let passed = false;
     if (recoveryCode) {
@@ -158,7 +158,11 @@ export class SignInService {
     } else if (code && row.two_factor_secret) {
       passed = await this.rightCode(row.two_factor_secret, code);
     }
-    if (!passed) {
+    return passed;
+  }
+  async verify(account: Account, code: string, recoveryCode: string): Promise<void> {
+    const { session } = web();
+    if (!(await this.secondStep(account, code, recoveryCode))) {
       throw recoveryCode
         ? new ValidationError({ recovery_code: ['The provided two factor recovery code was invalid.'] })
         : new ValidationError({ code: ['The provided two factor authentication code was invalid.'] });

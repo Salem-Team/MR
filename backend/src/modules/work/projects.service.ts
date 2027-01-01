@@ -66,6 +66,8 @@ export class Projects {
     if (!(await this.is(project.id, this.visible()))) throw new Refused('Unauthorized: لا يمكنك الوصول إلى هذا المشروع.');
     return project;
   }
+  /** Listens to the project's conversation: whoever sees the project, or works on it without the permission to open it. */
+  talksIn = (id: bigint) => (currentUser().isPortalClient || currentUser().can('work.projects.view') ? this.is(id, this.visible()) : this.takesPart(id));
   /** Manages the project or is on its team. */
   takesPart = (id: bigint) => this.is(id, all(this.live(), this.stock.ownProjects()));
 

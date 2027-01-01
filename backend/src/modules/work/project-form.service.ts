@@ -109,7 +109,7 @@ export class ProjectForms {
   }
   private tell = (project: Pick<projects, 'id' | 'name' | 'code'>, title: string, except?: null) => this.notifications.sendToHolders('work.projects.view', { type: 'activity', title, message: `${project.name} (${project.code})`, path: `/projects/${project.id}`, label: 'عرض المشروع' }, except);
 
-  async create(): Promise<projects> {
+  async create(tell = true): Promise<projects> {
     const { data, code, branch, clientId, budget, team, files } = await this.read(null);
     const client = clientId === null ? null : await context().db.clients.findUnique({ where: { id: clientId } });
     const project = await this.once(() => this.records.transaction(async (work) => {
@@ -120,7 +120,7 @@ export class ProjectForms {
       await this.files.keep(work, saved.id, files, this.projects.now());
       return saved;
     }));
-    await this.tell(project, 'مشروع جديد', null);
+    if (tell) await this.tell(project, 'مشروع جديد', null);
     return project;
   }
 
@@ -151,7 +151,26 @@ export class ProjectForms {
     }));
   }
 
-  async update(project: projects) {
+  /** A project with papers, costs or entries stays. */
+  async remove(project: projects) {
+    await this.records.transaction(async (work) => {
+      const { tx } = work;
+      const where = { project_id: project.id, deleted_at: null };
+      const center = await tx.cost_centers.findFirst({ where, select: { id: true } });
+      const held = [
+        ['عقود', await tx.contracts.count({ where })], ['مستخلصات', await tx.progress_claims.count({ where })], ['فواتير', await tx.invoices.count({ where })], ['مصروفات', await tx.expenses.count({ where })],
+        ['صرف خامات', await tx.stock_movements.count({ where: { project_id: project.id } })], ['قيود يومية', center ? await tx.journal_entry_lines.count({ where: { cost_center_id: center.id } }) : 0],
+      ].filter(([, count]) => count).map(([name]) => name);
+      if (held.length) throw new ValidationError({ error: [`لا يمكن حذف المشروع «${project.name}» لأن له ${held.join('، ')}. غيّر حالته إلى «ملغي» بدلاً من حذفه.`] });
+      if (project.client_id) await this.records.log(work, project.client_id, { action: 'project_deleted', description: `تم حذف مشروع: ${project.name}`, old: project.name, subject: ['Project', project.id] });
+      const now = this.projects.now();
+      await tx.projects.update({ where: { id: project.id }, data: { deleted_at: now, updated_at: now } });
+      await countStatus(work, project.tenant_id, 'projects', project.status, null, now);
+    });
+  }
+
+  /** `tell` is false for the API, which changes things without notifying anyone. */
+  async update(project: projects, tell = true) {
     const [loaded] = await this.projects.load([project]);
     const { data, code, branch, budget, team, files, reason } = await this.read(loaded!);
     const was = (project.budget ?? {}) as Record<string, unknown>;
@@ -164,7 +183,7 @@ export class ProjectForms {
       await this.files.keep(work, project.id, files, this.projects.now());
       return after;
     }));
-    await this.tell(saved, 'تم تحديث مشروع');
+    if (tell) await this.tell(saved, 'تم تحديث مشروع');
   }
   /** Every change of a project, with what follows from it. */
   async save(work: Work, project: projects, data: Prisma.projectsUncheckedUpdateInput & { status: string }, reason = ''): Promise<projects> {

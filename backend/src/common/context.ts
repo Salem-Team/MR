@@ -22,6 +22,9 @@ const storage = new AsyncLocalStorage<RequestContext>();
 
 export const runInContext = <T>(context: RequestContext, work: () => T): T => storage.run(context, work);
 
+/** An error can come before the company is known, as when the database does not answer. */
+export const inContext = () => storage.getStore();
+
 export function context(): RequestContext {
   const current = storage.getStore();
   if (!current) throw new Error('No request context');

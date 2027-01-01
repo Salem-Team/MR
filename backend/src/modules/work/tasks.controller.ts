@@ -31,6 +31,20 @@ const FILTERS = ['search', 'status', 'priority', 'project_id', 'client_id', 'gov
 const NOT_ON_PROJECT = 'المسند إليه يجب أن يكون من مدير المشروع أو أحد أعضاء الفريق المضافين على المشروع.';
 const given = (title: string, message: string, id: bigint): Message => ({ type: 'activity', title, message, path: `/work/tasks/${id}`, label: 'عرض المهمة' });
 
+export const taskForm = () => validForm((body) => ({
+  name: required(string(255)), description: nullable(string()), government_entity: nullable(string(255)), city: nullable(string(255)), project_id: required(exists('projects', {})), assigned_to: nullable(exists('users', {})),
+  priority: required(oneOf('low', 'medium', 'high', 'urgent')), status: required(oneOf(...Object.keys(TASK_STATUSES))), start_date: nullable(date), due_date: nullable(date, ...(text(body.start_date) ? [fromOn(body, 'due_date', 'start_date')] : [])),
+  tags: nullable(list), ...eachOf(body, 'tags', { '': () => required(exists('tags', { tenant_id: currentUser().tenantId ?? undefined })) }),
+}));
+/** What the form carried; the rest of the task stays as it is. */
+export const sentTask = (form: Record<string, unknown>) => {
+  const words = ['description', 'government_entity', 'city'].filter((name) => form[name] !== undefined).map((name) => [name, form[name] as string | null]);
+  return {
+    name: text(form.name), priority: text(form.priority), status: text(form.status), ...(Object.fromEntries(words) as Partial<Pick<tasks, 'description' | 'government_entity' | 'city'>>), ...(form.assigned_to === undefined ? {} : { assigned_to: idOf(form.assigned_to) }),
+    ...(form.start_date === undefined ? {} : { start_date: parseDay(form.start_date) }), ...(form.due_date === undefined ? {} : { due_date: parseDay(form.due_date) }),
+  };
+};
+
 /** Tasks: the list, the board, the form and the page of each. Export stays in Laravel. */
 @Controller('work/tasks')
 @Screen('signed-in')
@@ -109,22 +123,13 @@ export class TasksController {
 
   // Changes
 
-  private form = () => validForm((body) => ({
-    name: required(string(255)), description: nullable(string()), government_entity: nullable(string(255)), city: nullable(string(255)), project_id: required(exists('projects', {})), assigned_to: nullable(exists('users', {})),
-    priority: required(oneOf('low', 'medium', 'high', 'urgent')), status: required(oneOf(...Object.keys(TASK_STATUSES))), start_date: nullable(date), due_date: nullable(date, ...(text(body.start_date) ? [fromOn(body, 'due_date', 'start_date')] : [])),
-    tags: nullable(list), ...eachOf(body, 'tags', { '': () => required(exists('tags', { tenant_id: currentUser().tenantId ?? undefined })) }),
-  }));
   /** Only what the form carried is changed. The project has to be the company's own, and the task goes to its manager or team. */
   private async read(form: Record<string, unknown>) {
     const project = await this.tasks.projectOf(BigInt(text(form.project_id)));
     if (!project) throw new NotFound(NOT_FOUND_MESSAGE);
     const assignee = idOf(form.assigned_to);
     if (assignee && !this.projects.assignable(project).some((person) => person.id === assignee)) throw new ValidationError({ assigned_to: [NOT_ON_PROJECT] });
-    const words = ['description', 'government_entity', 'city'].filter((name) => form[name] !== undefined).map((name) => [name, form[name] as string | null]);
-    return {
-      name: text(form.name), project_id: project.id, priority: text(form.priority), status: text(form.status), ...(Object.fromEntries(words) as Partial<Pick<tasks, 'description' | 'government_entity' | 'city'>>), ...(form.assigned_to === undefined ? {} : { assigned_to: assignee }),
-      ...(form.start_date === undefined ? {} : { start_date: parseDay(form.start_date) }), ...(form.due_date === undefined ? {} : { due_date: parseDay(form.due_date) }),
-    };
+    return { ...sentTask(form), project_id: project.id };
   }
   private tagIds = (form: Record<string, unknown>) => [...new Set(Object.values(form.tags ?? {}).map((id) => BigInt(text(id))))];
   private async setTags({ tx }: Work, id: bigint, ids: bigint[]) {
@@ -138,7 +143,7 @@ export class TasksController {
 
   @Post() @RequirePermission(VIEW, CREATE)
   async store(@Res() _res: Response) {
-    const form = await this.form();
+    const form = await taskForm();
     const data = await this.read(form);
     const now = this.projects.now();
     const task = await this.records.transaction(async (work) => {
@@ -161,7 +166,7 @@ export class TasksController {
   private async change(id: string) {
     const found = await this.prisma.db.tasks.count({ where: { id: BigInt(id) } });
     if (!found) throw new NotFound();
-    const form = await this.form();
+    const form = await taskForm();
     const task = await this.tasks.open(id);
     const data = await this.read(form);
     const now = this.projects.now();

@@ -3,7 +3,6 @@ import { Prisma, projects } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { countStatus } from '../../common/dashboard';
 import { ValidationError } from '../../common/errors';
 import { amount, called, eachOf, exists, formBody, integer, list, matches, maxItems, nullable, oneOf, parseDay, plainForm, present, required, string, text, validForm } from '../../common/fields';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
@@ -245,20 +244,7 @@ export class ProjectsController {
   @Delete(':id') @RequirePermission('work.projects.delete')
   async destroy(@Param('id') id: string, @Res() _res: Response) {
     const project = await this.projects.open(id);
-    await this.records.transaction(async (work) => {
-      const { tx } = work;
-      const where = { project_id: project.id, deleted_at: null };
-      const center = await tx.cost_centers.findFirst({ where, select: { id: true } });
-      const held = [
-        ['عقود', await tx.contracts.count({ where })], ['مستخلصات', await tx.progress_claims.count({ where })], ['فواتير', await tx.invoices.count({ where })], ['مصروفات', await tx.expenses.count({ where })],
-        ['صرف خامات', await tx.stock_movements.count({ where: { project_id: project.id } })], ['قيود يومية', center ? await tx.journal_entry_lines.count({ where: { cost_center_id: center.id } }) : 0],
-      ].filter(([, count]) => count).map(([name]) => name);
-      if (held.length) throw new ValidationError({ error: [`لا يمكن حذف المشروع «${project.name}» لأن له ${held.join('، ')}. غيّر حالته إلى «ملغي» بدلاً من حذفه.`] });
-      await this.log(work, project, 'project_deleted', `تم حذف مشروع: ${project.name}`, { old: project.name });
-      const now = this.projects.now();
-      await tx.projects.update({ where: { id: project.id }, data: { deleted_at: now, updated_at: now } });
-      await countStatus(work, project.tenant_id, 'projects', project.status, null, now);
-    });
+    await this.forms.remove(project);
     const flash = { success: 'تم حذف المشروع بنجاح' };
     return cameFrom(MANAGEMENT_PAGE) ? this.web.back(flash) : this.web.redirect('/projects', flash);
   }

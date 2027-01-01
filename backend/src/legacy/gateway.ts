@@ -13,7 +13,6 @@ const PROBES = /^\/(nest\/health|health(\/(db|cache))?|ok|ping)$/;
 /** Routes NestJS owns. Everything else is still Laravel's. Add a route here only after its parity test passes. */
 const MIGRATED: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/api\/v1\/branches$/],
-  // GET one branch stays in Laravel: it returns custody totals, which move with the custody module.
   [['PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/branches\/\d{1,18}$/],
   [['GET'], PROBES],
 ];
@@ -31,15 +30,24 @@ const FILES: [methods: string[], path: RegExp][] = [
   [['GET'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/(export|template)$/],
   [['GET', 'POST'], /^\/hr\/attendance\/export$/], [['GET'], /^\/hr\/reports\/export$/], [['GET'], /^\/exports\/download\/[^/]+$/],
 ];
+/** The API. These take a visitor without a token; the rest need one, in the header or in the browser's cookie, and a call signed in by session stays with Laravel. */
+const OPEN_API: typeof MIGRATED = [
+  [['POST'], /^\/api\/(v1\/)?auth\/(login|refresh|register|two-factor-challenge)$/], [['GET'], /^\/api\/(health|deployment\/manifest)$/], [['POST'], /^\/api\/internal\/sync$/],
+];
+const API: typeof MIGRATED = [
+  [['POST'], /^\/api\/(v1\/)?auth\/logout$/], [['GET'], /^\/api\/(v1\/)?(auth\/user|crm\/(dashboard|statistics|recent-transactions|activity-timeline))$/], [['GET'], /^\/api\/health\/(detailed|metrics|system-status|api-health)$/],
+  [['GET', 'POST'], /^\/api\/v1\/(clients|contracts|employees|projects|tasks)$/], [['GET', 'PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/(clients|contracts|employees|projects|tasks)\/\d{1,18}$/],
+  [['GET'], /^\/api\/v1\/(branches\/\d{1,18}|projects\/\d{1,18}\/attachments\/\d{1,18}\/download-url)$/], [['GET'], /^\/api\/v1\/auth\/sessions$/], [['DELETE'], /^\/api\/v1\/auth\/sessions\/\d{1,18}$/],
+];
 const SCREENS: [methods: string[], path: RegExp][] = [
-  [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge|forgot-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/],
+  [['GET'], /^\/signed\/project-attachments\/\d{1,18}$/], [['GET', 'POST'], /^\/(login|register|logout|two-factor-challenge|forgot-password)$/], [['GET'], /^\/reset-password\/[^/]+$/], [['POST'], /^\/reset-password$/],
   // Trying a browser notification stays in Laravel, with the sending itself.
   [['GET'], /^\/(account\/(settings|security)|pages\/user-profile\/[^/]+|user-profile\/push\/status)$/], [['PUT'], /^\/user-profile\/basic$/], [['PATCH'], /^\/user-profile\/notification-preferences$/], [['POST'], /^\/user-profile\/push\/((un)?subscribe|test)$/],
   [['PUT'], /^\/user\/password$/], [['GET', 'POST'], /^\/user\/(confirm-password|two-factor-recovery-codes)$/], [['GET'], /^\/user\/(confirmed-password-status|two-factor-(qr-code|secret-key))$/],
   [['POST', 'DELETE'], /^\/user\/two-factor-authentication$/], [['POST'], /^\/(user\/confirmed-two-factor-authentication|user-invites)$/],
   // The two dashboards of the checking programs, and starting them, stay in Laravel.
-  [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain(\/alerts)?|autonomous-system|unauthorized|errors\/(unified|offline))$/],
-  [['POST'], /^\/(observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/(run|alerts\/\d{1,18}\/resolve)|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
+  [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain(\/alerts)?|autonomous-system|broadcasting\/auth|unauthorized|errors\/(unified|offline))$/],
+  [['POST'], /^\/(broadcasting\/auth|observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/(run|alerts\/\d{1,18}\/resolve)|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
   [['GET', 'POST'], /^\/roles$/],
   [['GET'], /^\/roles\/(create|dashboard)$/],
   [['GET', 'PUT', 'DELETE'], /^\/roles\/\d{1,18}$/],
@@ -229,6 +237,11 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService) {
           runInContext({ ...found, routeId: idIn(req.path) }, next);
           return;
         }
+      }
+      if (listed(OPEN_API, req.method, req.path) || (listed(API, req.method, req.path) && (/^Bearer /i.test(req.get('authorization') ?? '') || (req.headers.cookie ?? '').includes(`${env.api.cookie.name}=`)))) {
+        const found = await tenancy.resolve(hostOf(req));
+        const opened = found && (await web.openApi(found, req, res));
+        if (opened) { runInContext({ ...opened, routeId: idIn(req.path) }, next); return; }
       }
       // The same address asked for as a file is Laravel's.
       const withFiles = /^multipart\//i.test(req.get('content-type') ?? '');

@@ -1,3 +1,7 @@
+import { ApiAuthController, ApiSessionsController } from './modules/api/auth.controller';
+import { ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController } from './modules/api/records.controller';
+import { ApiCrmController, ApiHealthController, ApiSyncController, BroadcastingController } from './modules/api/system.controller';
+import { Tokens } from './modules/api/tokens.service';
 import { Module } from '@nestjs/common';
 import { SystemSettingsController } from './modules/system/settings.controller';
 import { Restore } from './modules/system/restore.service';
@@ -222,7 +226,7 @@ import { Reminders } from './jobs/reminders.service';
 import { Upkeep } from './jobs/upkeep.service';
 
 @Module({
-  controllers: [ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
+  controllers: [ApiBranchController, ApiClientsController, ApiContractsController, ApiEmployeesController, ApiProjectsController, ApiTasksController, SignedFilesController, ApiAuthController, ApiSessionsController, BroadcastingController, ApiCrmController, ApiHealthController, ApiSyncController, ClientsImportController, EmployeesImportController, ProjectsImportController, ListExportsController, ExportDownloadController, HealthController, ProbesController, AccountController, ObservabilityController, ErrorPagesController, SignInController, PasswordController, UserPageController, OldAddressesController, RolesController, PermissionsController, UserAccessController, BranchesController, BranchScreensController, DepartmentsController, EmployeesController, EmployeeDocumentsController, StatementController, AttendanceController, ShiftsController, WorkSitesController, LeavesController, OvertimeController, PermissionRequestsController, ShortLeavesController, SalariesController, SalaryAdjustmentsController, SalaryAdvancesController,
     AppreciationsController, AwardTypesController, DesignationsController, LeaveTypesController, InsuranceController, PayrollSchemaController, PenaltiesController, RecruitmentController, TrainingController, HrReportsController, HrSettingsController, HrDashboardController,
     CrmOptionsController, CrmTeamsController, LeadStatusesController, CrmFormsController, DealsController, CrmDashboardController, WorkflowStagesController, ClientActionsController, ClientDocumentsController, ClientsController, ClientBoqController,
     InventoryReportsController, ItemsController, MovementsController, DamageController, WarehousesController, CountsController, ReturnsController, SupplyController,
@@ -232,7 +236,7 @@ import { Upkeep } from './jobs/upkeep.service';
     NotificationsController, TicketsController, KpisController, CustodiesController, CalendarController, QrController, QrScanController, AssetsController, LogsController, TrashController, SystemSettingsController, ReportsController, DashboardController, TechnicalOfficeController,
     AiCfoController, ClientFilesController, ClientFileInvoicesController, CreditNotesController, GovernmentInvoicesController, PettyCashController, PriceQuotesController, ReconciliationsController, WorkflowQueueController,
   ],
-  providers: [ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, Jobs,
+  providers: [Tokens, ProfileTabs, Boards, Push, SystemAlerts, Reminders, Upkeep, Backup, Brain, Jobs,
     { provide: ENV, useFactory: loadEnv },
     Contracts, Projects, ProjectCosts, ProjectSettings, ProjectFile, ProjectForms, ContractForms, ContractPapers, ClientPapers, OfferSending, PrintedPapers, Mailer, ProjectAttachments, Broadcasts, Roadmaps, Tasks, SiteContent, SeoService, WebsiteLeads, KpiValues, CustodiesService, CalendarService, EventForms, QrImages, PublicFiles, PrivateFiles,
     Databases, TenantPrisma, Attachments, Tenancy, RateLimiter, Stores, Exports, Imports, FinanceSheets, AccountsImport, StockSheets, UsersService, ActivityService, ShellService, SharedProps, WebService, SignInService, RolesService, BranchesService, NotificationsService, EmployeesService, EmployeeFormReader, PayrollService, HrService, HrLists, AttendanceService, LeavesService, SalaryBooksService, WorkSites,

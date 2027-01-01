@@ -1,7 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import { WebService } from '../web/web.service';
-import { context } from './context';
+import { inContext } from './context';
 import { NOT_FOUND_MESSAGE } from './errors';
 
 @Catch()
@@ -17,7 +17,7 @@ export class ErrorFilter implements ExceptionFilter {
       res.destroy();
       return;
     }
-    if (context().web) {
+    if (inContext()?.web) {
       try {
         return await this.web.fail(error);
       } catch (inner) {

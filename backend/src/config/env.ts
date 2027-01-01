@@ -144,6 +144,26 @@ function loadSchedule() {
   };
 }
 
+/** The API's tokens and the calls between servers: config/security.php, sanctum.php, sync.php and deploy.php. */
+function loadApi() {
+  const env = process.env.APP_ENV ?? 'production';
+  const live = env === 'production';
+  const sameSite = (process.env.API_TOKEN_COOKIE_SAMESITE || (live ? 'strict' : 'lax')).toLowerCase() as 'strict' | 'lax' | 'none';
+  const words = (name: string, fallback: string) => (process.env[name] ?? fallback).split(',').map((word) => word.trim()).filter(Boolean);
+  return {
+    live, cookie: { name: process.env.SANCTUM_API_TOKEN_COOKIE || 'crm_api_token', path: process.env.SANCTUM_API_TOKEN_COOKIE_PATH || '/api', sameSite },
+    httpOnly: flag('API_TOKEN_HTTP_ONLY', live), inJson: flag('API_TOKEN_EXPOSE_IN_JSON', false) || ['local', 'testing'].includes(env), machines: flag('API_MACHINE_CLIENT_BEARER', false),
+    tokenMinutes: Math.max(1, number('SANCTUM_EXPIRATION', live ? 1440 : 10_080)), tokenPrefix: process.env.SANCTUM_TOKEN_PREFIX ?? '', tokensEach: number('SANCTUM_MAX_TOKENS_PER_USER', 0),
+    refresh: { on: flag('API_REFRESH_TOKENS_ENABLED', false), accessMinutes: Math.max(1, number('SANCTUM_ACCESS_TOKEN_TTL_MINUTES', 60)), minutes: Math.max(1, number('API_REFRESH_TOKEN_TTL_MINUTES', 43_200)), replayRevokes: flag('API_ANOMALY_REFRESH_REPLAY_REVOKE_ALL', true) },
+    openRegistration: !live && flag('ALLOW_PUBLIC_REGISTRATION', false), slowLogin: live || !flag('LOAD_TEST_RELAX_API_LOGIN', false),
+    guardedHealth: flag('API_SECURE_SENSITIVE_HEALTH', true), wideHealth: flag('OBSERVABILITY_HEALTH_INDEX_EXTENDED', false), deepHealth: flag('HEALTH_PUBLIC_INDEX_DEEP', true), deployToken: process.env.DEPLOY_INFO_TOKEN ?? '',
+    sync: {
+      on: flag('SYNC_ENABLED', false), secret: process.env.SYNC_SECRET ?? '', shortest: Math.max(16, number('SYNC_MIN_SECRET_LENGTH', 32)), needsIp: flag('SYNC_REQUIRE_IP_WHITELIST', live), ips: words('SYNC_IP_WHITELIST', ''),
+      tables: words('SYNC_ALLOWED_TABLES', 'permissions,roles,leave_types,designations,award_types,departments,branches'), backup: flag('SYNC_BACKUP_BEFORE', true), strategy: process.env.SYNC_CONFLICT_STRATEGY || 'skip', aMinute: Math.max(1, number('SYNC_RATE_LIMIT', 6)),
+    },
+  };
+}
+
 export function loadEnv() {
   // Off in Laravel by default and not ported yet: starting without them would silently drop a protection.
   const on = (name: string, off: string[]) => !off.includes((process.env[name] ?? '').toLowerCase());
@@ -167,6 +187,7 @@ export function loadEnv() {
     uploadKilobytes: number('MAX_UPLOAD_FILE_KB', 61_440),
     /** Where new files of projects go: Laravel's "local" disk, or "public". */
     attachmentsDisk: process.env.PROJECT_ATTACHMENTS_DISK || 'local',
+    api: loadApi(),
     broadcast: loadBroadcast(),
     mail: loadMail(),
     schedule: loadSchedule(),
@@ -185,8 +206,8 @@ export function loadEnv() {
     defaultHosts: ['localhost', '127.0.0.1', '[::1]', ...list(process.env.PLATFORM_DEFAULT_HOSTS)],
     timezone: process.env.APP_TIMEZONE ?? 'Africa/Cairo',
     superadminEmails: list(process.env.SUPERADMIN_EMAILS ?? 'superadmin@admin.com'),
-    tokenMaxAgeMinutes: Number(process.env.SANCTUM_EXPIRATION ?? 1440),
-    rateLimit: Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? 300),
+    tokenMaxAgeMinutes: loadApi().tokenMinutes,
+    rateLimit: Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? 480),
   };
 }
 

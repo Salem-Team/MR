@@ -16,7 +16,7 @@ import { ClientRecords } from '../clients/records.service';
 import { DOCUMENT_STYLE, EDITOR_STYLE, MAIL_STYLE, paperStyle } from './contract-paper.styles';
 import templates from './contract-templates.json';
 import { Contracts, isDocumented } from './contracts.service';
-import { CONTRACT_STATUSES } from './labels';
+import { CONTRACT_STATUSES, PARTIES } from './labels';
 import { SCHEDULE_STATUSES } from './project-file.service';
 import { day } from './projects.service';
 
@@ -53,7 +53,6 @@ const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربع�
 const TYPES: Record<string, string> = { service: 'خدمة', maintenance: 'صيانة', consulting: 'استشارة', support: 'دعم', other: 'أخرى' };
 const TONES: Record<string, [string, string]> = { draft: ['#eef2ff', '#3730a3'], active: ['#dcfce7', '#15803d'], completed: ['#e0e7ff', '#4338ca'], cancelled: ['#fee2e2', '#b91c1c'], expired: ['#fef3c7', '#b45309'] };
 export const PLACES: Record<string, string> = { branch: 'أحد فروعنا', site: 'أحد مواقعنا المعلنة', manual: 'موقع مُدخل يدوياً' };
-export const PARTIES: Record<string, string> = { template: 'قالب عقد (بدون طرف محدد)', employee: 'عقد مع موظف', other: 'عقد مع طرف خارجي', client: 'عقد مع عميل' };
 const money = (n: number, digits = 2) => n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const long = (line: string) => [...line].length;
 

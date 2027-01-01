@@ -50,7 +50,7 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(execution: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean | undefined>(PUBLIC, [execution.getHandler(), execution.getClass()])) return true;
-    if (context().web) return this.screen(execution);
+    if (context().web && !context().web!.api) return this.screen(execution);
     const req = execution.switchToHttp().getRequest<Request>();
     const res = execution.switchToHttp().getResponse<Response>();
     const store = context();
@@ -59,7 +59,9 @@ export class AuthGuard implements CanActivate {
     const user = await this.authenticate(req);
     if (!user) throw new ApiError(401, 'Unauthenticated.');
     store.user = user;
-    if (user.isPortalClient) throw new ApiError(403, '');
+    const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, [execution.getHandler(), execution.getClass()]);
+    const own = needs?.length === 0;
+    if (user.isPortalClient && !(own && /\/auth\/(user|logout)$/.test(req.path))) throw new ApiError(403, '');
     // Laravel leaves queries unscoped for a user without a tenant; here only a super admin may be in that state.
     if (user.tenantId === null && !user.isSuperAdmin) throw new ApiError(403, 'Unauthorized');
 
@@ -67,8 +69,8 @@ export class AuthGuard implements CanActivate {
     res.set({ 'X-RateLimit-Limit': String(this.env.rateLimit), 'X-RateLimit-Remaining': String(Math.max(0, left)) });
     if (left < 0) throw new ApiError(429, 'Too Many Attempts.');
 
-    const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, [execution.getHandler(), execution.getClass()]);
-    if (!needs?.length || !meets(user, needs)) throw new ApiError(403, 'عذراً، ليس لديك الصلاحية لهذا الإجراء.', { success: false, code: 'UNAUTHORIZED' });
+    if (own && store.web) return true;
+    if (!needs?.length || !meets(user, needs)) throw /\/crm\//.test(req.path) ? new Denied() : new ApiError(403, 'عذراً، ليس لديك الصلاحية لهذا الإجراء.', { success: false, code: 'UNAUTHORIZED' });
     return true;
   }
 
@@ -118,7 +120,8 @@ export class AuthGuard implements CanActivate {
 
   private async authenticate(req: Request): Promise<CurrentUser | null> {
     const { db } = context();
-    const [, id, secret] = /^Bearer (\d{1,18})\|(\S+)$/i.exec(req.get('authorization') ?? '') ?? [];
+    const api = context().web?.api;
+    const [, id, secret] = /^(\d{1,18})\|(\S+)$/.exec(api ? api.token ?? '' : /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1] ?? '') ?? [];
     if (!id || !secret) return null;
 
     const token = await db.personal_access_tokens.findUnique({ where: { id: BigInt(id) } });
@@ -140,6 +143,7 @@ export class AuthGuard implements CanActivate {
       db.user_sessions.updateMany({ where: { personal_access_token_id: token.id }, data: { last_seen_at: now, updated_at: now } }),
     ]);
 
+    if (api) { api.tokenId = token.id; web().account = account; }
     return account.user;
   }
 }

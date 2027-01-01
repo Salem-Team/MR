@@ -17,6 +17,7 @@ import { JourneyService, mayConfirmFees } from '../clients/journey.service';
 import { ClientRecords, Tx, Work } from '../clients/records.service';
 import { LedgerService } from '../finance/ledger.service';
 import { changesOf, money, PapersService } from '../finance/papers.service';
+import { PARTIES } from './labels';
 import { Projects } from './projects.service';
 
 const { sql } = Prisma;
@@ -44,9 +45,22 @@ export class Contracts {
     return contract;
   }
   schedules = (contract: contracts, tx: Tx = context().db) => tx.contract_payment_schedules.findMany({ where: { ...this.papers.own(), contract_id: contract.id, deleted_at: null }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] });
+  seenClients = () => this.scope.base();
   /** The contract's client, for whoever sees that client. */
   async clientOf({ client_id: id }: Pick<contracts, 'client_id'>): Promise<clients | null> {
     return id === null ? null : (await context().db.$queryRaw<clients[]>`select clients.* from clients where clients.id = ${id} and ${await this.scope.base()}`)[0] ?? null;
+  }
+  /** Who the other side of each contract is. */
+  async parties(rows: contracts[]) {
+    const [clients, people] = await Promise.all([this.projects.clients(rows.map((row) => row.client_id)), this.projects.users(rows.map((row) => (row.party_type === 'employee' ? row.party_id : null)))]);
+    return (row: contracts) => {
+      const client = clients.get(row.client_id!) ?? null;
+      const { party_type: type } = row;
+      const name = type === 'template' ? null : type === 'employee' && row.party_id ? people.get(row.party_id)?.name ?? null : type === 'other' && row.party_name ? row.party_name : client && (client.company || client.name);
+      return {
+        client: client && { id: client.id, name: client.name, company: client.company }, party_display_name: name, party_context_label: PARTIES[type ?? ''] ?? (row.client_id ? 'عقد مع عميل' : 'عقد'),
+      };
+    };
   }
   newNumber() {
     const random = Array.from({ length: 6 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[randomInt(36)]).join('');

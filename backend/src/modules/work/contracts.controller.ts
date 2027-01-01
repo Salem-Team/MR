@@ -19,12 +19,12 @@ import { ClientRecords } from '../clients/records.service';
 import { FinanceLists } from '../finance/lists';
 import { asked, askedNumber, contains } from '../inventory/lookups';
 import { CONTRACT_UPLOAD, ContractForms } from './contract-form.service';
-import { ContractPapers, PARTIES, PLACES } from './contract-paper.service';
+import { ContractPapers, PLACES } from './contract-paper.service';
 import { Contracts, isDocumented, Row } from './contracts.service';
 import { CONTRACT_STATUSES } from './labels';
 import { SCHEDULE_STATUSES } from './project-file.service';
 import { cameFrom, MANAGEMENT_PAGE } from './projects.controller';
-import { day, mapOrList, Projects, url } from './projects.service';
+import { day, mapOrList, url } from './projects.service';
 
 const { sql, join } = Prisma;
 const [VIEW, CREATE, EDIT] = ['work.contracts.view', 'work.contracts.create', 'work.contracts.edit'];
@@ -42,22 +42,9 @@ type Party = { id: bigint; name: string; company?: string | null };
 @RequirePermission(VIEW)
 export class ContractsController {
   constructor(
-    private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly projects: Projects, private readonly records: ClientRecords,
+    private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly records: ClientRecords,
     private readonly forms: ContractForms, private readonly papers: ContractPapers, private readonly lists: FinanceLists,
   ) {}
-
-  /** Who the other side of each contract is. */
-  private async parties(rows: contracts[]) {
-    const [clients, people] = await Promise.all([this.projects.clients(rows.map((row) => row.client_id)), this.projects.users(rows.map((row) => (row.party_type === 'employee' ? row.party_id : null)))]);
-    return (row: contracts) => {
-      const client = clients.get(row.client_id!) ?? null;
-      const { party_type: type } = row;
-      const name = type === 'template' ? null : type === 'employee' && row.party_id ? people.get(row.party_id)?.name ?? null : type === 'other' && row.party_name ? row.party_name : client && (client.company || client.name);
-      return {
-        client: client && { id: client.id, name: client.name, company: client.company }, party_display_name: name, party_context_label: PARTIES[type ?? ''] ?? (row.client_id ? 'عقد مع عميل' : 'عقد'),
-      };
-    };
-  }
 
   @Get()
   async index(@Res() _res: Response) {
@@ -79,7 +66,7 @@ export class ContractsController {
       this.contracts.rows(where, sql`order by contracts.id limit ${perPage} offset ${(pageOf(req) - 1) * perPage}`), db.$queryRaw<{ n: bigint }[]>`select count(*) as n from contracts where ${where}`,
       db.$queryRaw<Record<string, bigint>[]>`select ${counts(Object.keys(CONTRACT_STATUSES))} from contracts where ${mine} and ${ofKind(kind)}`,
     ]);
-    const partiesOf = await this.parties(rows);
+    const partiesOf = await this.contracts.parties(rows);
     return this.web.page('Work/Contracts/Index', {
       contracts: paginate(req, rows.map((row) => {
         const { boq_document: _, ...shown } = row;
@@ -147,7 +134,7 @@ export class ContractsController {
     const linked = contract.price_quote_id ? await db.price_quotes.findFirst({ where: { id: contract.price_quote_id } }) : null;
     // The quote it came from, else the client's newest one that is not for a 3D design.
     const quote = !contract.client_id || contract.price_quote_id ? linked : await db.price_quotes.findFirst({ where: { client_id: contract.client_id, offer: { equals: Prisma.DbNull } }, orderBy: { id: 'desc' } });
-    const [schedules, attachments, partiesOf] = await Promise.all([this.contracts.schedules(contract), this.attachments(contract), this.parties([contract])]);
+    const [schedules, attachments, partiesOf] = await Promise.all([this.contracts.schedules(contract), this.attachments(contract), this.contracts.parties([contract])]);
     const project = contract.project_id && user.can('work.projects.view') ? await db.projects.findFirst({ where: { id: contract.project_id }, select: { id: true, code: true } }) : null;
     return this.web.page('Work/Contracts/Show', {
       quote_mismatch: staff && contract.client_id && quote && value > 0 && Math.abs(value - float(quote.total)) > 0.01 ? { quote_number: quote.quote_number, total: float(quote.total), value } : null,
