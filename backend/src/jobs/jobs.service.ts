@@ -32,7 +32,7 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
 
   constructor(@Inject(ENV) private readonly env: Env, private readonly tenancy: Tenancy, private readonly stores: Stores, reminders: Reminders, upkeep: Upkeep, backup: Backup, brain: Brain) {
     this.all = {
-      figures: { at: 10, run: () => upkeep.figures() }, counters: { at: 60, run: () => upkeep.counters() }, permissions: { at: 60, run: () => upkeep.permissions() }, 'sign-ins': { at: 15, run: () => upkeep.signIns() },
+      figures: { at: 10, run: () => upkeep.figures() }, counters: { at: 60, run: () => upkeep.counters() }, permissions: { at: 5, run: () => upkeep.permissions() }, 'sign-ins': { at: 15, run: () => upkeep.signIns() },
       health: { at: 1, main: true, when: Boolean(env.web?.observability.healthUrl), run: () => upkeep.health() }, backup: { at: '01:00', run: () => backup.run() },
       brain: { at: 15, main: true, run: async () => { await brain.think(60); } }, monitor: { at: 15, main: true, run: () => brain.measure() }, round: { at: '03:00', main: true, run: () => brain.round() },
       'task-deadlines': { at: '08:00', run: () => reminders.taskDeadlines() }, 'project-renewals': { at: '08:05', run: () => reminders.projectRenewals() }, 'document-renewals': { at: '08:15', run: () => reminders.documentRenewals() },

@@ -272,8 +272,9 @@ export function gateway(env: Env, tenancy: Tenancy, web: WebService, closed: Clo
   };
 
   function stored(company: Company | null, req: Request, res: Response, next: NextFunction) {
-    const name = decodeURIComponent(req.path.slice('/storage/'.length)); const shared = name.startsWith('tenant-brands/');
-    if (!company && !shared) return next(new NotFoundException());
+    let name = ''; try { name = decodeURIComponent(req.path.slice('/storage/'.length)); } catch { /* No name of a file: not found. */ }
+    const shared = name.startsWith('tenant-brands/');
+    if (!name || (!company && !shared)) return next(new NotFoundException());
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=3600' });
     res.sendFile(name, { root: join(env.web!.storagePath, 'app', ...(shared ? [] : ['tenants', company!.slug]), 'public'), cacheControl: false }, (error?: Error) => {
       if (error && !res.headersSent) { res.removeHeader('Cache-Control'); next(new NotFoundException()); }

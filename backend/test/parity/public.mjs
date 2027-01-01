@@ -23,7 +23,7 @@ const { people, enter, view } = visits({
   other: [
     /^\.body\.props\.adaptive_ux\.suggestions/, cut, kept, sameUrl,
     // Where Laravel answers with a bare page of its own, NestJS shows the "not found" screen of the system.
-    /^\.body: \{"clearHistory":false,"component":"errors\/UnifiedErrorPage".* <> "<!DOCTYPE html>/s, /^\.shell: \["<!DOCTYPE html>".* <> null$/s,
+    /^\.body: \{"clearHistory":false,"component":"errors\/UnifiedErrorPage".* <> "<!DOCTYPE html>/s, /^\.shell: \["<!DOCTYPE html>.* <> null$/s,
     // Laravel keeps the contact details for ten minutes, also when they were changed behind its back.
     /^\.body\.props\.footer_contact_infos\.\d+: undefined <> /,
     // The name of the articles right after its first row is made.
@@ -119,7 +119,8 @@ if (process.env.ONLY?.includes('better')) part('better', async (t) => {
   });
 });
 else sameRows({
-  settings: "select to_jsonb(a)-'created_at'-'updated_at' from landing_about_settings a union all select to_jsonb(s)-'created_at'-'updated_at' from landing_stat_section_settings s union all select to_jsonb(b)-'created_at'-'updated_at' from blog_section_settings b", services: 'select id,slug from site_services',
+  // Laravel adds a row of settings for every visitor of an empty website, each with a number of its own.
+  settings: "select to_jsonb(a)-'id'-'created_at'-'updated_at' from (select * from landing_about_settings order by id limit 1) a union all select to_jsonb(s)-'id'-'created_at'-'updated_at' from (select * from landing_stat_section_settings order by id limit 1) s union all select to_jsonb(b)-'created_at'-'updated_at' from blog_section_settings b", services: 'select id,slug from site_services',
   views: 'select id,views_count from resource_articles', messages: 'select name,email,phone,message from landing_contacts', leads: "select resource_article_id,name,email,phone,message,regexp_replace(source_url,':[0-9]+','') from article_leads",
   clients: 'select id,tenant_id,branch_id,name,email,phone,source,notes,status,lead_status_id,assigned_to,sort_order,created_at is null from clients', log: 'select client_id,user_id,action,description,old_value,new_value from client_activities',
   journeys: 'select tenant_id,client_id,stage,user_id,completed_at is null,meta::text from client_assignments', notifications: NOTIFICATIONS, audit: "select model_type,model_id,action,user_id from audit_logs",

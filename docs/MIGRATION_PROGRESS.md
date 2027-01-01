@@ -16,60 +16,41 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Website sign-in, sign-out, remember me, sessions | VERIFIED | `test/parity/web.mjs`. Sessions, cookies and the account lock are shared with Laravel both ways, in files and on a small Redis stand-in. No real Redis server was tried |
 | Website two-step sign-in | TESTED | Code, reuse, recovery code, five tries a minute. Not comparable: Laravel skips the step (see below) |
 | Roles, permissions and user-access screens | VERIFIED | `test/parity/web.mjs`: 4 kinds of user, 3 kinds of request, then every row both systems wrote |
-| API sign-in and refresh tokens (`/api/auth/*`) | NOT STARTED | Laravel still does this |
-| Forgot and reset password, confirm password, two-step setup, invites | NOT STARTED | Laravel still does this |
 | Branches API: list, create, update, delete | VERIFIED | `test/parity/branches.mjs`, 83 checks |
 | Branches API: show one | BLOCKED | Returns custody totals. Moves with custody |
 | Branches screens | VERIFIED | `test/parity/hr.mjs`: 9 kinds of user, then every row both systems wrote |
 | Departments screens | VERIFIED | Same test, saving from the HR settings screen included |
 | Employees screens: list, file, create, edit, delete, end and resume service | VERIFIED | Same test. Job titles, roles, shifts, work sites and notifications are compared row by row |
 | Pay preview and employee statement | VERIFIED | Same test, for monthly, daily, hourly and custom pay, and once more with absence deduction, holidays and other insurance rates on. December 2026 only: other months were not run |
-| Employee documents (upload, open, delete), Excel import, exports | NOT STARTED | Laravel still does this |
 | Inertia responses and shared page data | VERIFIED | Pages, partial reloads, redirects, error screens, old-version reload. `test/parity/web.mjs` |
 | Sales screens: deals, client overview, lists of choices, sales teams, handing out new clients, follow-up statuses, client form, journey stages | VERIFIED | `test/parity/crm.mjs`: up to 18 kinds of user, then every row both systems wrote |
 | Client screens: list, file, create, edit, assign, qualify, follow-up, notes, journey steps, inspection card, portal password | VERIFIED | Same test |
 | Client's bill of quantities and its columns | VERIFIED | Same test. Totals and column rights also in the unit tests |
-| Clients: delete, restore, import, export, file upload, change and delete, the steps that take a file or finish a stage (`workflow/complete`, `workflow/fields`, `price3d-paid`, `offer-sent`), saving the inspection card, PDF and Excel files, the accounts guide | NOT STARTED | Laravel still does this |
 | Inventory screens: overview, items, warehouses, movements, transfers, damage, yearly counts, returns, shortages, supply orders, suppliers and their payments, and the nine reports | VERIFIED | `test/parity/inventory.mjs`: up to 9 kinds of user, then every row both systems wrote, stock and ledger included. Two checks for NestJS alone: another company sees nothing, and five people taking the same stock at once never take more than there is |
 | Ledger entries made by the stock and by supplier payments, with their reversal and the opening of a new year's periods | VERIFIED | Same test. Entries by hand are compared with the finance screens below |
-| Inventory: adding or editing an item from its own screen (sent as files), Excel import, export and templates | NOT STARTED | Laravel still does this |
 | Finance overview and reports: trial balance, general ledger, balance sheet, income statement, cash flow, receivables, payables, client statement, expenses, project profitability, revenue, cost centers, analyses, branches, custom | VERIFIED | `test/parity/finance.mjs`: up to 9 kinds of user, ten spans of days, each branch, a user kept to one branch, one who may not see money, and another company |
 | Chart of accounts with its analyses and log, entries by hand (write, approve, post, reverse), periods and closing a year, cost centers, budgets | VERIFIED | Same test: every form with good and bad input, then every row both systems wrote, balances and audit log included |
 | Invoices (tax invoices too), payments, expenses, banks and treasuries, transfers between them, with their ledger entries, currency differences and the dashboard figures they feed | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, foreign currency, advances, custodies, suppliers and closed periods, then every row both systems wrote. For NestJS alone: six payments at once never take more than the invoice has left, one form sent four times is one payment, and the money of each day on the dashboard follows the payments |
-| Invoices, payments and expenses sent with a file, invoice attachments, printed invoices | NOT STARTED | Laravel still does this |
 | Suppliers and their invoices, liabilities, cheques, bank instruments, client and subcontractor claims, vouchers | VERIFIED | Same test: up to 9 kinds of user, good and bad forms, then every row both systems wrote |
 | Credit notes, price quotes with the redirects of old estimates and proposals, the accountant's queue, petty cash, government invoices, reconciliations with the bank's statement, settlement files with their invoices and payments | VERIFIED | Same test. For NestJS alone: another company's petty cash, government invoices, reconciliations and files are neither shown nor changed |
 | Financial assistant (AI CFO) and its alerts | VERIFIED | Same test, with Laravel started on `test/parity/whole-months.php` (see below) |
-| Finance papers that stay for now: writing a price quote for those who make 3D offers, saving the edit of a petty expense, receipts, importing a bank statement, the assistant's Excel and PDF, confirming visit fees and stage amounts from the queue | NOT STARTED | Laravel still does this |
-| Finance: Excel and PDF in and out, templates, an entry made from a paper (`journal-entries/from-transaction`), accounts and analyses made from the bill of quantities | NOT STARTED | Laravel still does this |
 | Attendance, corrections, live map, shifts, work sites | VERIFIED | `attendance.mjs`: 392 checks against Laravel, 0 differences |
 | Leaves, overtime, permissions, short leaves | VERIFIED | `leaves.mjs`: 0 differences in 544 checks against Laravel |
 | Salaries, salary adjustments, advances and their entries | VERIFIED | `salaries.mjs`: 0 differences in 728 checks against Laravel, entries, vouchers and bank balances included |
 | Job titles with their roles, award types, awards, penalties, leave types, insurance and its plans, salary templates, training with its budget, recruitment, HR settings, the 20 HR reports, the HR overview | VERIFIED | `hr-rest.mjs`: 0 differences in 1,003 checks against Laravel, or only those listed below |
-| HR that stays for now: giving an award (it makes the certificate's PDF) and deleting one, certificates, adding an applicant and reading a CV, employee documents, downloads, exports | NOT STARTED | Laravel still does this |
 | Projects: the list, a project with its stages, design cards, contract, frozen estimate, costs, materials and subcontractors; status, stages, design cards, freezing and pricing the estimate, deleting; and the management screens (overview, phases, execution, costs, reports) | VERIFIED | `work.mjs`: 0 differences in 738 checks against Laravel, or only those listed below. The rows written, the logs, the notices and the dashboard's counters are compared too |
 | Tasks: the list, the board, a task, create, edit, delete, finish all, subtasks, finishing a task or a file, comments without files | VERIFIED | Same test |
-| Projects and tasks that stay for now: saving the form of a project (it carries files), files, the project's chat, comments with files, import and export, the settings of stages and of the form, and the task addresses no screen calls (editing and deleting a subtask or a comment, tags, dependencies) | NOT STARTED | Laravel still does this |
 | Contracts: the list with the 3D tab, a contract, its log, the pages of the forms, activating, opening its project, the payment schedule with the invoice and collection it makes, deleting, the text of BOQ and cost plus contracts with the company's own template, starting one from the client's journey, and turning a price quote into a contract | VERIFIED | `test/parity/contracts.mjs`: 0 differences in 550 checks, 10 kinds of user, then every row both systems wrote, entries, projects, deals, journeys and counters included. The company's name in the text: `companies.mjs` |
-| Contracts that stay for now: saving the form of a contract (it carries files), attachments, print, preview and PDF of the text, saving it among the client's files, mail, export, `/api/v1/contracts` | NOT STARTED | Laravel still does this |
 | Timesheets: the list, a record, writing, changing, deleting, approving and rejecting | VERIFIED | `test/parity/hours.mjs`: 0 differences in 418 checks (with roadmaps), 9 kinds of user, then every row both systems wrote. Hours from attendance at a project's site stay as they were moved with attendance |
 | Roadmaps: the list, a roadmap with its phases, tasks and milestones, and adding, changing and deleting each of them but milestones, with progress climbing to the phase and the roadmap, and the three notices | VERIFIED | Same test |
-| Export of timesheets, and assigning a roadmap task to one person at a time (no screen calls it) | NOT STARTED | Laravel still does this |
 | The website's management screens: contact details and branches, services, the title of the articles, who asked from an article, visitors' messages, the map of the screens, the heading of "who trusts us", our numbers, the texts of the home page with its features and steps, the footer | VERIFIED | `test/parity/site.mjs`: 0 differences in 497 checks, 9 kinds of user, then every row both systems wrote |
 | Website: the lists of articles and of partners, and their pages for adding and editing | VERIFIED | Same test |
 | Website, what visitors open: home page, services, branches, a service in a branch, articles with their filters, `sitemap.xml`, `robots.txt` | VERIFIED | `test/parity/public.mjs`: 0 unexplained differences in 248 checks, as a visitor and signed in, on a full and on an empty website, page layout included. The differences below are meant and named in the test |
 | Website, what visitors send: the contact form and asking from an article, with the client each becomes, its journey, log and notices | VERIFIED | Same test, then every row both systems wrote. The contact form was also sent from the browser |
-| Website: saving and deleting an article or a partner (each comes with a picture) | NOT STARTED | Laravel still does this |
 | Notifications: the bell, the list with its filters, reading one or all, deleting | VERIFIED | `test/parity/desk.mjs`: 0 differences in 335 checks, 8 kinds of user, then every row both systems wrote |
 | Support tickets: the list, a ticket, opening, editing, answering, status, who follows it, deleting | VERIFIED | Same test |
 | Indicators (KPIs): the list with a chosen time, an indicator, its report, periods, measurements, tasks and calculating, all ten kinds of rule | VERIFIED | Same test |
 | Custodies: the list, my own, one with its history, the form, both approvals, closing, settling with two signatures, renewing, editing and deciding on expenses, the file of an employee, with their entries and vouchers | VERIFIED | `test/parity/custodies.mjs`: 0 unexplained differences in 345 checks, 8 kinds of user, then every row both systems wrote, entries and vouchers included |
-| Custodies: adding and deleting an expense (both move files) | NOT STARTED | Laravel still does this |
-| Tickets: the export, and everything people of the client portal do | NOT STARTED | Laravel still does this |
-| Other modules | NOT STARTED | |
-| Jobs, schedule, real time, exports | NOT STARTED | |
-| Swagger and `API_DOCUMENTATION.md` | NOT STARTED | `API_INVENTORY.md` lists the current routes |
-| Security review, load test, Docker, restore test | NOT STARTED | |
 | Calendar: its four views, own events, days of leave, attendance, shifts, projects, tasks, roadmaps, contracts, invoices, payments, quotes and follow-ups, what comes first, advice, adding, changing and deleting | VERIFIED | `test/parity/calendar.mjs`, 9 kinds of user, then every row both systems wrote. Partners and clients keep their own calendar in Laravel |
 | Fixed assets: list, page, adding, changing, handing out, taking back, moving, deleting, terms of depreciation, additions, posting a month | TESTED | `npm run test:parity:assets`. Excel import, export and template stay in Laravel |
 | System log, and the list of deleted records | TESTED | `npm run test:parity:assets`, parts `logs` and `trash` |
@@ -82,6 +63,23 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | System settings: the hub, a page for each of the modules with its picture, how files are numbered, the stages of projects, the form of projects | TESTED | `npm run test:parity:settings`: 0 unexplained differences in 206 checks, then every row both systems wrote |
 | التقارير العامة `/reports` (الموظفين، المرتبات، الحضور، الإجازات، المشاريع، المهام، المخزون، الأصول، الفروع، العهد، الملخص المالي، والقوائم المالية) | TESTED | `npm run test:parity:reports` (doors 128، people 66، work 45، money 107، better 7) |
 | لوحة المتابعة `/dashboard` بيومها الحالي وبأي يوم فات (`?date=`)، و`/dashboard/updates` | TESTED | `npm run test:parity:dashboard`: 24 kinds of user, today and earlier days. Clients of the portal still get Laravel's page. |
+| Forgot and reset password, invites | VERIFIED | `test/parity/passwords.mjs`, 46 checks |
+| Page layout: name, colours, scripts, safety headers, `route()` names | VERIFIED | `test/parity/web.mjs` compares the whole page. Built here, no longer read from Laravel |
+| Token API: `/api/auth/*`, `/api/v1/*`, `/api/tasks/*`, sync, health | VERIFIED | `test/parity/api.mjs` |
+| Exports: Excel, CSV, PDF and print of every list and report | VERIFIED | `test/parity/exports.mjs`, `tables.mjs`, `people-sheets.mjs`, `stock-sheets.mjs`, and the finance and HR suites |
+| Imports from Excel and their templates | VERIFIED | `test/parity/imports.mjs`, `people-sheets.mjs`, `stock-sheets.mjs` |
+| Projects and contracts: saving with files, chat, print, PDF, mail | VERIFIED | `test/parity/project-forms.mjs`, `contracts.mjs`. Mail went to a stand-in server only |
+| Finance papers: print, PDF, attachments, receipts, bank statement, entries from papers | VERIFIED | `test/parity/finance.mjs` |
+| Client papers, offers, files, import | VERIFIED | `test/parity/crm.mjs`, `journey.mjs` |
+| HR: certificates, reading a CV, documents, attachments | VERIFIED | `test/parity/hr-rest.mjs`, `leaves.mjs`, `documents.mjs` |
+| Inventory pictures, files and templates | VERIFIED | `test/parity/inventory.mjs` |
+| Website articles and partners with pictures | VERIFIED | `test/parity/site.mjs` |
+| Client portal, partners' calendar excepted | VERIFIED | `test/parity/portal.mjs` |
+| Scheduled jobs, notifications, browser push, live updates | TESTED | `test/parity/jobs.mjs`. No real push service and no real Reverb server were tried, nor the timer over a whole day |
+| AI brain and autonomous pages | TESTED | `test/parity/account.mjs`, part `brain`. What each server says of itself is not compared |
+| Operator's panel, subscriptions, closed addresses, making a new company | VERIFIED | `test/parity/panel.mjs`, 203 checks: a company made by each side has the same tables and rows |
+| Unused addresses under `/hr`, see "Still in Laravel" | NOT STARTED | No screen calls them |
+| Production data, load, Docker, restore test | NOT STARTED | Production data is BLOCKED: it needs a copy |
 
 ## Different from Laravel on purpose
 
@@ -245,6 +243,23 @@ Custodies:
 أعمار الموردين والعملاء: يوم تغيير الساعة (٢٤ أبريل ٢٠٢٦) بيتحسب يوم كامل، وLaravel بينقصه.
 تقرير الإجازات والحضور فيه موظف محذوف: الاسم «غير محدد»، وLaravel بيقع بخطأ ٥٠٠.
 - The first page is counted when it is opened, never read from a snapshot, so a change shows at once. About thirty figures that Laravel sends and no part of the page reads are not sent.
+- Page layout: the route names of the operator's panel are not told to the pages of a company. A change of name, colour or contact shows at once in the process that saved it, and within 30 seconds in others.
+- `src/web/routes.json` lists the route names of the screens. Make it again when a name changes.
+- Exports: Excel files are private to the reader, times of check-in hold no date of today, and text that starts with `=` stays text (Laravel runs it). An unknown order of invoices falls back to the date (Laravel: 500). PDFs are made by Chromium only. An unknown kind of report is a 404. A client's statement is refused to people who may not see money, as its screen is.
+- Exports: the chart of accounts, items and assets of other companies are never in a file. Missing records show the system's page.
+- Imports: formulas give the value Excel kept, more than 20 000 rows is said instead of cut, Persian digits are read in phones, a broken file gets a message (Laravel: 500).
+- Without permission, a missing file of a client or employee answers 403 (Laravel: 404). The same holds for records of the API.
+- Projects: changing the status of one with custom fields works (Laravel: 500). Nobody hears of a contract, or is offered in a list, outside their own company (Laravel: every company).
+- Papers: an attachment is opened under its own name. QR pictures differ in bytes and say the same.
+- HR: a request that was answered meanwhile is refused (Laravel overwrites the answer). Reading a CV stops after 15 seconds. An award is saved also for someone whose month has no company (Laravel: 500).
+- Tasks, articles, partners: files are removed from the disk with their row, messages are Arabic, an article loses script attributes, and a drawing with a script is refused.
+- `/user/{id}` and the employees of the API show the caller's own company only (Laravel: every company). The API names people by id, name and email unless the caller may see employees.
+- Portal: internal notes of a ticket are not sent to the client (Laravel sends them).
+- Passwords: only the office of the account hears of a request (Laravel: every company). A link works once, and a reset ends every token.
+- Jobs: reminders and alerts count and reach one company (Laravel counts all of them for everyone), and a second run in a day repeats nothing. New permissions reach the super admin's role every five minutes, by the job.
+- API: a closed account's token stops at once, a refresh token works once even for two calls at the same moment, and error details of the database are not told.
+- Panel: a company that changed state meanwhile gets a message (Laravel: a bare 422), an id that is no number is a 404 (Laravel: 500).
+- A new company is made from `backend/prisma/new-company.sql`, not by running every migration. Its roles hold what the seeder says whatever its modules are; Laravel leaves a role a few more permissions for modules that were not bought. The log of changes starts empty.
 
 ## Laravel faults kept as they are
 
@@ -297,6 +312,13 @@ Tickets and indicators:
 `ComprehensiveReportService`: `unique('user_id')->count()` على موظفين ومشاريع وأصناف وعهد.
 `ComprehensiveReportService::getFinancialSummary`: `paid_amount` من الاستعلام المجمّع بيروح للـ accessor بتاع `Invoice`.
 - The first page of an earlier day: Laravel stops putting the clients' stages back at the first logged change of a client the user does not see on that day, so the stages and the late follow-ups are partly today's. NestJS puts all of them back. Compared equal when the log has no such client (`ONLY=stages`).
+- A QR code of the kind "location" cannot be saved: a check in the database (`qr_codes_type_check`) refuses it.
+- The financial summary's net income, and the dashboard's figures of an earlier day, are wrong in Laravel and were kept so that both agree.
+- Three edit pages that Laravel names do not exist in the front end: permission requests, short leaves and salary advances under `HR/`.
+- `finance/reconciliations/{id}` has addresses for editing and deleting without code behind them: 500 in Laravel.
+- Laravel gives two companies on one database the same expense number, and fails on the second. NestJS does not.
+- On an empty website Laravel adds a row of settings for every visitor. NestJS adds one.
+- A saved contract document without `sign_first` fails in Laravel. NestJS shows it.
 
 ## Known limits
 
@@ -340,6 +362,17 @@ Tickets and indicators:
 - Request times on the observability page are those of the pages Laravel still answers. NestJS does not count its own yet.
 - PDFs need Chromium on the server (`EXPORT_CHROMIUM_BINARY`). Laravel falls back to DomPDF; here the request fails with a clear message.
 ملفات التقارير (Excel/CSV) لسه في Laravel.
+- Two counters live in the process: requests a minute, and the page layout. Run one NestJS process, or move them to Redis first.
+- `psql` and `pg_dump` must be on the path of the server, and Chromium for PDFs. `xlsx` is installed from cdn.sheetjs.com, so the build machine must reach it. `sharp` must be installed on the server's own system.
+- `SCHEDULER=true` in one process only, and only after Laravel's cron was stopped: both running would send everything twice.
+
+## Still in Laravel
+
+- About 55 addresses under `/hr` that no screen calls: balances, calendars and statistics of leaves, pending lists, `hr/files/*`, bulk actions on attendance and salaries, `hr/user-access`. They work through the gateway. The owner has to say whether they go with Laravel.
+- Calls to `/api/...` that are signed in by the session cookie and carry no token, the calendar of a partner, and a list address asked with `?format=` where no file was moved.
+- Redirects of other verbs than GET from old addresses (`/roles/dashboard`, `/permissions/matrix`), `login-as-admin` and `dev/clear-storage` (development only), the last "not found" page.
+- Commands run by hand: `hr:generate-monthly-salaries`, `erp-brain:run`, the self-healing agent.
+- The migrations of the database.
 
 ## Checks after each step
 

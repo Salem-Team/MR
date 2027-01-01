@@ -27,6 +27,16 @@ State: the structure is ready and tested. **No production data has been moved.**
 - Roadmaps that belong to no company, which would be hidden: `select id, name from roadmaps r where deleted_at is null and tenant_id is null and not exists (select 1 from projects p where p.id = r.project_id and p.tenant_id is not null) and not exists (select 1 from users u where u.id = r.created_by and u.tenant_id is not null)`.
 - The website's settings are in row 1: `select 'about', id from landing_about_settings union all select 'numbers', id from landing_stat_section_settings union all select 'footer', id from landing_footer_settings union all select 'articles', id from blog_section_settings`. Any other number holds texts that no page shows.
 
+## The file new companies are made from
+
+`backend/prisma/new-company.sql` is a dump of a company that Laravel has just set up. NestJS refuses to make a company from a file that lacks a migration of its own database. After every new migration:
+
+1. Create an empty database, and a row in a copy of the registry with every module, this database and any owner.
+2. With `PLATFORM_TENANT` set to that row: `php artisan migrate --force`, then `php artisan tenants:setup`.
+3. Delete the rows of `user_role`, `users`, `audit_logs` and `cache`, and set their sequences back to 1.
+4. `pg_dump --no-owner --no-privileges`, without lines that begin with `\restrict` or `\unrestrict`.
+5. `npm run test:parity:panel`.
+
 ## Going back
 
 Until the switch: nothing to undo. After it: MySQL holds the data as of the switch, so work entered later would be lost by going back. Rehearse the switch, do it in a quiet period, and decide within hours, not days.

@@ -128,6 +128,10 @@ part('watching', async (t) => {
   for (const query of ['category=finance', 'severity=high', 'unresolved_only=1', 'unresolved_only=0', 'page=2', 'per_page=5', 'category=projects&page=2&per_page=3&unresolved_only=true']) await view(t, 'watcher', `/ai-erp-brain/alerts?${query}`);
   await view(t, 'watcher', '/observability/errors/99999');
 });
+part('brain', async (t) => {
+  const facts = (body) => { tidy(body); if (body?.props?.projectIntelligence) { assert.ok(body.props.projectIntelligence.database); delete body.props.projectIntelligence; } }; // what each server says of itself
+  for (const path of ['/ai-erp-brain', '/autonomous-system']) for (const [who, mode] of [['watcher'], ['plain'], ['super'], ['guest'], ['super', 'html']]) await seen(t, who, path, mode ?? 'inertia', facts);
+});
 part('settling', async (t) => {
   for (const [path, ids, look] of [['/observability/errors/#/resolve', [902, 902, 905, 99999], '/observability/errors'], ['/observability/alerts/#/acknowledge', [901, 901, 905, 99999], '/observability/alerts'], ['/ai-erp-brain/alerts/#/resolve', [901, 904, 99999], '/ai-erp-brain/alerts'], ['/autonomous-system/alerts/#/resolve', [901, 99999], '/ai-erp-brain/alerts']]) {
     for (const id of ids) await go(t, 'watcher', 'POST', path.replace('#', id), {}, look);

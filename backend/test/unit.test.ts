@@ -12,6 +12,11 @@ import { depreciation } from '../src/modules/assets/assets.controller';
 import { assertWhole } from '../src/modules/inventory/supply-orders.service';
 import { contentOf } from '../src/modules/qr/content';
 import { Env, loadEnv } from '../src/config/env';
+import { isPushService } from '../src/common/push';
+import { isDue } from '../src/jobs/jobs.service';
+import { taxCode } from '../src/modules/finance/printed-papers.service';
+import { lastPaidDay, monthsOf, withRequired } from '../src/tenancy/registry';
+import { brandOf, panelColor } from '../src/web/brand';
 import { isMigrated, isScreen } from '../src/legacy/gateway';
 import { safeLink } from '../src/web/shared-props';
 import { boqTotals, columnActions, columnsOf } from '../src/modules/clients/boq';
@@ -101,7 +106,8 @@ test('refuses to start where it would drop a protection Laravel has on', () => {
 
 test('screens that moved, and nothing beside them', () => {
   for (const [method, path] of [['GET', '/login'], ['PUT', '/roles/5'], ['POST', '/roles/5/assign-user'], ['POST', '/permissions/matrix/toggle'], ['PUT', '/leads/5'], ['GET', '/leads/5/boq'], ['GET', '/crm/deals']] as const) assert.ok(isScreen(method, path), path);
-  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['POST', '/forgot-password'], ['DELETE', '/roles'], ['DELETE', '/leads/5/x'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export'], ['GET', '/user-profile/push/test']] as const) assert.ok(!isScreen(method, path), path);
+  for (const [method, path] of [['POST', '/forgot-password'], ['POST', '/leads/import'], ['GET', '/leads/export'], ['GET', '/leads/5/export']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/roles/abc'], ['GET', '/login/x'], ['DELETE', '/roles'], ['DELETE', '/leads/5/x'], ['GET', '/user-profile/push/test']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 
 test('phone numbers sign in however they are typed', () => {
@@ -198,19 +204,20 @@ test('a title becomes the short name of its role as Laravel writes it', () => {
 
 test('screens of projects and tasks are open, and what stays in Laravel is not', () => {
   for (const [method, path] of [['GET', '/projects'], ['GET', '/projects/create'], ['GET', '/projects/costs'], ['GET', '/projects/5/edit'], ['PATCH', '/projects/5/status'], ['PUT', '/projects/5/design/design_2d'], ['POST', '/projects/5/boq/freeze'], ['PUT', '/work/tasks/5'], ['GET', '/work/tasks/kanban'], ['POST', '/api/tasks/5/subtasks/6/toggle'], ['POST', '/api/tasks/5/comments']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/5'], ['GET', '/projects/export'], ['GET', '/projects/5/chat/messages'], ['POST', '/projects/5/design/design_2d/files'], ['GET', '/work/tasks/export'], ['PUT', '/api/tasks/5/subtasks/6'], ['DELETE', '/api/tasks/5/comments/6'], ['GET', '/api/tasks/5/attachments/6/view']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
-test('website: its screens are ours, what comes with a picture is not', () => {
+test('website: its screens are ours', () => {
   for (const [method, path] of [['GET', '/site/contact-infos'], ['PUT', '/site/services/5'], ['GET', '/site/resource-articles/5/edit'], ['DELETE', '/site/article-leads/5'], ['PUT', '/site/blog-settings'], ['GET', '/landing/content'], ['GET', '/landing/contacts/5'], ['PUT', '/landing/trust/heading'], ['POST', '/landing/about/process'], ['PUT', '/landing/stats/section'], ['DELETE', '/landing/stats/items/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['POST', '/site/resource-articles'], ['PUT', '/site/resource-articles/5'], ['DELETE', '/site/resource-articles/5'], ['POST', '/landing/trust/partners'], ['PUT', '/landing/trust/partners/5'], ['DELETE', '/landing/trust/partners/5'], ['POST', '/landing/about/other']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/site/resource-articles'], ['PUT', '/site/resource-articles/5'], ['DELETE', '/site/resource-articles/5'], ['POST', '/landing/trust/partners'], ['PUT', '/landing/trust/partners/5'], ['DELETE', '/landing/trust/partners/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/landing/about/other']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
-test('timesheets and roadmaps: what the screens call is ours, exports and assigning one by one are not', () => {
+test('timesheets and roadmaps: what the screens call is ours', () => {
   for (const [method, path] of [['GET', '/work/timesheet'], ['POST', '/work/timesheet'], ['GET', '/work/timesheet/5/edit'], ['PUT', '/work/timesheet/5'], ['POST', '/work/timesheet/5/approve'], ['GET', '/work/roadmap/create'], ['DELETE', '/work/roadmap/5'], ['POST', '/work/roadmap/5/phases'], ['PUT', '/work/roadmap/5/tasks/6'], ['DELETE', '/work/roadmap/5/phases/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/work/timesheet/export'], ['POST', '/work/roadmap/5/tasks/6/assign'], ['DELETE', '/work/roadmap/5/tasks/6/unassign/7']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/work/timesheet/export'], ['POST', '/work/roadmap/5/tasks/6/assign'], ['DELETE', '/work/roadmap/5/tasks/6/unassign/7']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
-test('contracts: the pages and what is done on them are ours, the forms and papers are not', () => {
+test('contracts: the pages, forms and papers are ours', () => {
   for (const [method, path] of [['GET', '/work/contracts'], ['GET', '/work/contracts/create'], ['GET', '/work/contracts/5/edit'], ['DELETE', '/work/contracts/5'], ['POST', '/work/contracts/5/activate'], ['PUT', '/work/contracts/5/payment-schedule'], ['PUT', '/work/contracts/5/boq-document/template'], ['POST', '/work/boq-contract/5'], ['POST', '/finance/price-quotes/5/convert-to-contract']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['POST', '/work/contracts'], ['PUT', '/work/contracts/5'], ['GET', '/work/contracts/export'], ['GET', '/work/contracts/5/print'], ['POST', '/work/contracts/5/attachments'], ['GET', '/work/contracts/5/boq-document/pdf'], ['POST', '/work/contracts/5/send-email']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/work/contracts'], ['PUT', '/work/contracts/5'], ['GET', '/work/contracts/export'], ['GET', '/work/contracts/5/print'], ['POST', '/work/contracts/5/attachments'], ['GET', '/work/contracts/5/boq-document/pdf'], ['POST', '/work/contracts/5/send-email']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
 
 test('texts for search engines are cut and cleaned as PHP does it', () => {
@@ -227,9 +234,10 @@ test('visitors reach the public pages, and only those', () => {
   assert.equal(isScreen('POST', '/'), false);
 });
 
-test('tickets, indicators and notifications are ours, the export of tickets is not', () => {
+test('tickets, indicators and notifications are ours', () => {
   for (const [method, path] of [['GET', '/notifications'], ['GET', '/notifications/history'], ['POST', '/notifications/read-all'], ['DELETE', '/notifications/ab-1'], ['GET', '/tickets/5/edit'], ['PATCH', '/tickets/5/assign'], ['POST', '/tickets/5/reply'], ['GET', '/kpis/5/report'], ['DELETE', '/kpis/5/measurements/6'], ['PUT', '/kpis/5/tasks/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/tickets/export'], ['PATCH', '/tickets/5'], ['POST', '/kpis/5'], ['GET', '/notifications/5']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/tickets/export']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['PATCH', '/tickets/5'], ['POST', '/kpis/5'], ['GET', '/notifications/5']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
 });
 
 test('an asset wears off in equal parts or by double the rate, never below its scrap value', () => {
@@ -240,13 +248,13 @@ test('an asset wears off in equal parts or by double the rate, never below its s
   assert.equal(depreciation({ ...asset, method: 'declining_balance' }), 216.67);
   assert.equal(depreciation({ ...asset, method: 'declining_balance', posted: 1100, times: 5 }), 33.33);
 });
-test('assets, the log and the trash are ours, their files are not', () => {
+test('assets, the log and the trash are ours', () => {
   for (const [method, path] of [['GET', '/assets'], ['PUT', '/assets/5'], ['POST', '/assets/depreciate'], ['GET', '/system-log'], ['GET', '/system/trash'], ['POST', '/system/trash/clients/5/restore']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/assets/export'], ['POST', '/assets/import']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
-test('the technical office is ours, its Excel files are not', () => {
+test('the technical office is ours', () => {
   for (const [method, path] of [['GET', '/technical-office'], ['GET', '/technical-office/5'], ['POST', '/technical-office/5/materials'], ['PATCH', '/technical-office/supply-orders/5'], ['PATCH', '/finance/supply-orders/5/receive'], ['POST', '/technical-office/5/complete'], ['DELETE', '/leads/5']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['GET', '/technical-office/export'], ['GET', '/technical-office/5/template'], ['POST', '/technical-office/shortages/import']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['GET', '/technical-office/export'], ['GET', '/technical-office/5/template'], ['POST', '/technical-office/shortages/import']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
 test('the stock takes whole units only', () => {
   assert.throws(() => assertWhole('رخام', 1.5, 'status'));
@@ -258,11 +266,37 @@ test('a scanned code says what its type means', () => {
   assert.equal(contentOf('url', 'example.com/a'), 'https://example.com/a');
   for (const [type, content] of [['url', 'not an address'], ['url', 'x.com/\r\nSet-Cookie: a'], ['phone', 'abc'], ['wifi', '{}'], ['wifi', 'x'], ['email', '{"email":"x"}'], ['location', '{"latitude":95,"longitude":0}']] as const) assert.throws(() => contentOf(type, content), `${type} ${content}`);
 });
-test('the QR codes are ours, their PDF and download are not', () => {
+test('the QR codes are ours', () => {
   for (const [method, path] of [['GET', '/qr'], ['POST', '/qr/5/meeting'], ['GET', '/qr/5/scan'], ['POST', '/qr/cleanup']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const path of ['/qr/export', '/qr/5/download']) assert.ok(!isScreen('GET', path), path);
+  for (const [method, path] of [['GET', '/qr/export'], ['GET', '/qr/5/download']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
 });
-test('custodies are ours, adding and deleting an expense are not', () => {
+test('custodies are ours', () => {
   for (const [method, path] of [['GET', '/custodies'], ['GET', '/custodies/mine'], ['GET', '/custodies/reports/employee-file/5'], ['PUT', '/custodies/5'], ['POST', '/custodies/5/approve-admin'], ['POST', '/custodies/5/settle'], ['PUT', '/custodies/5/expenses/6'], ['POST', '/custodies/5/expenses/6/void']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
-  for (const [method, path] of [['POST', '/custodies/5/add-expense'], ['DELETE', '/custodies/5/expenses/6'], ['POST', '/custodies/5'], ['GET', '/custodies/export']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/custodies/5/add-expense'], ['DELETE', '/custodies/5/expenses/6']] as const) assert.ok(isScreen(method, path), `${method} ${path}`);
+  for (const [method, path] of [['POST', '/custodies/5'], ['GET', '/custodies/export']] as const) assert.ok(!isScreen(method, path), `${method} ${path}`);
+});
+test('a browser that waits for messages is reached at a push service only', () => {
+  for (const address of ['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x']) assert.ok(isPushService(address), address);
+  for (const address of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'https://localhost/x', 'https://db.internal/x', 'https://push.example.com:8443/x', 'https://2130706433/x', 'nothing']) assert.ok(!isPushService(address), address);
+});
+test('a job runs at its time, or every so many minutes', () => {
+  assert.ok(isDue('02:30', '02:30')); assert.ok(!isDue('02:30', '02:31'));
+  for (const [time, due] of [['00:00', true], ['10:15', true], ['10:16', false]] as const) assert.equal(isDue(15, time), due, time);
+});
+test('the code of a tax invoice holds each value with its length in bytes', () => {
+  const sum = (value: string) => ({ toFixed: () => value }) as never; const day = new Date('2026-12-31T10:20:30Z');
+  const bytes = Buffer.from(taxCode({ seller: { name: 'شركة', vat_number: '300' }, invoice_date: day, created_at: day, total: sum('115.00'), tax_amount: sum('15.00') }), 'base64');
+  const values: string[] = [];
+  for (let at = 0; at < bytes.length; at += 2 + bytes[at + 1]!) { assert.equal(bytes[at], values.length + 1); values.push(bytes.subarray(at + 2, at + 2 + bytes[at + 1]!).toString()); }
+  assert.deepEqual(values, ['شركة', '300', '2026-12-31T10:20:30Z', '115.00', '15.00']);
+});
+test('a subscription ends on its last paid day', () => {
+  for (const [start, months, end] of [['2027-01-31', 1, '2027-02-27'], ['2028-01-31', 1, '2028-02-28'], ['2027-01-01', 12, '2027-12-31'], ['2026-12-15', 2, '2027-02-14'], ['2027-01-01', null, null]] as const) assert.equal(lastPaidDay(start, months), end, `${start} + ${months}`);
+  assert.deepEqual(['lifetime', 'monthly', 'yearly', 'custom'].map((plan) => monthsOf(plan, 7)), [null, 1, 12, 7]);
+  assert.deepEqual(withRequired(['ai']), ['crm', 'finance', 'ai']);
+});
+test('a company shows its own look only, and white words stay readable', () => {
+  const brand = brandOf('/nowhere', { company: { name: 'أ & ب', slug: 'ab', domain: null, logo_path: null, primary_color: '#ffffff', secondary_color: '#ffffff', accent_color: '#000000' }, host: 'ab.test' });
+  assert.equal(brand.displayName, 'أ & ب'); assert.match(brand.logoLightUrl, /^data:image\/svg\+xml;base64,/);
+  assert.notEqual(panelColor('#ffffff'), '#ffffff'); assert.equal(panelColor('#001a5c'), '#001a5c');
 });

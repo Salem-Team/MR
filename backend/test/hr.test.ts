@@ -55,8 +55,8 @@ test('form fields', async () => {
 });
 
 test('which HR addresses are answered here', () => {
-  for (const [method, path] of [['GET', '/branches'], ['PATCH', '/hr/departments/5'], ['POST', '/hr/employees/5/terminate'], ['GET', '/hr/employees/5/statement'], ['GET', '/hr/employees/create']] as const) assert.ok(isScreen(method, path), path);
-  for (const [method, path] of [['GET', '/hr/employees/export'], ['POST', '/hr/employees/import'], ['GET', '/branches/export'], ['POST', '/hr/employees/5/documents'], ['GET', '/hr/employees/5/terminate']] as const) assert.ok(!isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/branches'], ['PATCH', '/hr/departments/5'], ['POST', '/hr/employees/5/terminate'], ['GET', '/hr/employees/5/statement'], ['GET', '/hr/employees/create'], ['GET', '/hr/employees/export'], ['POST', '/hr/employees/import'], ['GET', '/branches/export'], ['POST', '/hr/employees/5/documents']] as const) assert.ok(isScreen(method, path), path);
+  for (const [method, path] of [['GET', '/hr/employees/5/terminate'], ['POST', '/hr/employees/export']] as const) assert.ok(!isScreen(method, path), path);
 });
 
 const at = (text: string) => new Date(`1970-01-01T${text}Z`);
