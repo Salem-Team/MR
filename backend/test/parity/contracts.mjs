@@ -22,7 +22,7 @@ const drawn = /^\S+: (.*)CNT-\d{8}-[A-Z0-9]{6}(.*) <> \1CNT-\d{8}-[A-Z0-9]{6}\2$
 const spaced = /^\S+: "(.*)rows\.(\d+)\.(?:payment_method|bank_account_id)(.*)" <> "\1rows\.\2\.(?:payment method|bank account id)\3"$/s;
 // Someone refused before the page is read may keep the answer in Laravel, and not here.
 const kept = /^\.cache: "max-age=0, must-revalidate, no-cache, no-store, private" <> "no-cache, private"$/;
-const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/, drawn, spaced, kept], hidden: [/^\.body\.props\.contracts\.data\.\d+\.(client\.|party_user)/] });
+const { people, enter, view: seen, step } = visits({ tidy: tidyFor, other: [/^\.body\.props\.adaptive_ux\.suggestions/, drawn, spaced, kept, /^\.file: ".*" <> ""$/], hidden: [/^\.body\.props\.contracts\.data\.\d+\.(client\.|party_user)/] });
 const view = (t, who, path, mode = 'inertia') => seen(t, who, path, mode, tidyFor(who));
 test('sign in', async () => { await enter('signer', 'drafter', 'reader', 'blindsign', 'branchsign', 'director', 'looker', 'super', 'other', 'worker'); both('cluster contracts using contracts_pkey'); });
 const everyone = () => Object.keys(people);
@@ -108,6 +108,45 @@ part('writing', async (t) => {
   for (const [who, id] of [['reader', 421], ['looker', 421], ['signer', 301], ['signer', 422], ['signer', 426], ['signer', 427], ['signer', 310], ['signer', 421], ['signer', 421], ['signer', 423], ['drafter', 421], ['signer', 99999]]) await quote(who, 'POST', `/finance/price-quotes/${id}/convert-to-contract`, {});
   await go('signer', 'DELETE', `${HOME}/${sql(NEST_DB, 'select id from contracts where price_quote_id=421')}`); await quote('signer', 'POST', '/finance/price-quotes/421/convert-to-contract', {});
 });
+const PDF = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n';
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const LONG = 'ا'.repeat(256);
+const wrong = (good) => [{ ...good, subject: '' }, { ...good, subject: LONG, title: 'ا'.repeat(501), location_link: 'x'.repeat(1001), location_type: 'x', location_id: 0, party_name: 'x'.repeat(501), currency: 'EGPX' }, { ...good, type: 'x', status: 'x', party_type: 'x', execution_type: 'x', value: -1, fee_percent: 101 },
+  { ...good, value: 'x', fee_percent: 'x', party_id: 'x', client_id: 99999, start_date: 'x', end_date: 'x' }, { ...good, start_date: '2027-02-01', end_date: '2027-01-01' }, { ...good, contract_number: 'C-422' }, { ...good, attachments: 'x' }, { ...good, party_id: '' }, { ...good, party_id: 99999 }, { ...good, execution_type: '' },
+  { ...good, party_type: 'employee', party_id: 99999 }, { ...good, party_type: 'other', party_name: '' }, { ...good, location_type: 'branch', location_id: 2 }, { ...good, location_type: 'site', location_id: 9999 }];
+const kindsOf = (good) => [{ ...good, party_type: 'employee', party_id: 243 }, { ...good, party_type: 'other', party_name: 'شركة برّا', client_id: 208 }, { ...good, party_type: 'template', party_name: 'x' }, { ...good, execution_type: 'boq' }, { ...good, execution_type: 'lump_sum', value: 50 }, { ...good, location_type: 'branch', location_id: 1 },
+  { ...good, location_type: 'branch', location_id: 1, title: ' الدور التاني ', location_link: 'https://x.test' }, { ...good, location_type: 'site' }, { ...good, title: 'مكتب' }];
+part('store', async (t) => {
+  const go = (who, body, more) => step(t, who, 'POST', HOME, body, { referer: `${HOME}/create`, look: `${HOME}?kind=cost_plus&per_page=50`, ...more });
+  const good = { create_mode: 'full', subject: 'عقد من الفورم', party_type: 'client', party_id: 208, execution_type: 'cost_plus', fee_percent: 12.5, value: '', currency: 'EGP', type: 'service', start_date: '2027-01-05', end_date: '2027-12-31', status: 'draft', description: 'وصف', terms: 'شروط' };
+  for (const who of ['reader', 'looker', 'worker']) await go(who, good);
+  for (const body of [{}, { ...good, create_mode: 'x' }, { ...good, contract_number: 'ا'.repeat(101) }, { create_mode: 'upload_only' }, ...wrong(good)]) await go('signer', body);
+  for (const body of [good, { ...good, contract_number: 'خاص-1', value: 5000.255, currency: 'USD' }, { ...good, status: 'active' }, { ...good, execution_type: 'boq', status: 'active', party_id: 204 }, { ...good, execution_type: 'boq', status: 'active', party_id: 204, value: 900 }, { subject: 'أقل شيء', party_id: 210, execution_type: 'boq' },
+    { create_mode: 'upload_only', subject: 'مرفوع' }, { create_mode: 'upload_only', subject: 'مرفوع لعميل', client_id: 203, party_name: 'x', party_id: 7 }, ...kindsOf(good)]) await go('signer', body);
+  // Not by the other company: Laravel tells people of every company about its new contract.
+  for (const who of ['drafter', 'blindsign', 'branchsign', 'super']) await go(who, { ...good, party_type: 'other', party_name: `من ${who}` });
+  const flat = { subject: 'بمرفقات', create_mode: 'upload_only' };
+  for (const files of [{ 'attachments[]': [['عقد.pdf', PDF], ['a.png', PNG]] }, { 'attachments[]': ['a.exe', 'MZ\0\0'] }, { 'attachments[]': ['a.txt', 'نص'] }, { attachments: ['a.pdf', PDF] }]) await go('signer', flat, { files });
+});
+part('update', async (t) => {
+  const go = (who, id, body, more) => step(t, who, 'PUT', `${HOME}/${id}`, body, { referer: `${HOME}/${id}/edit`, look: `${HOME}/${id}`, ...more });
+  const good = { contract_number: 'C-421', subject: 'عقد متعدل', party_type: 'client', party_id: 208, type: 'consulting', status: 'draft', execution_type: 'cost_plus', fee_percent: '7.5' };
+  for (const who of ['reader', 'looker', 'other']) await go(who, 421, good);
+  for (const body of [{}, { ...good, contract_number: '' }, { ...good, type: '', status: '', party_type: '' }, ...wrong(good)]) await go('signer', 421, body);
+  for (const body of [good, good, { ...good, execution_type: undefined }, { ...good, value: 100.5, currency: 'USD', start_date: '2027-01-01', end_date: '2027-02-02', description: 'د', terms: '' }, { ...good, status: 'active' }, ...kindsOf(good)]) await go('signer', 421, body);
+  await go('signer', 423, { ...good, contract_number: 'C-423', party_id: 204, execution_type: 'boq', status: 'active' }); await go('drafter', 424, { ...good, contract_number: 'C-424X', party_id: 206, execution_type: 'boq', status: 'active' }); await go('blindsign', 434, { ...good, contract_number: 'C-434', party_id: 202, status: 'completed' });
+  await go('signer', 401, { ...good, contract_number: 'C-401', party_id: 201, status: 'cancelled' }); await go('signer', 429, { ...good, contract_number: 'C-429' }, { look: HOME }); await go('signer', 99999, good, { look: HOME });
+  await step(t, 'signer', 'PATCH', `${HOME}/422`, { ...good, contract_number: 'C-422', party_id: 209 }, { referer: HOME, look: `${HOME}/422` });
+  const flat = { _method: 'PUT', contract_number: 'C-422', subject: 'بمرفق', party_type: 'template', type: 'other', status: 'draft' };
+  for (const files of [{ 'attachments[]': ['عقد.pdf', PDF] }, { 'attachments[]': ['a.docx', 'PK'] }]) await step(t, 'signer', 'POST', `${HOME}/422`, flat, { referer: `${HOME}/422/edit`, look: `${HOME}/422`, files });
+  const add = (who, id, files, path = `${HOME}/421`) => step(t, who, 'POST', `${HOME}/${id}/attachments`, {}, { referer: path, look: path, files });
+  for (const who of ['reader', 'other', 'signer']) await add(who, 421, { file: ['ملحق.pdf', PDF] });
+  for (const sent of [['a.png', PNG], ['a.docx', 'PK'], ['a.exe', 'MZ\0\0']]) await add('signer', 421, { file: sent });
+  await add('signer', 429, { file: ['a.pdf', PDF] }); await step(t, 'signer', 'POST', `${HOME}/421/attachments`, {}, { referer: `${HOME}/421`, look: `${HOME}/421` });
+  const [first, second] = sql(NEST_DB, 'select id from contract_attachments where contract_id=421 and id > 20000 order by id').split('\n');
+  for (const [who, id, file, how, mode] of [['signer', 421, first, 'view', 'html'], ['reader', 421, second, 'download', 'html'], ['worker', 421, first, 'view'], ['other', 421, first, 'view'], ['signer', 422, first, 'view'], ['signer', 421, 99999, 'download']]) await seen(t, who, `${HOME}/${id}/attachments/${file}/${how}`, mode ?? 'inertia', tidyFor(who));
+  for (const [who, id, file] of [['reader', 421, first], ['signer', 422, first], ['signer', 421, first], ['signer', 421, first]]) await step(t, who, 'DELETE', `${HOME}/${id}/attachments/${file}`, undefined, { referer: `${HOME}/421`, look: `${HOME}/421` });
+});
 part('settings', async (t) => {
   both('update system_settings set auto_create_project_from_contract=true, reset_file_numbering_per_branch=true');
   const go = at(t, HOME);
@@ -117,7 +156,8 @@ part('settings', async (t) => {
 
 const code = (column) => `regexp_replace(${column},'CNT-([0-9]{8})-[A-Z0-9]{6}','CNT-\\1','g')`;
 sameRows({
-  contracts: `select id,${code('contract_number')},subject,title,client_id,type,value,currency,start_date,end_date,status,description,created_by,party_type,party_id,party_name,tenant_id,price_quote_id,execution_type,fee_percent,project_id,boq_document::jsonb,deleted_at is null from contracts`,
+  contracts: `select id,${code('contract_number')},subject,title,client_id,type,value,currency,start_date,end_date,status,description,created_by,party_type,party_id,party_name,tenant_id,price_quote_id,execution_type,fee_percent,project_id,boq_document::jsonb,deleted_at is null,location_link,location_type,location_id,terms from contracts`,
+  files: "select contract_id,regexp_replace(filename,'[0-9]+_[A-Za-z0-9]{10}','N'),original_filename,regexp_replace(file_path,'[0-9]+_[A-Za-z0-9]{10}','N'),file_size,mime_type,uploaded_by from contract_attachments",
   payments: 'select id,contract_id,title,percentage,amount,due_date,milestone,status,case when contract_id <> 436 then sort_order end,tenant_id,deleted_at is null from contract_payment_schedules',
   projects: "select id,code,name,client_id,branch_id,tenant_id,currency,status,start_date,end_date,budget::jsonb,unit_type,unit_area,city,site_address,created_by,progress from projects where id > 20000",
   boqs: 'select tenant_id,project_id,number,issued_at,admin_pct,vat_pct,discount,total,items::jsonb,estimated_cost,frozen_by from project_boqs',

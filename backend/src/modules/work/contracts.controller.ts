@@ -1,20 +1,21 @@
-import { Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { contracts, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { ValidationError } from '../../common/errors';
-import { amount, date, eachOf, every, integer, list, nullable, oneOf, present, Rule, string, text, validForm } from '../../common/fields';
-import { NotificationsService } from '../../common/notifications.service';
+import { amount, date, eachOf, every, integer, list, nullable, oneOf, present, required, Rule, string, text, validForm } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
+import { servedAs, Upload } from '../../common/uploads';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { WebService } from '../../web/web.service';
 import { all, ClientScope, Sql } from '../clients/client-scope';
-import { ClientRecords, Work } from '../clients/records.service';
+import { ClientRecords } from '../clients/records.service';
 import { FinanceLists } from '../finance/lists';
 import { asked, askedNumber, contains } from '../inventory/lookups';
+import { CONTRACT_UPLOAD, ContractForms } from './contract-form.service';
 import { Contracts, isDocumented, Row } from './contracts.service';
 import { CONTRACT_STATUSES } from './labels';
 import { SCHEDULE_STATUSES } from './project-file.service';
@@ -33,14 +34,14 @@ const counts = (statuses: string[]) => join([sql`count(*) as total`, ...statuses
 const listCan = (area: string) => Object.fromEntries(['create', 'edit', 'delete'].map((action) => [action, currentUser().can(`${area}.${action}`)]));
 type Party = { id: bigint; name: string; company?: string | null };
 
-/** The contracts, the page of each, and the changes made on it. The forms carry files, so saving them stays in Laravel, as do attachments, printing, mail and export. */
+/** The contracts, the page of each, and the changes made on it. Printing and mail stay in Laravel. */
 @Controller('work/contracts')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class ContractsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly scope: ClientScope, private readonly contracts: Contracts, private readonly projects: Projects, private readonly records: ClientRecords,
-    private readonly notifications: NotificationsService, private readonly lists: FinanceLists,
+    private readonly forms: ContractForms, private readonly lists: FinanceLists,
   ) {}
 
   /** Who the other side of each contract is. */
@@ -112,7 +113,7 @@ export class ContractsController {
   private async choices() {
     return {
       clients: await context().db.$queryRaw<(Party & { sort_order: number })[]>`select id, name, company, sort_order from clients where ${await this.scope.base()} order by sort_order, id`,
-      users: await this.prisma.db.users.findMany({ where: { status: 'active' }, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true } }), location_options: await this.contracts.places(),
+      users: await this.prisma.db.users.findMany({ where: { status: 'active' }, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true } }), location_options: await this.contracts.places().then(({ branches, sites }) => { const shown = ({ name: _, ...place }: (typeof branches)[number] | (typeof sites)[number]) => place; return { branches: branches.map(shown), sites: sites.map(shown) }; }),
     };
   }
   @Get('create') @RequirePermission(VIEW, CREATE)
@@ -127,7 +128,8 @@ export class ContractsController {
   }
 
   private async attachments(contract: contracts) {
-    const rows = await this.prisma.db.contract_attachments.findMany({ where: { contract_id: contract.id }, orderBy: { id: 'asc' } });
+    // Laravel writes these rows without a company, so they are found by their contract alone.
+    const rows = await context().db.contract_attachments.findMany({ where: { contract_id: contract.id }, orderBy: { id: 'asc' } });
     const link = (id: bigint, action: string) => url(`${HOME}/${contract.id}/attachments/${id}/${action}`);
     return rows.map(({ id, original_filename, file_size, mime_type }) => ({ id, original_filename, file_size, mime_type, view_url: link(id, 'view'), download_url: link(id, 'download') }));
   }
@@ -189,9 +191,42 @@ export class ContractsController {
 
   // Changes
 
-  private logUpdated = async (work: Work, { id, client_id, contract_number, subject }: contracts) => {
-    if (client_id) await this.records.log(work, client_id, { action: 'contract_updated', description: `تم تحديث عقد: ${contract_number ?? ''} - ${subject}`, new: contract_number ?? undefined, subject: ['Contract', id] });
-  };
+  @Post() @RequirePermission(VIEW, CREATE) @HttpCode(302)
+  async store(@Res() _res: Response) {
+    const { id, execution_type } = await this.forms.create();
+    return this.web.redirect(isDocumented(execution_type) ? `${HOME}/${id}/boq-document` : HOME, { success: 'تم إنشاء العقد بنجاح' });
+  }
+  private async change(id: string) {
+    const contract = await this.contracts.open(id);
+    await this.forms.update(contract);
+    return this.web.redirect(`${HOME}/${contract.id}`, { success: 'تم تحديث العقد بنجاح' });
+  }
+  @Put(':id') @RequirePermission(VIEW, EDIT)
+  update(@Param('id') id: string, @Res() _res: Response) { return this.change(id); }
+  @Patch(':id') @RequirePermission(VIEW, EDIT)
+  patch(@Param('id') id: string, @Res() _res: Response) { return this.change(id); }
+
+  @Post(':id/attachments') @RequirePermission(VIEW, EDIT) @HttpCode(302)
+  async attach(@Param('id') id: string, @Res() _res: Response) {
+    const contract = await this.contracts.open(id);
+    const form = await validForm({ file: required(...CONTRACT_UPLOAD) });
+    await this.records.transaction((work) => this.forms.keep(work, contract.id, [form.file as Upload]));
+    return this.web.back({ success: 'تم رفع المرفق بنجاح' });
+  }
+  @Delete(':id/attachments/:attachment') @RequirePermission(VIEW, EDIT)
+  async detach(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) {
+    await this.forms.remove(await this.forms.find(await this.contracts.open(id), attachment));
+    return this.web.back({ success: 'تم حذف المرفق بنجاح' });
+  }
+  private async send(id: string, attachment: string, inline: boolean) {
+    const row = await this.forms.find(await this.contracts.open(id), attachment);
+    const bytes = await this.forms.bytes(row);
+    return this.web.download(row.original_filename, servedAs(bytes), bytes, { inline });
+  }
+  @Get(':id/attachments/:attachment/download')
+  download(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) { return this.send(id, attachment, false); }
+  @Get(':id/attachments/:attachment/view')
+  view(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) { return this.send(id, attachment, true); }
 
   @Post(':id/activate') @RequirePermission(VIEW, EDIT) @HttpCode(302)
   async activate(@Param('id') id: string, @Res() _res: Response) {
@@ -202,10 +237,10 @@ export class ContractsController {
       const draft = await work.tx.contracts.findUniqueOrThrow({ where: { id: key } });
       if (draft.status !== 'draft') throw new ValidationError({ status: ['لا يمكن تفعيل عقد ليس مسودة.'] });
       const saved = await this.contracts.save(work, draft, { status: 'active' });
-      await this.logUpdated(work, saved);
+      await this.forms.logUpdated(work, saved);
       return saved;
     });
-    await this.notifications.sendToHolders(VIEW, { type: 'success', title: 'تم تفعيل العقد', message: `${contract.subject} - ${contract.contract_number ?? ''}`, path: `${HOME}/${key}`, label: 'عرض العقد' });
+    await this.forms.activated(contract);
     return this.web.redirect(`${HOME}/${key}`, { success: 'تم تفعيل العقد' });
   }
 

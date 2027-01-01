@@ -161,7 +161,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['GET', 'POST'], /^\/work\/tasks$/], [['GET'], /^\/work\/tasks\/(create|kanban|\d{1,18}(\/edit)?)$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/tasks\/\d{1,18}$/],
   [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments))$/],
   // The form of a contract carries files: saving it stays in Laravel, as do attachments, printing, the preview of its text, mail and export.
-  [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|boq-document))?))?$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
+  [['GET'], /^\/work\/contracts(\/(create|\d{1,18}(\/(edit|activities|boq-document))?))?$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/contracts\/\d{1,18}$/], [['POST'], /^\/work\/contracts$/], [['DELETE'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}$/], [['GET'], /^\/work\/contracts\/\d{1,18}\/attachments\/\d{1,18}\/(view|download)$/], [['PUT'], /^\/work\/contracts\/\d{1,18}\/(payment-schedule|boq-document(\/template)?)$/],
   [['POST'], /^\/(work\/(contracts\/\d{1,18}\/(activate|open-project)|boq-contract\/\d{1,18})|finance\/price-quotes\/\d{1,18}\/convert-to-contract)$/],
   [['GET', 'POST'], /^\/work\/(timesheet|roadmap)$/], [['GET'], /^\/work\/(timesheet|roadmap)\/(create|\d{1,18}(\/edit)?)$/], [['PUT', 'DELETE'], /^\/work\/(timesheet\/\d{1,18}|roadmap\/\d{1,18}(\/(phases|tasks)\/\d{1,18})?)$/],
   [['POST'], /^\/work\/(timesheet\/\d{1,18}\/(approve|reject)|roadmap\/\d{1,18}\/(phases|tasks))$/],
@@ -190,7 +190,7 @@ const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
-  [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
+  [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/work\/contracts(\/\d{1,18}(\/attachments)?)?$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/import$/],
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],

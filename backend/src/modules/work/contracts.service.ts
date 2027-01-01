@@ -287,10 +287,11 @@ export class Contracts {
     const [branches, sites] = await Promise.all([this.prisma.db.branches.findMany({ where: { is_active: true }, orderBy: { name: 'asc' } }), db.site_contact_infos.findMany({ where: { type: 'branch', is_active: true }, orderBy: [{ sort_order: 'asc' }, { id: 'asc' }] })]);
     const link = (value: string | null) => { const given = (value ?? '').trim(); return /^[a-z][a-z0-9+.-]*:\/\/[^\s/]/i.test(given) && URL.canParse(given) ? given : null; };
     return {
-      branches: branches.map(({ id, name, code, address, phone }) => ({ value: id, title: code ? `${name} (${code})` : name, address, phone, map_url: null })),
-      sites: sites.map((site) => ({
-        value: site.id, title: [...new Set([site.label, site.locality].map((part) => (part ?? '').trim()).filter(Boolean))].join(' — ') || 'موقع', address: site.value, phone: site.telephone, map_url: link(site.value_extra),
-      })),
+      branches: branches.map(({ id, name, code, address, phone }) => ({ value: id, name, title: code ? `${name} (${code})` : name, address, phone, map_url: null })),
+      sites: sites.map((site) => {
+        const title = [...new Set([site.label, site.locality].map((part) => (part ?? '').trim()).filter(Boolean))].join(' — ') || 'موقع';
+        return { value: site.id, name: title, title, address: site.value, phone: site.telephone, map_url: link(site.value_extra) };
+      }),
     };
   }
   /** What a client's own bill of quantities comes to, or null without one. */
