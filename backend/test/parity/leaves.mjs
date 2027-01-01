@@ -85,6 +85,20 @@ part('short', async (t) => {
   for (const [who, body] of [['chief', { ids: [905, 904, 99999] }], ['chief', { ids: [905] }], ['mona', { ids: [905] }]]) await step(t, who, 'POST', '/hr/short-leave-requests/bulk-approve', body, page);
 });
 
+const why = { rejection_reason: 'ضغط شغل' };
+part('rejecting', async (t) => {
+  const many = async (path, key, tries) => { for (const [who, ids, body = why] of tries) await step(t, who, 'POST', `/hr/${path}/bulk-reject`, { ...(ids && { [key]: ids }), ...body }, { referer: `/hr/${path}` }); };
+  await many('leaves', 'ids', [['chief'], ['chief', ['x']], ['lead', [602, 609, 605], {}], ['lead', [602, 609, 605]], ['chief', [604, 605, 608, 610, 611, 606, 99999]], ['chief', [605, 611], { rejection_reason: 'r'.repeat(1001) }], ['mona', [611]], ['worker', [611]]]);
+  await many('overtime', 'ids', [['chief'], ['lead', [701, 705, 703], {}], ['lead', [701, 705, 703]], ['chief', [702, 703, 704, 701, 99999]], ['mona', [706]]]);
+  await many('permission-requests', 'request_ids', [['chief'], ['mona', [801]], ['chief', [801, 802, 803, 99999]], ['chief', [804], { rejection_reason: 'r'.repeat(501) }], ['chief', [804], {}]]);
+  await many('short-leave-requests', 'ids', [['chief'], ['mona', [901]], ['chief', [901, 902, 904, 99999]], ['chief', [903], {}], ['chief', [905], { rejection_reason: 'r'.repeat(1001) }]]);
+});
+part('forteam', async (t) => {
+  both(`update users set permissions='["hr.leaves.view","hr.leaves.create"]' where name='lead'`);
+  for (const [who, id] of [['lead', 127], ['lead', 124], ['lead', 'x'], ['lead', 0], ['mona', 122], ['chief', 124], ['chief', 99999], ['watcher', 123]]) await view(t, who, `/hr/leaves/create?user_id=${id}`);
+  for (const [who, user] of [['lead', 127], ['lead', 124], ['mona', 122], ['chief', 126]]) await step(t, who, 'POST', '/hr/leaves', { user_id: user, leave_type_id: 101, start_date: '2027-08-02', end_date: '2027-08-03', reason: 'نيابة' }, list);
+});
+
 const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const png = ['صورة.png', FILES.png, 'image/png'];
 const WRONG = [['x.pdf', FILES.text, 'application/pdf'], ['x.html', FILES.html, 'text/html'], ['big.png', Buffer.concat([FILES.png, Buffer.alloc(6_000_000)]), 'image/png']];
 /** Laravel has a plain page for a file that is gone. NestJS shows the not-found screen of the system. */

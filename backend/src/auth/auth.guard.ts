@@ -39,6 +39,8 @@ const PORTAL: [string[], RegExp][] = [
 const OPENED = 'opened';
 /** The HR settings screen opens these pages, so managing the settings gives these permissions on them, and only on them. */
 export const OpenedByHrSettings = (...slugs: string[]) => SetMetadata(OPENED, slugs);
+/** On the settings of the HR module: to see and save them, and for the links they show. */
+export const HR_SETTINGS = ['settings.system.view', 'settings.system.edit', 'hr.departments.view', 'hr.designations.view', 'hr.shifts.view', 'hr.appreciations.view', 'hr.employees.edit', 'hr.salaries.view_all'];
 
 /** Reads the tokens Laravel issues (Sanctum), so one login works on both. Every route needs a permission: a route without one is refused. */
 @Injectable()
@@ -101,7 +103,8 @@ export class AuthGuard implements CanActivate {
     const needs = this.reflector.getAllAndOverride<Needs | undefined>(PERMISSION, targets);
     if (access === 'signed-in' && !needs) throw new Error(`${req.method} ${req.path} names no permission`);
     const opened = this.reflector.get<string[] | undefined>(OPENED, execution.getHandler());
-    if (opened && account?.user.can('hr.settings.manage')) account.user.open(opened);
+    // Of the modules' settings, only those of HR.
+    if (opened && (req.params.module ?? 'hr') === 'hr' && account?.user.can('hr.settings.manage')) account.user.open(opened);
     if (account?.user.hidesProfiles) this.keepOutOfProfiles(req);
     if (account?.user.isMoneyBlind && MONEY.test(req.path)) throw new Refused('', true);
     // Laravel answers these two rules differently: the second sends a form back with a message.

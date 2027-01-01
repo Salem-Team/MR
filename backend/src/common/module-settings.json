@@ -345,6 +345,17 @@
     ]
    },
    {
+    "group": "الموظفين والتنظيم",
+    "title": "أنواع الجزاءات",
+    "description": "أنواع الجزاءات وخصمها الافتراضي",
+    "icon": "tabler-alert-triangle",
+    "href": "/hr/settings?category=organization&section=penaltyTypes",
+    "can": [
+     "hr.penalties.view",
+     "hr.penalties.manage"
+    ]
+   },
+   {
     "group": "الإجازات",
     "title": "أنواع الإجازات",
     "description": "أيام كل نوع في السنة، والأجر وطلب الإثبات",
@@ -603,6 +614,28 @@
     "can": [
      "finance.dashboard.view",
      "finance.bank_accounts.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "مراكز التكلفة",
+    "description": "المراكز وقوايم البيان الفرعي ونوع الصرف وجهة الصرف",
+    "icon": "tabler-sitemap",
+    "href": "/finance/cost-centers",
+    "can": [
+     "finance.dashboard.view",
+     "finance.cost_centers.view"
+    ]
+   },
+   {
+    "group": "التنظيم",
+    "title": "الفترات المالية",
+    "description": "فتح وإقفال الفترات والسنوات المالية",
+    "icon": "tabler-calendar-stats",
+    "href": "/finance/fiscal-periods",
+    "can": [
+     "finance.dashboard.view",
+     "finance.fiscal_periods.view"
     ]
    }
   ],

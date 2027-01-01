@@ -5,7 +5,7 @@ import { both, part, sameRows, visits } from './steps.mjs';
 import { betterThanLaravel, idOf, NEST_DB, signIn, sql } from './visitors.mjs';
 
 const { people, enter, view, step } = visits({
-  hidden: [/^\.body\.props\.(attendances|requests)\.data\.\d+\.\w+(\.\w+)?$/, /^\.body\.props\.attendance\.\w+(\.\w+)?$/, /^\.body\.props\.users\.\d+\.\w+$/, /^\.body\.props\.shift\.\w+$/, /^\.body\.props\.shifts\.data\.\d+\.deleted_at$/, /^\.body\.props\.sites\.\d+\.deleted_at$/],
+  hidden: [/^\.body\.props\.(attendances|requests)\.data\.\d+\.\w+(\.\w+)?$/, /^\.body\.props\.attendance\.\w+(\.\w+)?$/, /^\.body\.props\.users\.\d+\.\w+$/, /^\.body\.props\.shift\.\w+$/, /^\.body\.props\.shifts\.data\.\d+\.deleted_at$/, /^\.body\.props\.sites\.\d+\.deleted_at$/, /^\.body\.props\.data\.(shifts|workSites\.sites)\.\d+\.deleted_at$/],
   // Laravel's own reader of this column always answers 0.
   other: [/\.overtime_minutes: \d+ <> 0$/, /^\.cache: "no-cache, private" <> "max-age=0/],
 });
@@ -87,7 +87,32 @@ part('shifts', async (t) => {
   for (const id of [101, 103, 105, made, made]) await step(t, 'chief', 'DELETE', `/hr/work-sites/${id}`, undefined, sites);
 });
 
+part('places', async (t) => {
+  const sites = { referer: '/hr/work-sites' }; const site = { name: 'من لينك', radius: 100 };
+  for (const [n, map_url] of ['30.0444, 31.2357', '30.0444، 31.2357', 'https://www.google.com/maps/place/X/@1.5,2.5,17z/data=!3d30.04!4d31.23', 'https://maps.google.com/?q=30.1,%2031.2', 'https://www.google.com/maps/search/30.0444,+31.2357', 'https://www.google.com/maps/@30.5,31.5,12z', 'https://evil.test/x', 'http://maps.app.goo.gl/abc', '95.5, 31', 'x'.repeat(2001), ' '].entries()) await step(t, 'chief', 'POST', '/hr/work-sites', { ...site, name: `من لينك ${n}`, map_url }, sites);
+  await step(t, 'chief', 'PUT', '/hr/work-sites/103', { name: 'موقع ج', lat: 30.07, lng: 31.25, radius: 200, map_url: '30.2, 31.3' }, sites);
+  const day = (who, body) => step(t, who, 'POST', '/hr/work-sites/daily', body, sites);
+  const one = { user_id: 123, work_site_id: 103, date: '2027-01-01' };
+  both("insert into daily_work_sites (tenant_id,user_id,work_site_id,date,created_at,updated_at) values (1,126,101,now()::date - 1,now(),now())");
+  const today = sql(NEST_DB, 'select now()::date'); const next = sql(NEST_DB, 'select now()::date + 3');
+  for (const [who, body] of [['chief', {}], ['chief', { ...one, work_site_id: 'x', date: 'x' }], ['chief', { user_id: 99999, work_site_id: 104, date: '2026-01-01' }], ['chief', { ...one, date: '1-1-2027' }], ['mona', { ...one, date: today }], ['hrsettings', { ...one, date: today }], ['chief', { ...one, date: today }], ['chief', { ...one, date: today, work_site_id: 102 }], ['chief', { ...one, date: next }], ['chief', { ...one, user_id: 124, date: today }]]) { await day(who, body); both("select setval('daily_work_sites_id_seq', (select max(id) from daily_work_sites))"); }
+  for (const who of ['mona', 'watcher', 'lead', 'chief']) await view(t, who, '/hr/attendance');
+  // Only the site of the day counts that day.
+  for (const body of [{ location: '30.1, 31.3', lat: 30.1, lng: 31.3, accuracy: 5 }, { location: '30.06, 31.24', lat: 30.06, lng: 31.24, accuracy: 5 }]) await step(t, 'mona', 'POST', '/hr/attendance/check-in', body);
+  const made = idOf('daily_work_sites', `user_id=124`);
+  for (const id of [102, 103]) await step(t, 'chief', 'DELETE', `/hr/work-sites/${id}`, undefined, sites);
+  for (const [who, id] of [['mona', made], ['chief', made], ['chief', made]]) await step(t, who, 'DELETE', `/hr/work-sites/daily/${id}`, undefined, sites);
+  for (const locations of [[{ label: 'هنا', map_url: 'https://maps.google.com/?q=1,2' }], [{ label: 'هنا', map_url: 'x' }], [{ label: 'هنا', map_url: 'javascript:alert(1)' }], [{ label: 'هنا', map_url: null }]]) await step(t, 'chief', 'POST', '/hr/attendance', { user_id: 124, date: '2026-12-15', check_in: '09:00', check_out: '17:00', work_from: 'office', locations }, { referer: '/hr/attendance/create', look: '/hr/attendance' });
+  const page = { referer: '/hr/attendance/correction-requests' };
+  for (const [who, body] of [['chief', {}], ['mona', { ids: [501] }], ['chief', { ids: [501, 502, 505, 99999], rejection_reason: 'غير مثبت' }], ['chief', { ids: [504] }], ['chief', { ids: [506], rejection_reason: 'r'.repeat(501) }]]) await step(t, who, 'POST', '/hr/attendance/correction-requests/bulk-reject', body, page);
+  // The settings of HR are one page, and a tab opens the lists.
+  for (const who of Object.keys(people)) for (const path of ['', '?category=organization&section=penaltyTypes', '?section=x', '?category=attendance']) await view(t, who, `/hr/settings${path}`);
+  for (const who of ['chief', 'hrsettings', 'hrdesk', 'worker']) for (const path of ['/system/settings/modules/hr', '/system/settings/modules/crm', '/finance/settings']) await view(t, who, path);
+  await step(t, 'hrsettings', 'PUT', '/system/settings/modules/hr', { _partial: true, late_grace_minutes: 7 }, { referer: '/hr/settings' }); await step(t, 'hrsettings', 'PUT', '/system/settings/modules/crm', { _partial: true }, { referer: '/hr/settings' });
+});
+
 sameRows({
+  daily: 'select user_id,work_site_id,date,tenant_id from daily_work_sites order by 1,3',
   attendances: "select user_id,date,to_char(check_in,'HH24:MI'),to_char(check_out,'HH24:MI'),case when date=now()::date then 0 else total_hours end,case when date=now()::date then 0 else overtime_minutes end,status,is_late,case when date=now()::date and user_id in (121,122) then 0 else late_minutes end,is_early_leave,case when date=now()::date then 0 else early_leave_minutes end,work_from,notes,check_in_ip,check_out_ip,check_in_location,check_out_location,check_in_lat,check_out_lng,locations::jsonb,tenant_id,deleted_at is null from attendances order by 1,2",
   logs: "select user_id,date,to_char(check_in_at,'HH24:MI'),check_out_at is null,check_in_lat,check_in_lng,check_in_accuracy,check_out_lat,check_out_lng,check_out_accuracy,work_from,notes from attendance_logs order by 1,2,3",
   timesheets: "select user_id,project_id,date,start_time,end_time is null,description,status,approved_at is null,approved_by,tenant_id,attendance_log_id from timesheets order by 1,3,4",

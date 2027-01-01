@@ -64,15 +64,24 @@ export class AttendanceService {
   /** Days older than the window in the HR settings are closed. */
   canChange = async ({ date }: Pick<Attendance, 'date'>) => (this.hr.now().getTime() - date.getTime()) / DAY <= Number(await setting('hr.attendance_edit_days'));
 
+  /** The site chosen for someone on one day. It takes the place of their own sites that day. */
+  private daySite = (tx: Tx, userId: bigint, date: Date) => tx.daily_work_sites.findFirst({ where: { user_id: userId, date, ...this.hr.company() }, include: { work_sites: true } });
+  async siteOf(userId: bigint, date: Date): Promise<string | null> {
+    const site = (await this.daySite(context().db, userId, date))?.work_sites;
+    return site && !site.deleted_at ? site.name : null;
+  }
+
   /** Nothing assigned means anywhere. */
-  private async sitesOf(tx: Tx, userId: bigint): Promise<WorkSite[]> {
+  private async sitesOf(tx: Tx, userId: bigint, date: Date): Promise<WorkSite[]> {
+    const chosen = await this.daySite(tx, userId, date);
+    if (chosen) return chosen.work_sites.deleted_at ? [] : [chosen.work_sites];
     const [user, extra] = await Promise.all([tx.users.findUniqueOrThrow({ where: { id: userId }, select: { work_site_id: true } }), tx.user_work_site.findMany({ where: { user_id: userId } })]);
     const ids = [user.work_site_id, ...extra.map((row) => row.work_site_id)].filter((id) => id !== null);
     return ids.length ? tx.work_sites.findMany({ where: { id: { in: ids }, deleted_at: null, ...this.hr.company() } }) : [];
   }
 
   private async mustBeAtWork({ lat, lng, accuracy }: Place) {
-    const sites = await this.sitesOf(context().db, currentUser().id);
+    const sites = await this.sitesOf(context().db, currentUser().id, this.hr.today());
     if (!sites.length) return;
     if (lat === null || lng === null) return refuse('لم يتم الحصول على إحداثيات موقعك. اسمح بالموقع ثم أعد المحاولة.');
     if (sites.some((site) => covers(site, lat, lng, accuracy))) return;
@@ -166,7 +175,7 @@ export class AttendanceService {
     if (minutes < 1 || !log.check_in_lat || !log.check_in_lng) return;
     const [lat, lng] = [Number(log.check_in_lat), Number(log.check_in_lng)];
     const user = await tx.users.findUniqueOrThrow({ where: { id: log.user_id }, select: { tenant_id: true } });
-    const own = await this.sitesOf(tx, log.user_id);
+    const own = await this.sitesOf(tx, log.user_id, log.date);
     const sites = own.length ? own : await tx.work_sites.findMany({ where: { tenant_id: user.tenant_id, deleted_at: null } });
     const [site] = sites.filter((s) => covers(s, lat, lng, log.check_in_accuracy ?? 0)).sort((a, b) => distance(a, lat, lng) - distance(b, lat, lng));
     if (!site?.project_id) return;

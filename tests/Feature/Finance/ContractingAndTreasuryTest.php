@@ -50,6 +50,8 @@ class ContractingAndTreasuryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // أول أيام السنة تجعل "أمس" في سنة بلا فترات مالية
+        $this->travelTo(now()->startOfYear()->addMonths(5)->addDays(14)->setTime(12, 0));
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
         $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class);
         Cache::forget('app_permission_slugs');

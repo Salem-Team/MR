@@ -21,7 +21,7 @@ import { budgetSpan } from '../finance/money-reports';
 import { fromOn, UNKNOWN } from '../finance/paper-form';
 import { SPENT } from '../finance/paper-postings.service';
 import { PapersService } from '../finance/papers.service';
-import { HrService, PENDING, refuse, Tx } from './hr.service';
+import { HrService, PENDING, refuse, REJECTED, Tx } from './hr.service';
 
 const HOME = '/hr/training';
 const MANAGE = 'hr.training.manage';
@@ -98,7 +98,7 @@ export class TrainingController {
     if (!can.manage && course.status !== 'open') throw new NotFound(NOT_FOUND_MESSAGE);
     const { training_nominations: nominations, expenses, departments } = this.prisma.db;
     const everyone = await nominations.findMany({ where: { training_course_id: course.id }, orderBy: { id: 'desc' } });
-    const people = await context().db.users.findMany({ where: { id: { in: everyone.flatMap((row) => [row.user_id, ...(row.nominated_by === null ? [] : [row.nominated_by])]) }, ...this.hr.company() }, select: { id: true, name: true, employee_code: true, manager_id: true, department_id: true } });
+    const people = await context().db.users.findMany({ where: { id: { in: everyone.flatMap((row) => [row.user_id, ...(row.nominated_by === null ? [] : [row.nominated_by])]) }, ...this.hr.company() }, select: { id: true, name: true, email: true, phone: true, employee_code: true, manager_id: true, department_id: true } });
     const person = (one: bigint | null) => people.find((row) => row.id === one);
     const rows = everyone.filter((row) => can.manage || row.user_id === user.id || row.nominated_by === user.id || person(row.user_id)?.manager_id === user.id);
     const [bills, units] = await Promise.all([
@@ -109,8 +109,8 @@ export class TrainingController {
         const employee = person(row.user_id);
         const bill = bills.find((one) => one.id === row.expense_id);
         return {
-          id: row.id, employee: employee?.name ?? null, employee_code: employee?.employee_code ?? null, department: units.find((unit) => unit.id === employee?.department_id)?.name ?? null, nominated_by: person(row.nominated_by)?.name ?? null, status: row.status,
-          rejection_reason: row.rejection_reason, expense_status: bill ? STATUSES[bill.status] ?? UNKNOWN : null, can_decide: can.manage && row.user_id !== user.id, can_withdraw: row.status === PENDING && row.nominated_by === user.id,
+          id: row.id, employee: employee?.name ?? null, employee_code: employee?.employee_code ?? null, email: employee?.email ?? null, phone: employee?.phone ?? null, department: units.find((unit) => unit.id === employee?.department_id)?.name ?? null, nominated_by: person(row.nominated_by)?.name ?? null, status: row.status,
+          rejection_reason: row.rejection_reason, expense_status: bill ? STATUSES[bill.status] ?? UNKNOWN : null, can_decide: can.manage && !user.isBarredFrom(row.user_id), can_withdraw: row.status === PENDING && row.nominated_by === user.id,
         };
       }),
       employees: course.status === 'open' ? await this.targets(everyone.filter((row) => [PENDING, 'approved'].includes(row.status)).map((row) => row.user_id)) : [], can,
@@ -198,7 +198,12 @@ export class TrainingController {
 
   @Post('nominations/bulk-approve')
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => this.prisma.db.training_nominations.findFirst({ where: { id } }), (row) => this.decide(row, this.approve, 'تم اعتماد الترشيح'));
+    return this.hr.answerEach((id) => this.prisma.db.training_nominations.findFirst({ where: { id } }), (row) => this.decide(row, this.approve, 'تم اعتماد الترشيح'));
+  }
+
+  @Post('nominations/bulk-reject')
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => this.prisma.db.training_nominations.findFirst({ where: { id } }), (row) => this.refuse(row), REJECTED);
   }
 
   @Post('nominations/:id/approve')
@@ -210,13 +215,16 @@ export class TrainingController {
   @Post('nominations/:id/reject')
   async rejectOne(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.findNomination(id);
+    return this.hr.told(() => this.refuse(row));
+  }
+  private async refuse(row: Nomination) {
     const { rejection_reason: reason } = await validForm({ rejection_reason: required(string(500)) });
-    return this.hr.told(() => this.decide(row, (work, held) => this.reject(work, held, text(reason)), 'تم رفض الترشيح'));
+    return this.decide(row, (work, held) => this.reject(work, held, text(reason)), 'تم رفض الترشيح');
   }
 
   private async decide(row: Nomination, answer: (work: Work, row: Nomination) => Promise<Partial<Nomination>>, done: string) {
     const user = currentUser();
-    if (row.user_id === user.id) throw new Refused('لا يمكنك البت في ترشيحك');
+    if (user.isBarredFrom(row.user_id)) throw new Refused('لا يمكنك البت في ترشيحك');
     await this.records.transaction(async (work) => {
       await this.hr.hold(work.tx, 'training_nominations', row.id);
       const held = await work.tx.training_nominations.findUnique({ where: { id: row.id } });

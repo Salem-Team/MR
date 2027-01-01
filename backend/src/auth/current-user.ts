@@ -94,6 +94,9 @@ export class CurrentUser {
     return this.role !== 'branch_manager' && this.roles.has('employee') && !this.hasRole('superadmin', 'admin', 'manager', 'branch_manager', 'staff', 'accountant');
   }
 
+  /** Nobody answers a request of their own, except a super admin. */
+  isBarredFrom = (ownerId: bigint | null) => ownerId === this.id && !this.isSuperAdmin;
+
   hasRole = (...slugs: string[]) => slugs.some((slug) => this.roles.has(slug));
 
   /** Where Laravel sends this user after signing in. */

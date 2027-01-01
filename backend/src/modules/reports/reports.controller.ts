@@ -36,7 +36,7 @@ const made = (column: string, range: Range | null) => (range ? sql`${raw(column)
 const equal = (column: string, id: bigint | null) => (id === null ? sql`true` : sql`${raw(column)} = ${id}`);
 /** The person behind `t.user_id` with the department. */
 const PERSON = sql`left join users u on u.id = t.user_id and u.deleted_at is null left join departments d on d.id = u.department_id and d.deleted_at is null left join designations g on g.id = u.designation_id and g.deleted_at is null`;
-interface Person { user_id: bigint; name: string | null; department_id: bigint | null; department: string | null }
+interface Person { user_id: bigint; name: string | null; department_id: bigint | null; department: string | null; email: string | null; phone: string | null; employee_code: string | null }
 
 /** The reports page and its reports of every module: App\Services\ComprehensiveReportService. */
 @Controller('reports')
@@ -104,8 +104,8 @@ export class ReportsController {
     const { start, end } = range ?? (period ? { start: askedDay('start_date') ?? month.start, end: askedDay('end_date') ?? month.end } : month);
     const months = ({ start: from, end: to }: Range) => sql`t.year * 12 + t.month between ${this.monthOf(from)} and ${this.monthOf(to)}`;
     const ofDepartment = equal('u.department_id', department);
-    const rows = await read<Person & { id: bigint; employee_code: string | null; designation: string | null; year: number; month: number; base_salary: Money; bonuses: Money; overtime: Money; deductions: Money; net_salary: Money }>(sql`
-      select t.id, t.user_id, t.year, t.month, t.base_salary, t.bonuses, t.overtime, t.deductions, t.net_salary, u.name, u.employee_code, u.department_id, d.name as department, g.name as designation from salaries t ${PERSON}
+    const rows = await read<Person & { id: bigint; designation: string | null; year: number; month: number; base_salary: Money; bonuses: Money; overtime: Money; deductions: Money; net_salary: Money }>(sql`
+      select t.id, t.user_id, t.year, t.month, t.base_salary, t.bonuses, t.overtime, t.deductions, t.net_salary, u.name, u.employee_code, u.email, u.phone, u.department_id, d.name as department, g.name as designation from salaries t ${PERSON}
       where ${this.live('t', false)} and ${ofDepartment} and ${period ? sql`t.fiscal_period_id = ${period}` : months({ start, end })} order by t.id`);
     const last = range || (period && askedDay('end_date')) ? end : this.lists.today();
     const six = [5, 4, 3, 2, 1, 0].map((back) => monthStart(last, -back));
@@ -120,7 +120,7 @@ export class ReportsController {
         total_employees: people(rows), total_gross: sum(rows.map(gross)), total_deductions: sum(rows.map((row) => row.deductions)), total_net: net(rows),
         by_department: lines(rows, (row) => row.department_id, (group, first) => ({ department_name: first.department ?? NONE, count: people(group), total_gross: sum(group.map(gross)), total_net: net(group) })),
         salaries: rows.map((row) => ({
-          id: row.id, employee_name: row.name ?? NONE, employee_code: row.employee_code ?? '-', department: row.department, designation: row.designation, gross_salary: gross(row), total_deductions: fixed(row.deductions), net_salary: fixed(row.net_salary),
+          id: row.id, employee_name: row.name ?? NONE, employee_code: row.employee_code ?? '-', email: row.email, phone: row.phone, department: row.department, designation: row.designation, gross_salary: gross(row), total_deductions: fixed(row.deductions), net_salary: fixed(row.net_salary),
           salary_month: `${row.year}-${String(row.month).padStart(2, '0')}`,
         })),
       },
@@ -137,14 +137,14 @@ export class ReportsController {
     const range = { start: askedDay('start_date') ?? month.start, end: askedDay('end_date') ?? month.end };
     const employee = askedNumber('employee_id');
     const rows = await read<Person & Record<'total' | 'present' | 'absent' | 'late' | 'on_leave', bigint>>(sql`
-      select t.user_id, u.name, u.department_id, d.name as department, count(*) as total, ${Prisma.join(['present', 'absent', 'late', 'on_leave'].map((status) => sql`count(*) filter (where t.status = ${status}) as ${raw(status)}`))} from attendances t ${PERSON}
-      where ${this.live('t')} and ${during('t.date', range)} and ${employee ? equal('t.user_id', employee) : equal('u.department_id', askedNumber('department_id'))} group by t.user_id, u.name, u.department_id, d.name order by min(t.id)`);
+      select t.user_id, u.name, u.employee_code, u.email, u.phone, u.department_id, d.name as department, count(*) as total, ${Prisma.join(['present', 'absent', 'late', 'on_leave'].map((status) => sql`count(*) filter (where t.status = ${status}) as ${raw(status)}`))} from attendances t ${PERSON}
+      where ${this.live('t')} and ${during('t.date', range)} and ${employee ? equal('t.user_id', employee) : equal('u.department_id', askedNumber('department_id'))} group by t.user_id, u.name, u.employee_code, u.email, u.phone, u.department_id, d.name order by min(t.id)`);
     const total = (name: 'total' | 'present' | 'absent' | 'late' | 'on_leave') => rows.reduce((count, row) => count + Number(row[name]), 0);
     return this.web.page('Reports/HR/AttendanceReport', {
       data: {
         start_date: range.start, end_date: range.end, total_records: total('total'),
         by_employee: rows.map((row) => ({
-          employee_id: row.user_id, employee_name: row.name ?? NONE, department: row.department, total_days: row.total, present: row.present, absent: row.absent, late: row.late, on_leave: row.on_leave, attendance_rate: round((Number(row.present) / Number(row.total)) * 100),
+          employee_id: row.user_id, employee_name: row.name ?? NONE, employee_code: row.employee_code ?? '-', email: row.email, phone: row.phone, department: row.department, total_days: row.total, present: row.present, absent: row.absent, late: row.late, on_leave: row.on_leave, attendance_rate: round((Number(row.present) / Number(row.total)) * 100),
         })),
         summary: { total_present: total('present'), total_absent: total('absent'), total_late: total('late'), total_on_leave: total('on_leave') },
       },
@@ -156,7 +156,7 @@ export class ReportsController {
   async leaves(@Res() _res: Response) {
     this.everyBranch();
     const rows = await read<Person & { id: bigint; leave_type_id: bigint | null; type: string | null; start_date: Date; end_date: Date; total_days: number; status: string }>(sql`
-      select t.id, t.user_id, t.leave_type_id, t.start_date, t.end_date, t.total_days::int as total_days, t.status, u.name, u.department_id, d.name as department, coalesce(l.name_ar, l.name) as type from leaves t ${PERSON}
+      select t.id, t.user_id, t.leave_type_id, t.start_date, t.end_date, t.total_days::int as total_days, t.status, u.name, u.employee_code, u.email, u.phone, u.department_id, d.name as department, coalesce(l.name_ar, l.name) as type from leaves t ${PERSON}
       left join leave_types l on l.id = t.leave_type_id and ${this.live('l', false)}
       where ${this.live('t')} and ${during('t.start_date', askedRange())} and ${equal('u.department_id', askedNumber('department_id'))} order by t.id`);
     const total = (group: typeof rows) => ({ count: people(group), total_days: sum(group.map((row) => row.total_days)) });
@@ -167,7 +167,7 @@ export class ReportsController {
         by_status: lines(rows, (row) => row.status, (group, first) => ({ status: first.status, count: people(group) })),
         by_department: lines(rows, (row) => row.department_id, (group, first) => ({ department_name: first.department ?? NONE, ...total(group) })),
         leaves: rows.map((row) => ({
-          id: row.id, employee_name: row.name ?? NONE, department: row.department, leave_type: row.type ?? NONE, start_date: dayText(row.start_date), end_date: dayText(row.end_date), total_days: row.total_days, status: row.status,
+          id: row.id, employee_name: row.name ?? NONE, employee_code: row.employee_code ?? '-', email: row.email, phone: row.phone, department: row.department, leave_type: row.type ?? NONE, start_date: dayText(row.start_date), end_date: dayText(row.end_date), total_days: row.total_days, status: row.status,
         })),
       },
       departments: await this.named('departments'), filters: this.filters('start_date', 'end_date', 'department_id'),
@@ -287,8 +287,8 @@ export class ReportsController {
   }
 
   private branch = () => currentUser().branchScope ?? askedNumber('branch_id');
-  private given = () => read<{ id: bigint; code: string; employee_id: bigint | null; employee: string | null; branch_id: bigint | null; of_branch: bigint | null; branch: string | null; amount: Money; total_expenses: Money; remaining: Money; status: string }>(sql`
-      select t.id, t.code, t.employee_id, t.branch_id, t.amount, t.total_expenses, t.status, case when t.status = 'settled' then 0 else t.remaining_amount end as remaining, u.name as employee, b.id as of_branch, b.name as branch
+  private given = () => read<{ id: bigint; code: string; employee_id: bigint | null; employee: string | null; employee_code: string | null; email: string | null; phone: string | null; branch_id: bigint | null; of_branch: bigint | null; branch: string | null; amount: Money; total_expenses: Money; remaining: Money; status: string }>(sql`
+      select t.id, t.code, t.employee_id, t.branch_id, t.amount, t.total_expenses, t.status, case when t.status = 'settled' then 0 else t.remaining_amount end as remaining, u.name as employee, u.employee_code, u.email, u.phone, b.id as of_branch, b.name as branch
       from custodies t left join users u on u.id = t.employee_id and u.deleted_at is null left join branches b on b.id = t.branch_id and ${this.live('b')}
       where ${this.live('t')} and ${made('t.created_at', askedRange())} and ${equal('u.branch_id', this.branch())} and ${equal('t.employee_id', askedNumber('employee_id'))} order by t.created_at desc, t.id desc`);
   /** Made once the answer is out; a notification brings it. */
@@ -318,7 +318,7 @@ export class ReportsController {
         by_branch: lines(rows, (row) => row.branch_id, (group, first) => ({ branch_id: first.of_branch, branch_name: first.branch ?? NONE, ...total(group) })),
         by_employee: lines(rows, (row) => row.employee_id, (group, first) => ({ employee_name: first.employee ?? NONE, ...total(group) })),
         custodies: rows.map((row) => ({
-          id: row.id, code: row.code, employee_name: row.employee, branch_id: row.of_branch, branch_name: row.branch, amount: fixed(row.amount), total_expenses: fixed(row.total_expenses), remaining_amount: fixed(row.remaining), status: row.status,
+          id: row.id, code: row.code, employee_name: row.employee, employee_code: row.employee_code ?? '-', email: row.email, phone: row.phone, branch_id: row.of_branch, branch_name: row.branch, amount: fixed(row.amount), total_expenses: fixed(row.total_expenses), remaining_amount: fixed(row.remaining), status: row.status,
           status_label: CUSTODY_STATUSES[row.status] ?? NONE,
         })),
       },

@@ -1,6 +1,6 @@
 # Moving the data to PostgreSQL
 
-State: the structure is ready and tested. **No production data has been moved.** `db:import-from-sqlite` reads SQLite and writes MySQL only, so a new import command is still needed.
+State: the structure and the copy are ready and tested on trial data: four trial databases went to MySQL 8.4 and back with every row the same. **No production data has been moved.**
 
 ## Rules
 
@@ -11,9 +11,10 @@ State: the structure is ready and tested. **No production data has been moved.**
 
 1. Take a MySQL backup and restore it to a separate server. All rehearsals use that copy.
 2. Create an empty PostgreSQL 16 database and run Laravel's migrations.
-3. Empty the rows the migrations seeded, then copy table by table in foreign key order.
-4. On the way: lowercase and trim user emails (stop if two become equal), turn `0000-00-00` dates into null, convert 0/1 to booleans.
-5. Set every sequence to the highest id.
+3. With `.env` still on MySQL: `COPY_TARGET_URL=postgresql://user:password@host/database php artisan db:copy-to-pgsql --force`, and `--source=` for another company's database. The PostgreSQL user must be a superuser, and PHP needs `pdo_pgsql`.
+   It reads MySQL in one snapshot and changes nothing there. It lowercases and trims emails (two that become equal stop it), turns `0000-00-00` into empty, and sets every counter to the highest id.
+4. It compares the rows, sums, filled cells and latest date of every column, and looks for rows whose parent is gone. Any difference undoes the whole copy and is printed.
+5. Nobody may work in the system from the start of the copy until the switch.
 6. Validate, then compare Laravel's reports on both databases.
 7. Repeat for the registry database.
 

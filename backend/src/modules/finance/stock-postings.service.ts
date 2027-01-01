@@ -74,10 +74,10 @@ export class StockPostings {
 
   /** Stock issued to a client is a cost of their project. */
   issue = (work: Work, movement: stock_movements, item: Item) => this.cost(work, [ISSUE, movement.id], movement.tenant_id, item, movement.quantity, movement.client_id, `صرف مخزون ${item.name}`, movement.project_id, movement.cost_center_id);
-  /** Material that came back takes its cost off again, from where the last issue had put it. */
+  /** Material that came back takes its cost off again, from where the last issue had put it. One for a project says nothing of a return that has none. */
   async issueReturn(work: Work, row: client_material_returns, item: Item, quantity: number, projectId: bigint | null) {
     const last = await work.tx.$queryRaw<{ cost_center_id: bigint | null }[]>`select m.cost_center_id from stock_movements m join inventory_items i on i.id = m.item_id
-      where m.tenant_id is not distinct from ${row.tenant_id} and m.type = 'out' and m.client_id = ${row.client_id} and i.deleted_at is null and i.name = ${item.name} and i.category is not distinct from ${item.category} and i.unit is not distinct from ${item.unit}
+      where m.tenant_id is not distinct from ${row.tenant_id} and m.type = 'out' and m.client_id = ${row.client_id} and m.project_id is null and i.deleted_at is null and i.name = ${item.name} and i.category is not distinct from ${item.category} and i.unit is not distinct from ${item.unit}
       and not exists (select 1 from stock_movements r where r.reference_type = 'stock_movement' and r.reference_id = m.id) order by m.id desc limit 1`;
     await this.cost(work, [ISSUE_RETURN, row.id], row.tenant_id, item, quantity, row.client_id, `مرتجع خامة ${item.name}`, projectId ?? row.project_id, last[0]?.cost_center_id ?? null);
   }

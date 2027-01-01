@@ -12,10 +12,6 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
-
 CREATE FUNCTION public.check_posted_entry() RETURNS trigger
     LANGUAGE plpgsql SET search_path TO public
     AS $$
@@ -36,6 +32,11 @@ begin
     end if;
     return null;
 end $$;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
 CREATE TABLE public.account_analyses (
     id bigint NOT NULL,
     tenant_id bigint,
@@ -1703,6 +1704,25 @@ CREATE SEQUENCE public.custody_renewals_id_seq
     CACHE 1;
 
 ALTER SEQUENCE public.custody_renewals_id_seq OWNED BY public.custody_renewals.id;
+
+CREATE TABLE public.daily_work_sites (
+    id bigint NOT NULL,
+    tenant_id bigint,
+    user_id bigint NOT NULL,
+    work_site_id bigint NOT NULL,
+    date date NOT NULL,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+CREATE SEQUENCE public.daily_work_sites_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.daily_work_sites_id_seq OWNED BY public.daily_work_sites.id;
 
 CREATE TABLE public.damage_records (
     id bigint NOT NULL,
@@ -4235,7 +4255,12 @@ CREATE TABLE public.salary_advance_postponements (
     year smallint NOT NULL,
     created_by bigint,
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    status character varying(10) DEFAULT 'approved'::character varying NOT NULL,
+    reason character varying(500),
+    rejection_reason character varying(500),
+    decided_by bigint,
+    decided_at timestamp(0) without time zone
 );
 
 CREATE SEQUENCE public.salary_advance_postponements_id_seq
@@ -4273,6 +4298,7 @@ CREATE TABLE public.salary_advance_requests (
     tenant_id bigint,
     payment_method character varying(30),
     bank_account_id bigint,
+    repayment_start_date date,
     CONSTRAINT salary_advance_requests_repayment_type_check CHECK (((repayment_type)::text = ANY ((ARRAY['single'::character varying, 'installments'::character varying])::text[]))),
     CONSTRAINT salary_advance_requests_status_check CHECK (((status)::text = ANY ((ARRAY['pending_hr_review'::character varying, 'pending_admin_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'disbursed'::character varying, 'repaid'::character varying])::text[])))
 );
@@ -5667,6 +5693,8 @@ ALTER TABLE ONLY public.custody_expenses ALTER COLUMN id SET DEFAULT nextval('pu
 
 ALTER TABLE ONLY public.custody_renewals ALTER COLUMN id SET DEFAULT nextval('public.custody_renewals_id_seq'::regclass);
 
+ALTER TABLE ONLY public.daily_work_sites ALTER COLUMN id SET DEFAULT nextval('public.daily_work_sites_id_seq'::regclass);
+
 ALTER TABLE ONLY public.damage_records ALTER COLUMN id SET DEFAULT nextval('public.damage_records_id_seq'::regclass);
 
 ALTER TABLE ONLY public.dashboard_daily_metrics ALTER COLUMN id SET DEFAULT nextval('public.dashboard_daily_metrics_id_seq'::regclass);
@@ -6215,6 +6243,9 @@ COPY public.custody_expenses (id, custody_id, amount, description, expense_date,
 \.
 
 COPY public.custody_renewals (id, custody_id, renewed_at, amount_added, renewed_by, notes, created_at, updated_at, tenant_id) FROM stdin;
+\.
+
+COPY public.daily_work_sites (id, tenant_id, user_id, work_site_id, date, created_at, updated_at) FROM stdin;
 \.
 
 COPY public.damage_records (id, tenant_id, item_id, warehouse_id, quantity, reason, notes, requires_approval, approved_at, approved_by, user_id, created_at, updated_at, project_id) FROM stdin;
@@ -6790,9 +6821,12 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 389	2026_12_30_300000_add_hr_insurance	1
 390	2026_12_30_400000_backfill_employee_codes	1
 391	2026_12_30_400000_normalize_journal_entry_dates	1
-392	2026_12_31_100000_allow_on_leave_and_terminated_user_status	1
-393	2026_12_31_200000_add_exchange_rate_to_finance_documents	1
-394	2027_01_01_100000_guard_posted_entries_and_index_child_rows	1
+392	2026_12_31_100000_add_advance_start_month_and_postpone_requests	1
+393	2026_12_31_100000_allow_on_leave_and_terminated_user_status	1
+394	2026_12_31_110000_create_daily_work_sites_table	1
+395	2026_12_31_200000_add_exchange_rate_to_finance_documents	1
+396	2026_12_31_210000_backfill_stock_movement_cost_centers	1
+397	2027_01_01_100000_guard_posted_entries_and_index_child_rows	1
 \.
 
 COPY public.module_settings (id, key, value, created_at, updated_at) FROM stdin;
@@ -9359,10 +9393,10 @@ COPY public.salaries (id, user_id, year, month, base_salary, bonuses, deductions
 COPY public.salary_adjustment_requests (id, tenant_id, user_id, created_by, type, amount, month, year, reason, status, manager_approved_by, manager_approved_at, approved_by, approved_at, rejection_reason, created_at, updated_at, group_id, original_month, original_year) FROM stdin;
 \.
 
-COPY public.salary_advance_postponements (id, salary_advance_request_id, month, year, created_by, created_at, updated_at) FROM stdin;
+COPY public.salary_advance_postponements (id, salary_advance_request_id, month, year, created_by, created_at, updated_at, status, reason, rejection_reason, decided_by, decided_at) FROM stdin;
 \.
 
-COPY public.salary_advance_requests (id, user_id, amount, reason, repayment_type, installment_months, monthly_deduction, expected_repayment_date, status, hr_notes, admin_notes, hr_reviewed_by, hr_reviewed_at, admin_reviewed_by, admin_reviewed_at, rejection_reason, disbursement_date, remaining_balance, attachment, created_at, updated_at, deleted_at, tenant_id, payment_method, bank_account_id) FROM stdin;
+COPY public.salary_advance_requests (id, user_id, amount, reason, repayment_type, installment_months, monthly_deduction, expected_repayment_date, status, hr_notes, admin_notes, hr_reviewed_by, hr_reviewed_at, admin_reviewed_by, admin_reviewed_at, rejection_reason, disbursement_date, remaining_balance, attachment, created_at, updated_at, deleted_at, tenant_id, payment_method, bank_account_id, repayment_start_date) FROM stdin;
 \.
 
 COPY public.sessions (id, user_id, ip_address, user_agent, payload, last_activity) FROM stdin;
@@ -9633,6 +9667,8 @@ SELECT pg_catalog.setval('public.custody_expenses_id_seq', 1, false);
 
 SELECT pg_catalog.setval('public.custody_renewals_id_seq', 1, false);
 
+SELECT pg_catalog.setval('public.daily_work_sites_id_seq', 1, false);
+
 SELECT pg_catalog.setval('public.damage_records_id_seq', 1, false);
 
 SELECT pg_catalog.setval('public.dashboard_daily_metrics_id_seq', 1, false);
@@ -9741,7 +9777,7 @@ SELECT pg_catalog.setval('public.liability_payments_id_seq', 1, false);
 
 SELECT pg_catalog.setval('public.medical_insurance_plans_id_seq', 1, false);
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 394, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 397, true);
 
 SELECT pg_catalog.setval('public.module_settings_id_seq', 1, false);
 
@@ -10171,6 +10207,12 @@ ALTER TABLE ONLY public.custody_expenses
 
 ALTER TABLE ONLY public.custody_renewals
     ADD CONSTRAINT custody_renewals_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.daily_work_sites
+    ADD CONSTRAINT daily_work_sites_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.daily_work_sites
+    ADD CONSTRAINT daily_work_sites_user_id_date_unique UNIQUE (user_id, date);
 
 ALTER TABLE ONLY public.damage_records
     ADD CONSTRAINT damage_records_pkey PRIMARY KEY (id);
@@ -10808,18 +10850,6 @@ ALTER TABLE ONLY public.workflow_stages
 ALTER TABLE ONLY public.workflow_stages
     ADD CONSTRAINT workflow_stages_tenant_id_key_unique UNIQUE (tenant_id, key);
 
-CREATE INDEX bank_instrument_movements_bank_instrument_id_child_index ON public.bank_instrument_movements USING btree (bank_instrument_id);
-CREATE INDEX bank_statement_lines_reconciliation_id_child_index ON public.bank_statement_lines USING btree (reconciliation_id);
-CREATE INDEX client_boq_items_client_boq_id_child_index ON public.client_boq_items USING btree (client_boq_id);
-CREATE INDEX client_material_returns_client_id_child_index ON public.client_material_returns USING btree (client_id);
-CREATE INDEX client_materials_client_id_child_index ON public.client_materials USING btree (client_id);
-CREATE INDEX contracts_project_id_child_index ON public.contracts USING btree (project_id);
-CREATE INDEX liability_payments_liability_id_child_index ON public.liability_payments USING btree (liability_id);
-CREATE INDEX penalties_user_id_child_index ON public.penalties USING btree (user_id);
-CREATE INDEX petty_cashes_project_id_child_index ON public.petty_cashes USING btree (project_id);
-CREATE INDEX project_boqs_project_id_child_index ON public.project_boqs USING btree (project_id);
-CREATE INDEX stock_count_lines_stock_count_id_child_index ON public.stock_count_lines USING btree (stock_count_id);
-CREATE INDEX supply_orders_client_id_child_index ON public.supply_orders USING btree (client_id);
 CREATE INDEX account_analyses_tenant_id_index ON public.account_analyses USING btree (tenant_id);
 
 CREATE INDEX account_balances_fiscal_period_id_account_id_index ON public.account_balances USING btree (fiscal_period_id, account_id);
@@ -10926,11 +10956,15 @@ CREATE INDEX bank_accounts_tenant_id_index ON public.bank_accounts USING btree (
 
 CREATE INDEX bank_instrument_movements_account_id_index ON public.bank_instrument_movements USING btree (account_id);
 
+CREATE INDEX bank_instrument_movements_bank_instrument_id_child_index ON public.bank_instrument_movements USING btree (bank_instrument_id);
+
 CREATE INDEX bank_instrument_movements_tenant_id_index ON public.bank_instrument_movements USING btree (tenant_id);
 
 CREATE INDEX bank_instruments_kind_status_index ON public.bank_instruments USING btree (kind, status);
 
 CREATE INDEX bank_instruments_tenant_id_index ON public.bank_instruments USING btree (tenant_id);
+
+CREATE INDEX bank_statement_lines_reconciliation_id_child_index ON public.bank_statement_lines USING btree (reconciliation_id);
 
 CREATE INDEX branches_is_active_created_at_index ON public.branches USING btree (is_active, created_at);
 
@@ -11004,6 +11038,8 @@ CREATE INDEX client_assignments_client_id_completed_at_index ON public.client_as
 
 CREATE INDEX client_assignments_user_id_completed_at_index ON public.client_assignments USING btree (user_id, completed_at);
 
+CREATE INDEX client_boq_items_client_boq_id_child_index ON public.client_boq_items USING btree (client_boq_id);
+
 CREATE INDEX client_documents_client_id_index ON public.client_documents USING btree (client_id);
 
 CREATE INDEX client_documents_file_type_index ON public.client_documents USING btree (file_type);
@@ -11042,9 +11078,13 @@ CREATE INDEX client_files_renewal_date_index ON public.client_files USING btree 
 
 CREATE INDEX client_files_tenant_id_index ON public.client_files USING btree (tenant_id);
 
+CREATE INDEX client_material_returns_client_id_child_index ON public.client_material_returns USING btree (client_id);
+
 CREATE INDEX client_material_returns_client_id_index ON public.client_material_returns USING btree (client_id);
 
 CREATE INDEX client_material_returns_tenant_id_index ON public.client_material_returns USING btree (tenant_id);
+
+CREATE INDEX client_materials_client_id_child_index ON public.client_materials USING btree (client_id);
 
 CREATE INDEX client_materials_warehouse_id_index ON public.client_materials USING btree (warehouse_id);
 
@@ -11075,6 +11115,8 @@ CREATE INDEX contract_payment_schedules_tenant_id_contract_id_index ON public.co
 CREATE INDEX contracts_client_id_index ON public.contracts USING btree (client_id);
 
 CREATE INDEX contracts_location_type_id_index ON public.contracts USING btree (location_type, location_id);
+
+CREATE INDEX contracts_project_id_child_index ON public.contracts USING btree (project_id);
 
 CREATE INDEX contracts_start_date_end_date_index ON public.contracts USING btree (start_date, end_date);
 
@@ -11141,6 +11183,8 @@ CREATE INDEX custody_renewals_custody_id_index ON public.custody_renewals USING 
 CREATE INDEX custody_renewals_renewed_at_index ON public.custody_renewals USING btree (renewed_at);
 
 CREATE INDEX custody_renewals_tenant_id_index ON public.custody_renewals USING btree (tenant_id);
+
+CREATE INDEX daily_work_sites_tenant_id_index ON public.daily_work_sites USING btree (tenant_id);
 
 CREATE INDEX damage_records_approved_at_index ON public.damage_records USING btree (approved_at);
 
@@ -11446,6 +11490,8 @@ CREATE INDEX liabilities_tenant_id_index ON public.liabilities USING btree (tena
 
 CREATE INDEX liabilities_type_index ON public.liabilities USING btree (type);
 
+CREATE INDEX liability_payments_liability_id_child_index ON public.liability_payments USING btree (liability_id);
+
 CREATE INDEX liability_payments_tenant_id_index ON public.liability_payments USING btree (tenant_id);
 
 CREATE INDEX medical_insurance_plans_tenant_id_index ON public.medical_insurance_plans USING btree (tenant_id);
@@ -11508,6 +11554,8 @@ CREATE INDEX payments_tenant_id_index ON public.payments USING btree (tenant_id)
 
 CREATE INDEX payroll_schema_tenant_id_index ON public.payroll_schema USING btree (tenant_id);
 
+CREATE INDEX penalties_user_id_child_index ON public.penalties USING btree (user_id);
+
 CREATE INDEX permission_requests_start_date_end_date_index ON public.permission_requests USING btree (start_date, end_date);
 
 CREATE INDEX permission_requests_tenant_id_index ON public.permission_requests USING btree (tenant_id);
@@ -11536,6 +11584,8 @@ CREATE INDEX petty_cashes_employee_name_status_index ON public.petty_cashes USIN
 
 CREATE INDEX petty_cashes_expense_date_status_index ON public.petty_cashes USING btree (expense_date, status);
 
+CREATE INDEX petty_cashes_project_id_child_index ON public.petty_cashes USING btree (project_id);
+
 CREATE INDEX petty_cashes_tenant_id_index ON public.petty_cashes USING btree (tenant_id);
 
 CREATE INDEX platform_brands_is_default_index ON public.platform_brands USING btree (is_default);
@@ -11563,6 +11613,8 @@ CREATE INDEX progress_claims_tenant_id_index ON public.progress_claims USING btr
 CREATE INDEX project_attachments_project_id_index ON public.project_attachments USING btree (project_id);
 
 CREATE INDEX project_attachments_tenant_id_index ON public.project_attachments USING btree (tenant_id);
+
+CREATE INDEX project_boqs_project_id_child_index ON public.project_boqs USING btree (project_id);
 
 CREATE INDEX project_boqs_tenant_id_index ON public.project_boqs USING btree (tenant_id);
 
@@ -11720,6 +11772,8 @@ CREATE INDEX short_leave_requests_tenant_id_index ON public.short_leave_requests
 
 CREATE INDEX short_leave_requests_user_id_date_index ON public.short_leave_requests USING btree (user_id, date);
 
+CREATE INDEX stock_count_lines_stock_count_id_child_index ON public.stock_count_lines USING btree (stock_count_id);
+
 CREATE INDEX stock_counts_tenant_id_index ON public.stock_counts USING btree (tenant_id);
 
 CREATE INDEX stock_movements_client_id_index ON public.stock_movements USING btree (client_id);
@@ -11755,6 +11809,8 @@ CREATE INDEX supplier_payments_tenant_id_index ON public.supplier_payments USING
 CREATE INDEX suppliers_kind_index ON public.suppliers USING btree (kind);
 
 CREATE INDEX suppliers_tenant_id_index ON public.suppliers USING btree (tenant_id);
+
+CREATE INDEX supply_orders_client_id_child_index ON public.supply_orders USING btree (client_id);
 
 CREATE INDEX tags_name_index ON public.tags USING btree (name);
 
@@ -11941,6 +11997,10 @@ CREATE INDEX warehouses_tenant_id_index ON public.warehouses USING btree (tenant
 CREATE INDEX work_sites_project_id_index ON public.work_sites USING btree (project_id);
 
 CREATE INDEX workflow_stages_client_id_index ON public.workflow_stages USING btree (client_id);
+
+CREATE CONSTRAINT TRIGGER posted_entry_is_balanced AFTER INSERT OR UPDATE OF status ON public.journal_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((new.status)::text = 'posted'::text)) EXECUTE FUNCTION public.check_posted_entry();
+
+CREATE CONSTRAINT TRIGGER posted_lines_are_balanced AFTER INSERT OR DELETE OR UPDATE OF debit_amount, credit_amount, journal_entry_id ON public.journal_entry_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_posted_entry();
 
 ALTER TABLE ONLY public.account_analyses
     ADD CONSTRAINT account_analyses_account_id_foreign FOREIGN KEY (account_id) REFERENCES public.chart_of_accounts(id) ON DELETE CASCADE;
@@ -12334,6 +12394,12 @@ ALTER TABLE ONLY public.custody_renewals
 
 ALTER TABLE ONLY public.custody_renewals
     ADD CONSTRAINT custody_renewals_tenant_id_foreign FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.daily_work_sites
+    ADD CONSTRAINT daily_work_sites_user_id_foreign FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.daily_work_sites
+    ADD CONSTRAINT daily_work_sites_work_site_id_foreign FOREIGN KEY (work_site_id) REFERENCES public.work_sites(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.damage_records
     ADD CONSTRAINT damage_records_approved_by_foreign FOREIGN KEY (approved_by) REFERENCES public.users(id) ON DELETE SET NULL;
@@ -12918,6 +12984,9 @@ ALTER TABLE ONLY public.salary_advance_postponements
     ADD CONSTRAINT salary_advance_postponements_created_by_foreign FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.salary_advance_postponements
+    ADD CONSTRAINT salary_advance_postponements_decided_by_foreign FOREIGN KEY (decided_by) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.salary_advance_postponements
     ADD CONSTRAINT salary_advance_postponements_salary_advance_request_id_foreign FOREIGN KEY (salary_advance_request_id) REFERENCES public.salary_advance_requests(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.salary_advance_requests
@@ -13249,5 +13318,3 @@ ALTER TABLE ONLY public.warehouses
 
 ALTER TABLE ONLY public.work_sites
     ADD CONSTRAINT work_sites_tenant_id_foreign FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-CREATE CONSTRAINT TRIGGER posted_entry_is_balanced AFTER INSERT OR UPDATE OF status ON public.journal_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((new.status)::text = 'posted'::text)) EXECUTE FUNCTION public.check_posted_entry();
-CREATE CONSTRAINT TRIGGER posted_lines_are_balanced AFTER INSERT OR DELETE OR UPDATE OF debit_amount, credit_amount, journal_entry_id ON public.journal_entry_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_posted_entry();

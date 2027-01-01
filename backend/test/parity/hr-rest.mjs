@@ -97,6 +97,7 @@ part('training', async (t) => {
   for (const [who, id, what, body = {}, page] of [['lead', 202, 'approve'], ['chief', 204, 'approve'], ['blind', 204, 'approve'], ['chief', 202, 'approve'], ['chief', 202, 'approve'], ['chief', 210, 'approve'], ['chief', 205, 'approve', {}, 202], ['chief', 208, 'approve', {}, 206], ['chief', 209, 'approve', {}, 207], ['chief', 203, 'approve'],
     ['chief', 201, 'reject'], ['chief', 201, 'reject', { rejection_reason: 'r'.repeat(501) }], ['chief', 201, 'reject', { rejection_reason: 'سبب' }], ['chief', 201, 'reject', { rejection_reason: 'سبب' }], ['chief', 206, 'reject', { rejection_reason: 'سبب' }, 203], ['chief', 205, 'reject', { rejection_reason: 'سبب' }, 202], ['chief', 99999, 'approve']]) await answer(who, id, what, body, page);
   for (const ids of [[], ['x'], [204, 208, 99999], [210, 209]]) await step(t, 'chief', 'POST', `${H}/training/nominations/bulk-approve`, { ids }, { referer: `${H}/training/201`, look: `${H}/training/201` });
+  for (const [who, body] of [['chief', {}], ['chief', { ids: [207, 209, 99999] }], ['chief', { ids: [207, 209, 99999], rejection_reason: 'سبب' }], ['lead', { ids: [207], rejection_reason: 'سبب' }]]) await step(t, who, 'POST', `${H}/training/nominations/bulk-reject`, body, { referer: `${H}/training/201`, look: `${H}/training/201` });
   for (const [who, id] of [['lead', 206], ['chief', 201], ['chief', 206], ['chief', 204], ['chief', 99999]]) await go(who, 'DELETE', `/training/${id}`);
 });
 part('hiring', async (t) => {

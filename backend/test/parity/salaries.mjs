@@ -81,6 +81,33 @@ part('advancing', async (t) => {
   for (const [who, body] of [['chief', {}], ['mona', { ids: [206] }], ['chief', { ids: [206, 203, 104, 204, 99999] }], ['chief', { ids: [206, 104] }]]) await step(t, who, 'POST', `${V}/bulk-approve`, body, { referer: V });
 });
 
+part('putoff', async (t) => {
+  const act = (who, id, what, body) => step(t, who, 'POST', `${V}/${id}/${what}`, body, { referer: `${V}/${id}`, look: `${V}/${id}` });
+  const last = (advance, month) => idOf('salary_advance_postponements', `salary_advance_request_id=${advance} and month=${month}`);
+  for (const [who, id, body] of [
+    ['watcher', 207, { month: 1, year: 2027 }], ['chief', 207, { month: 1, year: 2027 }], ['mona', 207, {}], ['mona', 207, { month: 13, year: 2019, reason: 'r'.repeat(501) }], ['mona', 207, { month: 1, year: 2030 }], ['mona', 201, { month: 1, year: 2027 }],
+    ['mona', 207, { month: 1, year: 2027, reason: 'ظروف' }], ['mona', 207, { month: 1, year: 2027 }], ['mona', 207, { month: 2, year: 2027 }], ['mona', 99999, { month: 2, year: 2027 }],
+  ]) await act(who, id, 'postpone-request', body);
+  const [one, two] = [last(207, 1), last(207, 2)];
+  for (const [who, id, what, body] of [
+    ['mona', 207, `${one}/approve`], ['chief', 208, `${one}/approve`], ['chief', 207, '99999/approve'], ['chief', 207, `${two}/reject`, { rejection_reason: 'r'.repeat(501) }], ['chief', 207, `${two}/reject`, { rejection_reason: 'محتاجين السداد' }], ['chief', 207, `${two}/reject`, {}],
+    ['chief', 207, `${one}/approve`], ['chief', 207, `${one}/approve`], ['chief', 207, `${one}/reject`],
+  ]) await act(who, id, `postponements/${what}`, body);
+  await act('mona', 207, 'postpone-request', { month: 2, year: 2027, reason: 'تاني' }); await act('chief', 207, `postponements/${two}/reject`, {});
+  await act('chief', 207, 'postpone', { month: 2, year: 2027 }); await step(t, 'chief', 'DELETE', `${V}/207/postpone`, { month: 1, year: 2027 }, { referer: `${V}/207` });
+  // Nobody answers their own, and repaying may start later than it is paid out.
+  both("update salary_advance_requests set user_id = 121 where id = 209; insert into salary_advance_postponements (salary_advance_request_id,month,year,status) values (209,1,2027,'pending')"); await act('chief', 209, `postponements/${last(209, 1)}/approve`); await act('chief', 203, 'reject-hr', { rejection_reason: 'x' });
+  for (const [who, body] of [['chief', {}], ['mona', { ids: [206] }], ['chief', { ids: [206, 202, 203, 204, 99999], rejection_reason: 'لا ميزانية' }], ['chief', { ids: [201] }]]) await step(t, who, 'POST', `${V}/bulk-reject`, body, { referer: V });
+  const ask = { amount: 900, reason: 'ظرف', payment_method: 'cash', repayment_type: 'installments', installment_months: 3 };
+  for (const more of [{ repayment_start: '2026-11' }, { repayment_start: 'x' }, { repayment_start: '2030-01' }, { repayment_start: '2027-03' }, { repayment_type: 'single', expected_repayment_date: '2027-05-01', repayment_start: '2027-03' }]) await step(t, 'mona', 'POST', V, { ...ask, ...more }, { referer: `${V}/create`, look: V });
+  both("update salary_advance_requests set status='disbursed', remaining_balance=900, monthly_deduction=300, disbursement_date='2027-01-01' where repayment_start_date is not null");
+  const later = idOf('salary_advance_requests', 'repayment_start_date is not null'); for (const who of ['mona', 'chief']) await view(t, who, `${V}/${later}`);
+  for (const month of [1, 2, 3, 4]) await step(t, 'chief', 'POST', `${S}/calculate-preview`, { user_id: 123, year: 2027, month }, { referer: `${S}/create`, mode: 'json', look: S });
+});
+part('refusing', async (t) => {
+  for (const [who, body] of [['chief', {}], ['lead', { ids: [208, 206] }], ['lead', { ids: [201, 210, 208], rejection_reason: 'لا' }], ['chief', { ids: [204, 208, 206, 201, 99999], rejection_reason: 'لا' }], ['mona', { ids: [204], rejection_reason: 'لا' }]]) await step(t, who, 'POST', `${A}/bulk-reject`, body, { referer: A });
+});
+
 part('asking', async (t) => {
   const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const ask = { amount: 1000, reason: 'ظرف', payment_method: 'cash', repayment_type: 'installments', installment_months: 3 };
   const send = (who, path, body, file, look = V) => step(t, who, 'POST', path, body, { referer: `${V}/create`, look, files: { attachment: file } });
@@ -102,8 +129,8 @@ part('asking', async (t) => {
 sameRows({
   salaries: 'select user_id,year,month,base_salary,bonuses,deductions,overtime,net_salary,status,payment_method,payment_date,bank_account_id,fiscal_period_id,notes,breakdown::jsonb,employer_insurance,processed_by,tenant_id from salaries order by 1,2,3',
   adjustments: "select id,user_id,type,amount,month,year,reason,status,group_id is null,original_month,original_year,created_by,approved_by,approved_at is null,rejection_reason,manager_approved_by,manager_approved_at is null,tenant_id from salary_adjustment_requests order by id",
-  advances: `select id,user_id,amount,status,monthly_deduction,disbursement_date,remaining_balance,payment_method,bank_account_id,hr_reviewed_by,hr_reviewed_at is null,hr_notes,admin_reviewed_by,admin_reviewed_at is null,admin_notes,rejection_reason,reason,repayment_type,installment_months,expected_repayment_date,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),deleted_at is null from salary_advance_requests order by id`,
-  postponements: 'select salary_advance_request_id,month,year,created_by from salary_advance_postponements order by 1,3,2', answers: 'select approvable_type,approvable_id,approval_level,action,approved_by,notes,rejection_reason from request_approvals order by 2,3',
+  advances: `select id,user_id,amount,status,monthly_deduction,disbursement_date,remaining_balance,payment_method,bank_account_id,hr_reviewed_by,hr_reviewed_at is null,hr_notes,admin_reviewed_by,admin_reviewed_at is null,admin_notes,rejection_reason,reason,repayment_type,installment_months,expected_repayment_date,repayment_start_date,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),deleted_at is null from salary_advance_requests order by id`,
+  postponements: 'select salary_advance_request_id,month,year,created_by,status,reason,rejection_reason,decided_by,decided_at is null from salary_advance_postponements order by 1,3,2', answers: 'select approvable_type,approvable_id,approval_level,action,approved_by,notes,rejection_reason from request_approvals order by 2,3',
   entries: "select e.entry_number,e.entry_date,e.description,e.narration,e.status,e.total_debit,e.total_credit,e.created_by,e.posted_by,e.reference_type,e.reference_id,e.entry_type,e.fiscal_period_id,e.branch_id,e.tenant_id,l.line_order,(select account_code from chart_of_accounts a where a.id=l.account_id),l.description,l.debit_amount,l.credit_amount,l.cost_center_id from journal_entries e join journal_entry_lines l on l.journal_entry_id=e.id order by e.id,l.line_order,l.id",
   accounts: 'select account_code,account_name,account_type,system_key,tenant_id,current_balance from chart_of_accounts order by 1', banks: 'select id,balance from bank_accounts order by id', vouchers: 'select type,number,source_type,source_id,tenant_id from vouchers order by 1,2',
   audit: "select model_type,model_id,action,user_id,description,old_values::jsonb,new_values::jsonb,count(*) from audit_logs where action not in ('login','logout') and model_type<>'web_request' and description is distinct from 'تغيير في المبالغ' group by 1,2,3,4,5,6,7", notifications: NOTIFICATIONS,

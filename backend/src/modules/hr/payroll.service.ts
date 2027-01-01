@@ -77,6 +77,15 @@ export function customPayroll(value: unknown): Partial<Config> | null {
 const graceOf = (config: Config) => (truthy(config.late_strict_mode) ? 0 : Math.max(0, Math.trunc(float(config.late_grace_minutes))));
 
 /** The month's pay worked out as PayrollCalculationService does, for reading only. */
+/** The advances with an instalment in this month: it is not put off, and repaying was not asked to start later than both it and the month of paying out. */
+export const dueIn = (year: number, month: number): Prisma.salary_advance_requestsWhereInput => {
+  const end = new Date(Date.UTC(year, month, 0));
+  return {
+    OR: [{ repayment_start_date: null }, { repayment_start_date: { lte: end }, OR: [{ disbursement_date: null }, { disbursement_date: { lte: end } }] }],
+    salary_advance_postponements: { none: { year, month, status: 'approved' } },
+  };
+};
+
 @Injectable()
 export class PayrollService {
   constructor(private readonly prisma: TenantPrisma, private readonly users: UsersService, private readonly activity: ActivityService, @Inject(ENV) private readonly env: Env) {}
@@ -255,7 +264,7 @@ export class PayrollService {
   /** Paid-out advances whose instalment was not postponed this month. Laravel leaves their company column empty, so the employee is the only filter. */
   private async advances(tx: Tx, userId: bigint, year: number, month: number) {
     const rows = await tx.salary_advance_requests.findMany({
-      where: { user_id: userId, deleted_at: null, status: 'disbursed', remaining_balance: { gt: 0 }, salary_advance_postponements: { none: { year, month } } },
+      where: { user_id: userId, deleted_at: null, status: 'disbursed', remaining_balance: { gt: 0 }, ...dueIn(year, month) },
     });
     return round(sum(rows.map((row) => Math.min(monthlyDeduction(row), float(row.remaining_balance)))));
   }

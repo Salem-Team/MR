@@ -19,17 +19,18 @@ const STATUS: Record<string, string> = { pending: 'قيد الانتظار', app
 type PaidMonth = Pick<Salary, 'year' | 'month' | 'status' | 'breakdown'>;
 export interface Instalment { month: number; year: number; amount: number; status: 'postponed' | 'paid' | 'due'; locked: boolean }
 
-/** The instalments of an advance from the month it was paid out. None are stored: past ones come from the salaries, the rest from the balance. */
-export function schedule(advance: Pick<Advance, 'status' | 'disbursement_date' | 'remaining_balance' | 'monthly_deduction' | 'repayment_type' | 'installment_months' | 'amount'>, postponed: number[], salaries: PaidMonth[], now: Date): Instalment[] {
+/** The instalments of an advance from the month it was paid out, or the later one it was asked to start in. None are stored: past ones come from the salaries, the rest from the balance. */
+export function schedule(advance: Pick<Advance, 'status' | 'disbursement_date' | 'repayment_start_date' | 'remaining_balance' | 'monthly_deduction' | 'repayment_type' | 'installment_months' | 'amount'>, postponed: number[], salaries: PaidMonth[], now: Date): Instalment[] {
   if (!['approved', 'disbursed', 'repaid'].includes(advance.status)) return [];
   const byMonth = new Map(salaries.map((s) => [monthIndex(s.year, s.month), s]));
   const current = monthIndex(now.getUTCFullYear(), now.getUTCMonth() + 1);
-  const from = advance.disbursement_date ?? now;
+  const of = (date: Date) => monthIndex(date.getUTCFullYear(), date.getUTCMonth() + 1);
+  const start = Math.max(of(advance.disbursement_date ?? now), advance.repayment_start_date ? of(advance.repayment_start_date) : 0);
   const monthly = monthlyDeduction(advance);
   let left = monthly > 0 ? float(advance.remaining_balance) : 0;
   const last = Math.max(0, ...postponed, ...salaries.filter((s) => s.status === 'paid').map((s) => monthIndex(s.year, s.month)));
   const rows: Instalment[] = [];
-  for (let i = monthIndex(from.getUTCFullYear(), from.getUTCMonth() + 1); i <= last || left > 0; i++) {
+  for (let i = start; i <= last || left > 0; i++) {
     const salary = byMonth.get(i);
     const locked = ['approved', 'paid'].includes(salary?.status ?? '');
     const deducted = locked ? advanceIn(salary!.breakdown) : 0;
@@ -83,7 +84,7 @@ export class StatementController {
       this.prisma.db.salaries.findMany({ where: mine, orderBy: [{ year: 'desc' }, { month: 'desc' }] }),
       this.prisma.db.salary_adjustment_requests.findMany({ where: mine, orderBy: [{ year: 'desc' }, { month: 'desc' }, { id: 'desc' }] }),
       // Laravel leaves the company column of advances empty, so the employee is the only filter.
-      context().db.salary_advance_requests.findMany({ where: { ...mine, deleted_at: null }, orderBy: { id: 'desc' }, include: { salary_advance_postponements: true } }),
+      context().db.salary_advance_requests.findMany({ where: { ...mine, deleted_at: null }, orderBy: { id: 'desc' }, include: { salary_advance_postponements: { where: { status: 'approved' } } } }),
     ]);
     const paid = new Map(salaries.filter((s) => s.status === 'paid').map((s) => [monthIndex(s.year, s.month), s]));
     const now = this.payroll.now();

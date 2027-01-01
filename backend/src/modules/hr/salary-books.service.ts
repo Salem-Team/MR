@@ -9,7 +9,7 @@ import { LedgerService, Line, Rejected } from '../finance/ledger.service';
 import { VoucherService } from '../finance/voucher.service';
 import { AttendanceService } from './attendance.service';
 import type { Tx } from './hr.service';
-import { ADVANCE_KEYS, advanceIn, linesOf, monthIndex, monthlyDeduction, PAID_BY_ATTENDANCE, PayrollService } from './payroll.service';
+import { ADVANCE_KEYS, advanceIn, dueIn, linesOf, monthIndex, monthlyDeduction, PAID_BY_ATTENDANCE, PayrollService } from './payroll.service';
 
 const SALARY = 'salary';
 const ADVANCE = 'salary_advance_request';
@@ -123,7 +123,7 @@ export class SalaryBooksService {
     const left = round(Math.min(advanceIn(salary.breakdown), Math.max(0, income - float(salary.net_salary))));
     if (left <= 0) return 0;
     await tx.$queryRaw`select id from salary_advance_requests where user_id = ${userId} and status = 'disbursed' order by id for update`;
-    const advances = await tx.salary_advance_requests.findMany({ where: { user_id: userId, deleted_at: null, status: 'disbursed', remaining_balance: { gt: 0 }, salary_advance_postponements: { none: { year, month } } }, orderBy: { id: 'asc' } });
+    const advances = await tx.salary_advance_requests.findMany({ where: { user_id: userId, deleted_at: null, status: 'disbursed', remaining_balance: { gt: 0 }, ...dueIn(year, month) }, orderBy: { id: 'asc' } });
     const balances = new Map(advances.map((advance) => [advance.id, float(advance.remaining_balance)]));
     let repaid = 0;
     for (const instalment of [true, false]) {
@@ -206,10 +206,10 @@ export class SalaryBooksService {
     });
   }
 
-  /** The instalments expected from the month of paying out. None is stored: paid ones come from the salaries, the rest from what is still owed. */
+  /** The instalments expected from the month of paying out, or the later one they were asked to start in. None is stored: paid ones come from the salaries, the rest from what is still owed. */
   async schedule(tx: Tx, advance: Advance) {
     if (!['approved', 'disbursed', 'repaid'].includes(advance.status)) return [];
-    const [postponements, salaries] = await Promise.all([tx.salary_advance_postponements.findMany({ where: { salary_advance_request_id: advance.id } }), this.prisma.within(tx).salaries.findMany({ where: { user_id: advance.user_id } })]);
+    const [postponements, salaries] = await Promise.all([tx.salary_advance_postponements.findMany({ where: { salary_advance_request_id: advance.id, status: 'approved' } }), this.prisma.within(tx).salaries.findMany({ where: { user_id: advance.user_id } })]);
     return instalments(advance, postponements, salaries, this.payroll.now());
   }
 }
@@ -217,7 +217,7 @@ export class SalaryBooksService {
 const insuranceIn = (salary: Pick<Salary, 'breakdown'>) => sum(linesOf(salary.breakdown).filter((i) => i.key === 'deduction_insurance').map((i) => i.value));
 
 type Month = Pick<Salary, 'year' | 'month' | 'status' | 'breakdown'>;
-export function instalments(advance: Pick<Advance, 'disbursement_date' | 'remaining_balance' | 'monthly_deduction' | 'repayment_type' | 'installment_months' | 'amount'>, postponements: { year: number; month: number }[], salaries: Month[], now: Date) {
+export function instalments(advance: Pick<Advance, 'disbursement_date' | 'repayment_start_date' | 'remaining_balance' | 'monthly_deduction' | 'repayment_type' | 'installment_months' | 'amount'>, postponements: { year: number; month: number }[], salaries: Month[], now: Date) {
   const of = (date: Date) => monthIndex(date.getUTCFullYear(), date.getUTCMonth() + 1);
   const postponed = new Set(postponements.map((p) => monthIndex(p.year, p.month)));
   const paidIn = new Map(salaries.map((s) => [monthIndex(s.year, s.month), s]));
@@ -225,7 +225,7 @@ export function instalments(advance: Pick<Advance, 'disbursement_date' | 'remain
   let left = monthly > 0 ? float(advance.remaining_balance) : 0;
   const last = Math.max(0, ...postponed, ...[...paidIn].filter(([, s]) => s.status === 'paid').map(([index]) => index));
   const rows = [];
-  for (let index = of(advance.disbursement_date ?? now); index <= last || left > 0; index++) {
+  for (let index = Math.max(of(advance.disbursement_date ?? now), advance.repayment_start_date ? of(advance.repayment_start_date) : 0); index <= last || left > 0; index++) {
     const salary = paidIn.get(index);
     const locked = LOCKED.includes(salary?.status ?? '');
     const deducted = locked ? sum(linesOf(salary!.breakdown).filter((i) => ADVANCE_KEYS.includes(i.key ?? '')).map((i) => i.value)) : 0;

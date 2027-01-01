@@ -18,7 +18,7 @@ import { idOf } from '../clients/checks';
 import { fromOn, mustBeAllowed } from '../finance/paper-form';
 import { asked, askedId } from '../inventory/lookups';
 import { attachment, Attachments } from './attachments.service';
-import { HrService, managerMayAct, OWN_REQUEST, PENDING, refuse } from './hr.service';
+import { HrService, managerMayAct, OWN_REQUEST, PENDING, refuse, REJECTED, ROSTER } from './hr.service';
 import { Asked, daysBetween, LeavesService } from './leaves.service';
 
 const PROOF = 'يجب إرفاق إثبات مرضي (روشتة أو تقرير طبي) مع هذا النوع من الإجازات';
@@ -66,15 +66,19 @@ export class LeavesController {
     });
   }
 
-  /** Whose leave it is: the caller's own, or anyone's for those who see all leaves. */
+  /** Whose leave it is: the caller's own, one of their team's, or anyone's for those who see all leaves. */
   private async requester(id: bigint | null) {
     const user = currentUser();
     const other = id !== null && id !== user.id;
-    if (other && !this.seesAll()) throw new Refused();
     const person = await this.hr.owner(other ? id : user.id);
+    if (other && !(this.seesAll() && (person || user.tenantId === null)) && person?.manager_id !== user.id) throw new Refused();
     if (!person) throw new NotFound(NOT_FOUND_MESSAGE);
     return person;
   }
+  /** Whom a leave can be asked for besides oneself. */
+  private team = () => context().db.users.findMany({
+    where: { status: 'active', deleted_at: null, id: { not: currentUser().id }, ...this.hr.company(), ...(this.seesAll() ? ROSTER : { manager_id: currentUser().id }) }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true, employee_code: true },
+  });
 
   private types = () => this.prisma.db.leave_types.findMany({ where: { is_active: true }, orderBy: byName, select: { id: true, name: true, name_ar: true, is_paid: true, color: true, requires_attachment: true } });
 
@@ -85,12 +89,12 @@ export class LeavesController {
     const id = askedId('attendance');
     const absence = id === null ? null : await this.prisma.db.attendances.findFirst({ where: { id } });
     if (id !== null && !absence) throw new NotFound(NOT_FOUND_MESSAGE);
-    const person = await this.requester(absence?.user_id ?? null);
-    const [leaveTypes, balances] = await Promise.all([
-      this.types(), context().db.leave_balances.findMany({ where: { user_id: person.id, year: this.hr.now().getUTCFullYear() }, orderBy: { leave_type_id: 'asc' }, include: { leave_types: { select: { id: true, name: true, name_ar: true } } } }),
+    const person = await this.requester(absence?.user_id ?? (askedId('user_id') || null));
+    const [leaveTypes, team, balances] = await Promise.all([
+      this.types(), this.team(), context().db.leave_balances.findMany({ where: { user_id: person.id, year: this.hr.now().getUTCFullYear() }, orderBy: { leave_type_id: 'asc' }, include: { leave_types: { select: { id: true, name: true, name_ar: true } } } }),
     ]);
     return this.web.page('HR/Leaves/Create', {
-      employee: person.id === currentUser().id ? null : { id: person.id, name: person.name }, date: absence && dayText(absence.date), leaveTypes, leaveBalance: balances.map(({ leave_types: type, ...row }) => ({ ...row, leave_type: type })),
+      employee: person.id === currentUser().id ? null : { id: person.id, name: person.name }, date: absence && dayText(absence.date), team, leaveTypes, leaveBalance: balances.map(({ leave_types: type, ...row }) => ({ ...row, leave_type: type })),
     });
   }
 
@@ -117,11 +121,19 @@ export class LeavesController {
 
   @Post('bulk-approve')
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => this.prisma.db.leaves.findFirst({ where: { id } }), async (leave) => {
+    return this.hr.answerEach((id) => this.prisma.db.leaves.findFirst({ where: { id } }), async (leave) => {
       if (managerMayAct(leave, await this.hr.owner(leave.user_id))) return this.passOn(leave.id);
       mustBeAllowed('hr.leaves.approve');
       return this.approve(leave.id);
     });
+  }
+  @Post('bulk-reject')
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => this.prisma.db.leaves.findFirst({ where: { id } }), async (leave) => {
+      if (managerMayAct(leave, await this.hr.owner(leave.user_id))) return this.turnDown(leave.id);
+      mustBeAllowed('hr.leaves.approve');
+      return this.refuse(leave.id);
+    }, REJECTED);
   }
 
   // Answers without a screen
@@ -325,27 +337,39 @@ export class LeavesController {
 
   @Post(':id/manager-reject')
   async managerReject(@Res() _res: Response, @Param('id') id: string) {
+    await this.turnDown(BigInt(id));
+    return this.web.back({ success: 'تم رفض الطلب' });
+  }
+
+  private async turnDown(id: bigint) {
     await this.leaves.find(id);
     const { rejection_reason: reason } = await validForm({ rejection_reason: nullable(string(500)) });
-    const leave = await this.mustBeManager(BigInt(id));
+    const leave = await this.mustBeManager(id);
     const now = this.hr.now();
     await this.prisma.db.leaves.update({ where: { id: leave.id }, data: { status: 'rejected', approved_by: currentUser().id, approved_at: now, rejection_reason: text(reason) || null, updated_at: now } });
     if (await this.hr.owner(leave.user_id)) await this.notifications.send([leave.user_id], { type: 'warning', title: 'تم رفض طلب الإجازة', message: 'رفض مديرك المباشر طلب الإجازة', path: this.path(leave.id), label: 'عرض' });
-    return this.web.back({ success: 'تم رفض الطلب' });
+    await this.tellManager(leave);
+  }
+
+  /** The direct manager hears of a rejection that somebody else made, once. */
+  private async tellManager(leave: Leave, told: bigint[] = []) {
+    const person = await this.hr.owner(leave.user_id);
+    const manager = person?.manager;
+    if (manager && manager.id !== currentUser().id && !told.includes(manager.id)) await this.notifications.send([manager.id], { type: 'warning', title: 'تم رفض طلب إجازة', message: `رُفض طلب إجازة ${person.name}`, path: this.path(leave.id), label: 'عرض' });
   }
 
   // ---- HR's answer ----
 
-  private async tell(leave: Leave, type: 'success' | 'warning', [own, ownText]: [string, string], [title, words]: [string, string]) {
+  private async tell(leave: Leave, type: 'success' | 'warning', [own, ownText]: [string, string], [title, words]: [string, string], except: bigint | null = null) {
     const person = await this.hr.owner(leave.user_id);
     const link = { type, path: this.path(leave.id), label: 'عرض الطلب' };
     if (person) await this.notifications.send([person.id], { ...link, title: own, message: ownText });
     // Only those who approve leaves: a colleague's reasons are not everyone's to read.
-    await this.notifications.sendToHolders('hr.leaves.approve', { ...link, title, message: `${person?.name ?? 'موظف'}${words}` }, null);
+    await this.notifications.sendToHolders('hr.leaves.approve', { ...link, title, message: `${person?.name ?? 'موظف'}${words}` }, except);
   }
 
   private async approve(id: bigint) {
-    if ((await this.leaves.find(id)).user_id === currentUser().id) throw new Refused(OWN_REQUEST);
+    if (currentUser().isBarredFrom((await this.leaves.find(id)).user_id)) throw new Refused(OWN_REQUEST);
     const { admin_notes: notes } = await validForm({ admin_notes: nullable(string(1000)) });
     const leave = await this.leaves.approve(id, text(notes) || null);
     const period = `من ${dayText(leave.start_date)} إلى ${dayText(leave.end_date)}`;
@@ -360,8 +384,12 @@ export class LeavesController {
 
   @Post(':id/reject') @RequirePermission('hr.leaves.approve')
   async reject(@Res() _res: Response, @Param('id') id: string) {
-    const { id: leaveId, user_id: owner } = await this.leaves.find(id);
-    if (owner === currentUser().id) throw new Refused(OWN_REQUEST);
+    await this.refuse(BigInt(id));
+    return this.web.back({ success: 'Leave request rejected' });
+  }
+
+  private async refuse(leaveId: bigint) {
+    if (currentUser().isBarredFrom((await this.leaves.find(leaveId)).user_id)) throw new Refused(OWN_REQUEST);
     const body = await validForm({ rejection_reason: nullable(string(1000)), admin_notes: nullable(string(1000)) });
     const reason = text(body.rejection_reason) || null;
     const now = this.hr.now();
@@ -369,7 +397,7 @@ export class LeavesController {
       await this.leaves.held(tx, leaveId, 'Only pending leaves can be rejected');
       return tx.leaves.update({ where: { id: leaveId }, data: { status: 'rejected', approved_by: currentUser().id, approved_at: now, rejection_reason: reason, admin_notes: text(body.admin_notes) || null, updated_at: now } });
     });
-    await this.tell(leave, 'warning', ['تم رفض طلب الإجازة', `تم رفض طلب إجازتك. ${reason ?? ''}`], ['تم رفض طلب إجازة', reason ? ` – ${reason}` : '']);
-    return this.web.back({ success: 'Leave request rejected' });
+    await this.tell(leave, 'warning', ['تم رفض طلب الإجازة', `تم رفض طلب إجازتك. ${reason ?? ''}`], ['تم رفض طلب إجازة', reason ? ` – ${reason}` : ''], currentUser().id);
+    await this.tellManager(leave, await this.notifications.holders('hr.leaves.approve'));
   }
 }

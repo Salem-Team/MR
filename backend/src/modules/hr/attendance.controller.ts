@@ -18,7 +18,8 @@ import { mustBeAllowed, wholeId } from '../finance/paper-form';
 import { asked, askedId, flagged } from '../inventory/lookups';
 import { AttendanceService, Place } from './attendance.service';
 import { timeText } from './employees.service';
-import { askedForm, HrService, PENDING, Person, refuse, Tx } from './hr.service';
+import { url } from '../clients/client-form.service';
+import { askedForm, HrService, PENDING, Person, refuse, REJECTED, Tx } from './hr.service';
 import { shiftRow } from './shifts.controller';
 
 const FILTERS = ['user_id', 'department_id', 'date_from', 'date_to', 'status', 'is_late'] as const;
@@ -69,7 +70,7 @@ export class AttendanceController {
     const time = (at: Date | null) => at && iso8601(this.env.timezone, at);
     const place = (degrees: Prisma.Decimal | null) => (degrees && Number(degrees)) || null;
     return this.web.page('HR/Attendance/Index', {
-      attendances: paginate(req, rows.map((row) => this.row(row, person)), total, perPage), users, filters: filtersOf(req, [...FILTERS]), canManageAll: all, selfAttendanceOnly: !all,
+      attendances: paginate(req, rows.map((row) => this.row(row, person)), total, perPage), users, filters: filtersOf(req, [...FILTERS]), canManageAll: all, selfAttendanceOnly: !all, todayWorkSite: await this.attendance.siteOf(user.id, this.hr.today()),
       todayStatus: { can_check_in: true, can_check_out: logs.some((log) => !log.check_out_at) },
       todayLogs: logs.map((log) => ({
         id: log.id, check_in_at: time(log.check_in_at), check_out_at: time(log.check_out_at),
@@ -327,7 +328,12 @@ export class AttendanceController {
 
   @Post('correction-requests/bulk-approve') @RequirePermission('hr.attendance.edit')
   approveCorrections(@Res() _res: Response) {
-    return this.hr.approveEach((id) => this.correction(id), (row) => this.approve(row.id));
+    return this.hr.answerEach((id) => this.correction(id), (row) => this.approve(row.id));
+  }
+
+  @Post('correction-requests/bulk-reject') @RequirePermission('hr.attendance.edit')
+  rejectCorrections(@Res() _res: Response) {
+    return this.hr.answerEach((id) => this.correction(id), (row) => this.reject(row.id), REJECTED);
   }
 
   @Post('correction-requests/:id/approve') @RequirePermission('hr.attendance.edit')
@@ -338,14 +344,17 @@ export class AttendanceController {
 
   @Post('correction-requests/:id/reject') @RequirePermission('hr.attendance.edit')
   async rejectCorrection(@Res() _res: Response, @Param('id') id: string) {
-    if (!(await this.correction(BigInt(id)))) throw new NotFound();
+    await this.reject(BigInt(id));
+    return this.web.back({ success: 'تم رفض طلب التصحيح.' });
+  }
+  private async reject(id: bigint) {
+    if (!(await this.correction(id))) throw new NotFound();
     const { rejection_reason: reason } = await validForm({ rejection_reason: required(string(500)) });
     const now = this.hr.now();
     await this.hr.transaction(async (tx) => {
-      await this.openCorrection(tx, BigInt(id));
-      await tx.attendance_requests.update({ where: { id: BigInt(id) }, data: { status: 'rejected', approved_by: currentUser().id, approved_at: now, rejection_reason: text(reason), updated_at: now } });
+      await this.openCorrection(tx, id);
+      await tx.attendance_requests.update({ where: { id }, data: { status: 'rejected', approved_by: currentUser().id, approved_at: now, rejection_reason: text(reason), updated_at: now } });
     });
-    return this.web.back({ success: 'تم رفض طلب التصحيح.' });
   }
 
   // ---- Rows written by HR ----
@@ -362,11 +371,11 @@ export class AttendanceController {
 
   private rules = (body: Record<string, unknown>): Record<string, Rule> => ({
     locations: nullable(list, maxItems(10)),
-    ...eachOf(body, 'locations', { label: () => required(string(255)), work_site_id: () => nullable(wholeId(exists('work_sites', { ...this.hr.company(), deleted_at: null }))) }),
+    ...eachOf(body, 'locations', { label: () => required(string(255)), work_site_id: () => nullable(wholeId(exists('work_sites', { ...this.hr.company(), deleted_at: null }))), map_url: () => nullable((value, label) => url(`صيغة ${label} ليست رابطًا صحيحًا.`)(value, label), string(2000)) }),
     check_in: nullable(clockTime(true)), check_out: nullable(clockTime(true), laterThan(body.check_in)), work_from: nullable(oneOf(...WORK_FROM)), notes: nullable(string(500)), status: nullable(oneOf(...STATUSES)),
   });
-  private locations = (sent: unknown): Prisma.InputJsonArray => Object.values((sent ?? {}) as Record<string, { label: unknown; work_site_id?: unknown }>)
-    .map(({ label, work_site_id: site }) => ({ label: text(label), ...(site === undefined ? {} : { work_site_id: site === null ? null : (site as string | number) }) }));
+  private locations = (sent: unknown): Prisma.InputJsonArray => Object.values((sent ?? {}) as Record<string, { label: unknown; work_site_id?: unknown; map_url?: unknown }>)
+    .map(({ label, work_site_id: site, map_url: map }) => ({ label: text(label), ...(site === undefined ? {} : { work_site_id: site === null ? null : (site as string | number) }), ...(map === undefined ? {} : { map_url: text(map) || null }) }));
 
   /** One row a day for each person: the day's row is changed when there is one. */
   private async write(tx: Tx, userId: bigint, on: Date, values: Omit<Prisma.attendancesUncheckedCreateInput, 'user_id' | 'date'>) {

@@ -14,7 +14,7 @@ import { fromOn } from '../finance/paper-form';
 import { asked, askedId, minutes } from '../inventory/lookups';
 import { attachment, Attachments, endingOf } from './attachments.service';
 import { timeText } from './employees.service';
-import { askedForm, fromToday, HrService, PENDING, Person, refuse } from './hr.service';
+import { askedForm, fromToday, HrService, PENDING, Person, refuse, REJECTED } from './hr.service';
 
 export const TYPES: Record<string, string> = {
   early_leave: 'إذن انصراف مبكر', late_arrival: 'إذن تأخير', work_from_home: 'العمل من المنزل', overtime: 'ساعات إضافية', meeting_permission: 'إذن اجتماع', training: 'تدريب', personal: 'شخصي', medical: 'طبي', other: 'أخرى',
@@ -58,7 +58,7 @@ export class PermissionRequestsController {
     const [rows, counts, employees] = await Promise.all([
       requests.findMany({ where, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], skip: (pageOf(req) - 1) * perPage, take: perPage }), requests.groupBy({ by: ['status'], where: mine, _count: true }), all ? this.hr.choices('active') : [],
     ]);
-    const people = await this.hr.people(rows.flatMap((row) => [row.user_id, row.approved_by]));
+    const people = await this.hr.people(rows.flatMap((row) => [row.user_id, row.approved_by]), false, true);
     const count = (status: string) => counts.find((c) => c.status === status)?._count ?? 0;
     return this.web.page('HR/PermissionRequests/Index', {
       requests: paginate(req, rows.map((row) => this.row(row, people)), total, perPage), stats: { total: counts.reduce((sum, c) => sum + c._count, 0), pending: count(PENDING), approved: count('approved'), rejected: count('rejected') },
@@ -191,11 +191,17 @@ export class PermissionRequestsController {
     if (!count) refuse(refusal);
   }
   private approve = (id: bigint) => this.answer(id, 'approved', 'لا يمكن الموافقة على هذا الطلب');
+  private reject = (id: bigint) => this.answer(id, 'rejected', 'لا يمكن رفض هذا الطلب');
 
   @Post('bulk-approve') @RequirePermission('hr.permission_requests.approve')
   async approveMany(@Res() _res: Response) {
     await validForm({ admin_notes: nullable(string(500)) });
-    return this.hr.approveEach((id) => context().db.permission_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.approve(row.id), { key: 'request_ids' });
+    return this.hr.answerEach((id) => context().db.permission_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.approve(row.id), { key: 'request_ids' });
+  }
+
+  @Post('bulk-reject') @RequirePermission('hr.permission_requests.approve')
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => context().db.permission_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.reject(row.id), { ...REJECTED, key: 'request_ids' });
   }
 
   @Post(':id/approve') @RequirePermission('hr.permission_requests.approve')
@@ -204,8 +210,8 @@ export class PermissionRequestsController {
   }
 
   @Post(':id/reject') @RequirePermission('hr.permission_requests.approve')
-  reject(@Res() _res: Response, @Param('id') id: string) {
-    return this.hr.told(async () => { await this.answer(BigInt(id), 'rejected', 'لا يمكن رفض هذا الطلب'); return 'تم رفض الطلب بنجاح'; });
+  rejectOne(@Res() _res: Response, @Param('id') id: string) {
+    return this.hr.told(async () => { await this.reject(BigInt(id)); return 'تم رفض الطلب بنجاح'; });
   }
 }
 

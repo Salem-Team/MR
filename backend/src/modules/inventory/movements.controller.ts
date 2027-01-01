@@ -35,13 +35,14 @@ export class MovementsController {
   @Get('movements') @RequirePermission(MAIN, 'warehouses.movements.view')
   index(@Res() _res: Response) {
     return this.web.page('Warehouses/Movements', {
-      movements: () => this.list(), warehouses: () => this.stock.activeWarehouses(), typeLabels: MOVEMENT_TYPES, clients: () => this.lookups.list('clients'),
-      filters: filtersOf(web().req, ['client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
+      movements: () => this.list(), warehouses: () => this.stock.activeWarehouses(), typeLabels: MOVEMENT_TYPES, clients: () => this.lookups.list('clients'), projects: async () => (await this.stock.projects()).map(({ id, name }) => ({ id, name })),
+      costCenters: () => context().db.cost_centers.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { name: 'asc' }, select: { id: true, code: true, name: true, project_id: true } }),
+      filters: filtersOf(web().req, ['project_id', 'cost_center_id', 'client_id', 'warehouse_id', 'item_id', 'type', 'from_date', 'to_date']),
     });
   }
   private found() {
     const where = [this.lookups.own('stock_movements')];
-    for (const [name, column] of [['warehouse_id', sql`warehouse_id`], ['client_id', sql`client_id`], ['item_id', sql`item_id`]] as const) if (asked(name)) where.push(sql`${column} = ${askedId(name)}`);
+    for (const [name, column] of [['warehouse_id', sql`warehouse_id`], ['client_id', sql`client_id`], ['project_id', sql`project_id`], ['cost_center_id', sql`cost_center_id`], ['item_id', sql`item_id`]] as const) if (asked(name)) where.push(sql`${column} = ${askedId(name)}`);
     if (asked('type')) where.push(sql`type = ${asked('type')}`);
     where.push(...onDays('movement_date', asked('from_date'), asked('to_date')));
     return all(...where);
@@ -51,26 +52,29 @@ export class MovementsController {
     const perPage = perPageOf(req, 20);
     const { rows, total } = await this.lookups.page<Movement>('stock_movements', this.found(), sql`movement_date desc, id desc`, perPage);
     const reversed = new Set((await context().db.stock_movements.findMany({ where: { ...this.stock.own(), reference_type: REVERSED, reference_id: { in: rows.map((row) => row.id) } }, select: { reference_id: true } })).map((row) => row.reference_id));
-    const [items, warehouse, other, user, client] = await Promise.all([
+    const [items, warehouse, other, user, client, project, center] = await Promise.all([
       context().db.inventory_items.findMany({ where: { id: { in: rows.map((row) => row.item_id) }, deleted_at: null }, select: { id: true, name: true, category: true } }),
       this.lookups.named('warehouses', rows.map((row) => row.warehouse_id), true), this.lookups.named('warehouses', rows.flatMap((row) => [row.from_warehouse_id, row.to_warehouse_id])),
-      this.lookups.named('users', rows.map((row) => row.user_id)), this.lookups.named('clients', rows.map((row) => row.client_id)),
+      this.lookups.named('users', rows.map((row) => row.user_id)), this.lookups.named('clients', rows.map((row) => row.client_id)), ...this.charged(rows),
     ]);
     return paginate(req, rows.map((row) => ({
-      id: row.id, number: row.number, client: client(row.client_id), type: row.type, type_label: MOVEMENT_TYPES[row.type] ?? row.type, quantity: row.quantity, previous_quantity: row.previous_quantity, new_quantity: row.new_quantity, movement_date: row.movement_date, notes: row.notes,
+      id: row.id, number: row.number, client: client(row.client_id), project: project(row.project_id)?.name ?? null, cost_center: center(row.cost_center_id)?.name ?? row.cost_center, type: row.type, type_label: MOVEMENT_TYPES[row.type] ?? row.type, quantity: row.quantity, previous_quantity: row.previous_quantity, new_quantity: row.new_quantity, movement_date: row.movement_date, notes: row.notes,
       can_reverse: row.reference_type === null && ['in', 'out', 'adjustment'].includes(row.type) && !reversed.has(row.id), item: items.find((item) => item.id === row.item_id) ?? null,
       warehouse: warehouse(row.warehouse_id), from_warehouse: other(row.from_warehouse_id), to_warehouse: other(row.to_warehouse_id), user: user(row.user_id),
     })), total, perPage);
   }
 
+  /** The names of the projects and cost centers that movements are charged to. */
+  private charged = (rows: Movement[]) => [this.lookups.named('projects', rows.map((row) => row.project_id)), this.lookups.named('cost_centers', rows.map((row) => row.cost_center_id))] as const;
+
   @Get('movements/export') @RequirePermission(MAIN, 'warehouses.movements.view')
   async export(@Res() _res: Response) {
     const rows = await context().db.$queryRaw<Movement[]>`select * from stock_movements where ${this.found()} and ${ids()} order by movement_date desc, id desc`;
-    const [items, warehouse, user, client] = await Promise.all([
-      this.lookups.named('inventory_items', rows.map((row) => row.item_id), true), this.lookups.named('warehouses', rows.map((row) => row.warehouse_id), true), this.lookups.named('users', rows.map((row) => row.user_id)), this.lookups.named('clients', rows.map((row) => row.client_id)),
+    const [items, warehouse, user, client, project, center] = await Promise.all([
+      this.lookups.named('inventory_items', rows.map((row) => row.item_id), true), this.lookups.named('warehouses', rows.map((row) => row.warehouse_id), true), this.lookups.named('users', rows.map((row) => row.user_id)), this.lookups.named('clients', rows.map((row) => row.client_id)), ...this.charged(rows),
     ]);
-    return this.sheets.export('stock-movements', 'حركة المخزون', ['الرقم', 'التاريخ', 'الصنف', 'المخزن', 'النوع', 'الكمية', 'العميل', 'المستخدم', 'ملاحظات', 'مركز التكلفة'], rows.map((row) => [
-      row.number, minutes(row.movement_date), items(row.item_id)?.name, warehouse(row.warehouse_id)?.name, MOVEMENT_TYPES[row.type] ?? row.type, row.quantity, client(row.client_id)?.name, user(row.user_id)?.name, row.notes, row.cost_center,
+    return this.sheets.export('stock-movements', 'حركة المخزون', ['الرقم', 'التاريخ', 'الصنف', 'المخزن', 'النوع', 'الكمية', 'العميل', 'المستخدم', 'ملاحظات', 'مركز التكلفة', 'المشروع'], rows.map((row) => [
+      row.number, minutes(row.movement_date), items(row.item_id)?.name, warehouse(row.warehouse_id)?.name, MOVEMENT_TYPES[row.type] ?? row.type, row.quantity, client(row.client_id)?.name, user(row.user_id)?.name, row.notes, center(row.cost_center_id)?.name ?? row.cost_center, project(row.project_id)?.name,
     ]));
   }
   @Get('movements/template') @RequirePermission(MAIN, 'warehouses.movements.create')
@@ -160,11 +164,12 @@ export class MovementsController {
     const warehouseId = idOf(body.warehouse_id) ?? item.warehouse_id;
     const clientId = idOf(body.client_id);
 
-    let projectId = (out && idOf(body.project_id)) || null;
+    let projectId = (body.type !== 'adjustment' && idOf(body.project_id)) || null;
     if (projectId) {
       const [project] = await this.stock.projects(sql`projects.id = ${projectId}`);
       if (!project) throw wrong('project_id', 'المشروع غير موجود أو لا تملك صلاحية الوصول إليه.');
-      if (project.client_id !== clientId) throw wrong('project_id', 'المشروع لا يخص العميل المختار.');
+      // Stock that comes in needs no client, but one that was sent must be the project's.
+      if ((out || clientId) && project.client_id !== clientId) throw wrong('project_id', 'المشروع لا يخص العميل المختار.');
     } else if (out) {
       // From a project's own warehouse to its own client: that project bears the cost.
       const own = await this.projectOfWarehouse(warehouseId);
@@ -196,6 +201,8 @@ export class MovementsController {
         const [had, old] = [Math.max(0, movement.previous_quantity), Number(item.purchase_price ?? 0)];
         await this.stock.save(tx, item, { purchase_price: round(old > 0 ? (had * old + quantity * price) / (had + quantity) : price) });
       } else await this.postings.adjustment(work, movement, item);
+      // After the entry: what a project receives is not a cost that came back to it.
+      if (projectId) await this.stock.mark(tx, movement, { project_id: projectId });
     } else {
       movement = await this.stock.adjust(tx, item, quantity, warehouseId, notes);
       await this.postings.adjustment(work, movement, item);

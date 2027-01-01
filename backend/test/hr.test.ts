@@ -9,6 +9,7 @@ import { isScreen } from '../src/legacy/gateway';
 import { customPayroll, monthIndex, monthlyDeduction } from '../src/modules/hr/payroll.service';
 import { performanceScore } from '../src/modules/hr/performance';
 import { salaryTotals, schedule } from '../src/modules/hr/statement.controller';
+import { placeOf } from '../src/modules/hr/work-sites.controller';
 
 const now = new Date('2026-12-31T10:00:00Z');
 const day = (text: string) => new Date(`${text}T00:00:00Z`);
@@ -96,7 +97,20 @@ test('a salary is shared between projects to the last piastre', () => {
 });
 
 test('instalments move a month on when one is postponed', () => {
-  const advance = { disbursement_date: new Date('2026-11-05'), remaining_balance: 700 as never, monthly_deduction: 300 as never, repayment_type: 'installments', installment_months: 4, amount: 1000 as never };
+  const advance = { disbursement_date: new Date('2026-11-05'), repayment_start_date: null as Date | null, remaining_balance: 700 as never, monthly_deduction: 300 as never, repayment_type: 'installments', installment_months: 4, amount: 1000 as never };
   const salaries = [{ year: 2026, month: 11, status: 'paid', breakdown: [{ key: 'deduction_advance', value: 300, type: 'deduction' }] }];
   assert.deepEqual(instalments(advance, [{ year: 2027, month: 1 }], salaries, new Date('2026-12-31')).map((r) => [r.month, r.amount, r.status]), [[11, 300, 'paid'], [12, 300, 'due'], [1, 0, 'postponed'], [2, 300, 'due'], [3, 100, 'due']]);
+  // Asked to start in February, whatever month it was paid out in.
+  assert.deepEqual(instalments({ ...advance, repayment_start_date: new Date('2027-02-01') }, [], [], new Date('2026-12-31')).map((r) => [r.month, r.amount]), [[2, 300], [3, 300], [4, 100]]);
+});
+
+test('a maps link gives the place it points to, and only Google is asked about a short one', async () => {
+  const never = (() => { throw new Error('asked'); }) as unknown as typeof fetch;
+  const to = (location: string) => (() => Promise.resolve(new Response(null, { status: 302, headers: { location } }))) as unknown as typeof fetch;
+  const cairo = { lat: 30.0444, lng: 31.2357 };
+  for (const link of ['30.0444, 31.2357', '30.0444، 31.2357', 'https://www.google.com/maps/@30.0444,31.2357,15z', 'https://maps.google.com/?q=30.0444,31.2357', 'https://www.google.com/maps/place/X/@1,2,3z/data=!3d30.0444!4d31.2357', 'https://www.google.com/maps/search/30.0444,+31.2357']) assert.deepEqual(await placeOf(link, never), cairo, link);
+  assert.deepEqual(await placeOf('https://maps.app.goo.gl/abc?g_st=1', to('https://www.google.com/maps/search/30.0444,+31.2357')), cairo);
+  // Another host, another scheme or a name put before the host is never asked.
+  for (const link of ['http://maps.app.goo.gl/abc', 'https://evil.test/maps.app.goo.gl', 'https://maps.app.goo.gl@10.0.0.1/x', 'https://maps.app.goo.gl.evil.test/x', 'https://goo.gl/other']) assert.equal(await placeOf(link, never), null, link);
+  assert.equal(await placeOf('https://maps.app.goo.gl/abc', to('http://127.0.0.1/')), null);
 });

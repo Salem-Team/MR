@@ -16,6 +16,7 @@ import { WebService } from '../../web/web.service';
 import { countTitle, isJobRole, syncRoles, titleChanged, titleRole } from '../roles/job-titles';
 import { brief, RolesService, Tx } from '../roles/roles.service';
 import { DOCUMENT_TYPES } from './employee-documents.controller';
+import { contactOf } from './hr.service';
 import { EmployeeForm, EmployeeFormReader } from './employee-form';
 import { clock, EmployeesService, timeText } from './employees.service';
 import { PayrollService } from './payroll.service';
@@ -288,7 +289,7 @@ export class EmployeesController {
     return rows.map((p) => {
       const adjustment = adjustments.find((a) => a.id === p.salary_adjustment_request_id);
       return {
-        id: p.id, user: { id: employee.id, name: employee.name, employee_code: employee.employee_code }, type: types.find((t) => t.id === p.penalty_type_id)?.name ?? null, date: dayText(p.penalty_date), reason: p.reason,
+        id: p.id, user: contactOf(employee), type: types.find((t) => t.id === p.penalty_type_id)?.name ?? null, date: dayText(p.penalty_date), reason: p.reason,
         created_by: people.find((u) => u.id === p.created_by)?.name ?? null, deduction: seesAmount && adjustment ? Number(adjustment.amount) : null, deduction_status: adjustment?.status ?? null,
         deduction_month: adjustment ? `${adjustment.month}/${adjustment.year}` : null,
       };

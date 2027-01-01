@@ -33,6 +33,7 @@ const SHEET = {
   asset_tag: 'كود الأصل', item: 'الصنف', warehouse: 'المخزن', serial_number: 'الرقم التسلسلي', condition: 'حالة الأصل', status: 'الوضع', assigned_to: 'المستلم (البريد أو الاسم)', location: 'الموقع', notes: 'ملاحظات',
 };
 /** Out of use: does not go back to the stock, and is not depreciated. */
+const ASSET = 'App\\Models\\Asset';
 const FINISHED = ['broken', 'retired'];
 const DEPRECIATION = 'App\\Models\\AssetDepreciation';
 const MOST = 999_999_999_999;
@@ -146,7 +147,8 @@ export class AssetsController {
         status: this.stateFor(text(body.status) || 'available', holder), assigned_to: holder, assigned_at: holder === null ? null : now, tenant_id: item.tenant_id, created_at: now, updated_at: now,
       } });
       await this.moved(tx, asset, null);
-      await this.stock.unit(tx, item, -1);
+      const movement = await onField('inventory_item_id', () => this.stock.take(tx, item, 1, null, `تسجيل أصل ${asset.asset_tag}`));
+      await this.stock.mark(tx, movement, { reference_type: ASSET, reference_id: asset.id });
     });
   }
 
@@ -247,8 +249,8 @@ export class AssetsController {
     const [to, notes] = [idOf(body.user_id), body.notes === undefined || body.notes === null ? null : text(body.notes)];
     let taken = false;
     await this.change(key, async ({ tx }, asset) => {
-      if (action === 'assigned' && asset.status === 'assigned' && asset.assigned_to) { taken = true; return; }
-      await this.save(tx, key, { assigned_to: to, assigned_at: to === null ? null : this.records.now(), status: to ? 'assigned' : 'available' });
+      if (action === 'assigned' && asset.assigned_to) { taken = true; return; }
+      await this.save(tx, key, { assigned_to: to, assigned_at: to === null ? null : this.records.now(), status: FINISHED.includes(asset.status) ? asset.status : to ? 'assigned' : 'available' });
       await this.log(tx, key, action, to ?? asset.assigned_to, notes);
     });
     return taken ? this.web.backWithErrors({ error: ['الأصل معين بالفعل لمستخدم آخر'] }) : this.web.back({ success });
@@ -260,13 +262,16 @@ export class AssetsController {
   @Post('assets/:id/transfer') @RequirePermission(VIEW, ASSIGN)
   transfer(@Param('id') id: string, @Res() _res: Response) { return this.hand(id, 'transferred', 'تم نقل الأصل بنجاح'); }
 
-  /** Making an asset took one unit off its stock item, and only deleting it brings that back. */
+  /** Making an asset took one unit off its stock item, and only deleting it brings that back, unless it is broken or retired. */
   @Delete('assets/:id') @RequirePermission(VIEW, DELETE)
   async destroy(@Param('id') id: string, @Res() _res: Response) {
     const { id: key } = await this.find(id);
     await this.change(key, async ({ tx }, asset) => {
       if (asset.deleted_at) throw new NotFound();
-      if (!FINISHED.includes(asset.status)) await this.stock.unit(tx, await this.stock.lock(tx, { id: asset.inventory_item_id } as Item), 1);
+      if (!FINISHED.includes(asset.status) && !['damaged', 'retired'].includes(asset.condition)) {
+        const movement = await this.stock.add(tx, await this.stock.lock(tx, { id: asset.inventory_item_id } as Item), 1, null, `حذف أصل ${asset.asset_tag}`);
+        await this.stock.mark(tx, movement, { reference_type: ASSET, reference_id: key });
+      }
       await this.save(tx, key, { deleted_at: this.records.now() });
     });
     return this.web.redirect(HOME, { success: 'تم حذف الأصل بنجاح' });

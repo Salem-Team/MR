@@ -10,7 +10,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { asked, askedId } from '../inventory/lookups';
 import { attachment, Attachments } from './attachments.service';
-import { fromToday, HrService, Person, refusalIn, refuse } from './hr.service';
+import { fromToday, HrService, Person, refusalIn, refuse, REJECTED } from './hr.service';
 
 const HOME = '/hr/short-leave-requests';
 const WAITS_HR = 'pending_hr_review';
@@ -159,7 +159,15 @@ export class ShortLeavesController {
 
   @Post('bulk-approve') @RequirePermission('hr.short_leave.approve')
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => context().db.short_leave_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row.id, row.status === WAITS_HR ? 'hr' : 'admin', 'approved'));
+    return this.hr.answerEach((id) => context().db.short_leave_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row.id, row.status === WAITS_HR ? 'hr' : 'admin', 'approved'));
+  }
+
+  @Post('bulk-reject') @RequirePermission('hr.short_leave.approve')
+  rejectMany(@Res() _res: Response) {
+    // The list names the reason as the other lists do.
+    const { req } = web();
+    req.body = { ...(req.body as object), reason: formBody().rejection_reason };
+    return this.hr.answerEach((id) => context().db.short_leave_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row.id, row.status === WAITS_HR ? 'hr' : 'admin', 'rejected'), REJECTED);
   }
 
   private async told(id: string, level: Level, action: 'approved' | 'rejected', message: string) {

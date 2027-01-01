@@ -1,27 +1,22 @@
 import { Controller, Get, Param, Put, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { RequirePermission } from '../../auth/auth.guard';
+import { HR_SETTINGS, OpenedByHrSettings, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
+import { ValidationError } from '../../common/errors';
 import { amount, called, Check, distinct, eachOf, every, flag, formBody, inPlainWords, integer, list, matches, maxItems, nullable, oneOf, plainForm, present, required, Rule, string, text, between, wrongFields } from '../../common/fields';
 import { truthy } from '../../common/numbers';
 import { PublicFiles } from '../../common/public-files';
-import { MODULES, setting, SettingField, SettingModule } from '../../common/settings';
+import { MODULES } from '../../common/settings';
 import { image, kinds, maxKilobytes, randomName, Upload } from '../../common/uploads';
 import { Screen } from '../../web/screen';
-import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
-import { fileUrl } from '../clients/documents';
 import { ClientRecords } from '../clients/records.service';
-import { StagesService } from '../clients/stages.service';
 import { saveSetting, settingsChanged } from '../crm/forms';
 import { ClientFilesService } from '../finance/client-files.service';
 import { flagged } from '../inventory/lookups';
 import { Contracts } from '../work/contracts.service';
 import { ProjectSettings, PROJECT_STAGES } from '../work/project-settings.service';
-
-type Field = Omit<SettingField, 'options'> & { name: string; options: Record<string, string> };
-const kindOf = (key: string) => (/^(0|[1-9]\d*)$/.test(key) ? Number(key) : key);
+import { Field, kindOf, ModulePages } from './module-pages.service';
 
 /** The settings of the system: one page for each module, how files are numbered, and the stages of projects. */
 @Controller('system/settings')
@@ -29,7 +24,7 @@ const kindOf = (key: string) => (/^(0|[1-9]\d*)$/.test(key) ? Number(key) : key)
 @RequirePermission('settings.system.edit')
 export class SystemSettingsController {
   constructor(
-    private readonly web: WebService, private readonly stages: StagesService, private readonly files: PublicFiles, private readonly records: ClientRecords, private readonly clientFiles: ClientFilesService,
+    private readonly web: WebService, private readonly modules: ModulePages, private readonly files: PublicFiles, private readonly records: ClientRecords, private readonly clientFiles: ClientFilesService,
     private readonly contracts: Contracts, private readonly projects: ProjectSettings,
   ) {}
 
@@ -40,38 +35,12 @@ export class SystemSettingsController {
     return this.web.page('SystemSettings/Index', { modules: Object.entries(MODULES).filter(([, module]) => !module.parent).map(([slug, { title, subtitle, icon, group }]) => ({ slug, title, subtitle, icon, group })) });
   }
 
-  private async module(slug: string): Promise<{ module: SettingModule; fields: Field[] }> {
-    const module = Object.hasOwn(MODULES, slug) ? MODULES[slug]! : null;
-    if (!module) throw new NotFound(NOT_FOUND_MESSAGE);
-    const stages = module.fields.some(({ options }) => options === 'workflow_stages') ? await this.stages.all(currentUser().tenantId) : {};
-    return { module, fields: module.fields.map((field) => ({
-      ...field, name: field.key.split('.').at(-1)!,
-      // The default stage stays a choice even when it was taken out of the journey.
-      options: field.options === 'workflow_stages' ? Object.fromEntries(Object.entries(stages).filter(([key, stage]) => (stage.active && stage.client_id === null) || key === field.default).map(([key, { name }]) => [key, name])) : field.options ?? {},
-    })) };
-  }
+  @Get('modules/:module') @RequirePermission('settings.system.view') @OpenedByHrSettings(...HR_SETTINGS)
+  show(@Res() _res: Response, @Param('module') slug: string) { return this.modules.page(slug); }
 
-  @Get('modules/:module') @RequirePermission('settings.system.view')
-  async show(@Res() _res: Response, @Param('module') slug: string) {
-    const { module, fields } = await this.module(slug);
-    const user = currentUser();
-    return this.web.page('SystemSettings/Module', {
-      module: { slug, title: module.title, subtitle: module.subtitle }, parent: module.parent ? { slug: module.parent, title: MODULES[module.parent]!.title } : null,
-      fields: await Promise.all(fields.map(async ({ key, name, label, section, help, type, options, min, max }) => {
-        const value = await setting(key);
-        return { name, label, section: section ?? null, help, type, options: Object.entries(options).map(([option, title]) => ({ value: kindOf(option), title })), min: min ?? null, max: max ?? null, value: type === 'image' ? (value ? fileUrl(text(value)) : null) : value };
-      })),
-      canEdit: this.canEdit(),
-      links: [
-        ...(module.links ?? []).filter(({ can }) => can.every((permission) => user.can(permission))).map(({ can: _can, ...link }) => link),
-        ...Object.entries(MODULES).filter(([, child]) => child.parent === slug).map(([child, { group, title, subtitle, icon }]) => ({ group: slug === 'crm' ? 'عروض الأسعار والمقايسة' : group, title, description: subtitle, icon, href: `/system/settings/modules/${child}` })),
-      ],
-    });
-  }
-
-  @Put('modules/:module')
+  @Put('modules/:module') @OpenedByHrSettings(...HR_SETTINGS)
   async update(@Res() _res: Response, @Param('module') slug: string) {
-    const all = (await this.module(slug)).fields;
+    const all = (await this.modules.module(slug)).fields;
     const body = formBody();
     // A tab sends its own fields only. What was not sent stays as it is.
     const fields = flagged(body._partial) ? all.filter(({ name }) => name in body) : all;

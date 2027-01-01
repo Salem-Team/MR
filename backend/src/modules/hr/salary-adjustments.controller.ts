@@ -14,7 +14,7 @@ import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { mustBeAllowed } from '../finance/paper-form';
-import { awaitsManager, HrService, hrMayAct, inRange, managerMayAct, OWN_REQUEST, PENDING, refuse, Tx, WAITS_FOR_MANAGER } from './hr.service';
+import { awaitsManager, contactOf, HrService, hrMayAct, inRange, managerMayAct, OWN_REQUEST, PENDING, refuse, REJECTED, Tx, WAITS_FOR_MANAGER } from './hr.service';
 import { monthIndex, PayrollService } from './payroll.service';
 import { LOCKED } from './salary-books.service';
 
@@ -47,9 +47,9 @@ export class SalaryAdjustmentsController {
       const person = owner(row.user_id);
       const sees = user.seesSalaryOf(row.user_id);
       return {
-        id: row.id, user: person && { id: person.id, name: person.name, employee_code: person.employee_code }, type: row.type, amount: Number(row.amount), month: row.month, year: row.year, reason: row.reason, status: row.status, awaits_manager: awaitsManager(row, person), rejection_reason: row.rejection_reason,
+        id: row.id, user: person && contactOf(person), type: row.type, amount: Number(row.amount), month: row.month, year: row.year, reason: row.reason, status: row.status, awaits_manager: awaitsManager(row, person), rejection_reason: row.rejection_reason,
         can_manager_act: managerMayAct(row, person), can_hr_act: approves && sees && hrMayAct(row, person), installment: row.group_id !== null, original: row.original_month ? `${row.original_month}/${row.original_year}` : null,
-        can_postpone: approves && row.type === 'deduction' && row.status !== 'rejected' && row.user_id !== user.id && sees && !isClosed(row),
+        can_postpone: approves && row.type === 'deduction' && row.status !== 'rejected' && !user.isBarredFrom(row.user_id) && sees && !isClosed(row),
       };
     }), total, 20), employees: employees.map(({ id, name, employee_code: code }) => ({ id, name, employee_code: code })), can: { create: user.can('hr.salary_adjustment.create') } });
   }
@@ -111,7 +111,7 @@ export class SalaryAdjustmentsController {
     tx.salary_adjustment_requests.updateMany({ where: { id: { in: rows.filter((row) => row.status === PENDING).map((row) => row.id) } }, data: { ...data, updated_at: this.hr.now() } });
   private async mustBeManager(row: Adjustment) { if (!managerMayAct(row, await this.hr.owner(row.user_id))) throw new Refused(); }
   private mustSeeSalary(row: Adjustment) {
-    if (row.user_id === currentUser().id) throw new Refused(OWN_REQUEST);
+    if (currentUser().isBarredFrom(row.user_id)) throw new Refused(OWN_REQUEST);
     if (!currentUser().seesAllSalaries) throw new Refused();
   }
   private async mustBeOpen(rows: Adjustment[]) {
@@ -151,11 +151,19 @@ export class SalaryAdjustmentsController {
 
   @Post('bulk-approve')
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => this.prisma.db.salary_adjustment_requests.findFirst({ where: { id } }), async (row) => {
+    return this.hr.answerEach((id) => this.prisma.db.salary_adjustment_requests.findFirst({ where: { id } }), async (row) => {
       if (managerMayAct(row, await this.hr.owner(row.user_id))) return this.passOn(row);
       mustBeAllowed(APPROVE);
       return this.approve(row);
     }, { group: (row) => row.group_id });
+  }
+  @Post('bulk-reject')
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => this.prisma.db.salary_adjustment_requests.findFirst({ where: { id } }), async (row) => {
+      if (managerMayAct(row, await this.hr.owner(row.user_id))) return this.turnDown(row);
+      mustBeAllowed(APPROVE);
+      return this.refuse(row);
+    }, { ...REJECTED, group: (row) => row.group_id });
   }
 
   @Post(':id/manager-approve')
@@ -165,11 +173,13 @@ export class SalaryAdjustmentsController {
 
   @Post(':id/manager-reject')
   async managerReject(@Res() _res: Response, @Param('id') id: string) {
-    const row = await this.find(BigInt(id));
+    await this.turnDown(await this.find(BigInt(id)));
+    return this.web.back({ success: 'تم رفض الطلب' });
+  }
+  private async turnDown(row: Adjustment) {
     const { rejection_reason: reason } = await plainForm({ rejection_reason: required(string(500)) });
     await this.mustBeManager(row);
     await this.reject(row, text(reason), 'تم رفض الطلب من المدير المباشر');
-    return this.web.back({ success: 'تم رفض الطلب' });
   }
 
   private async reject(row: Adjustment, reason: string, title: string) {
@@ -185,9 +195,13 @@ export class SalaryAdjustmentsController {
   @Post(':id/reject') @RequirePermission('hr.salary_adjustment.view', APPROVE)
   async rejectOne(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(BigInt(id));
+    return this.hr.told(async () => { await this.refuse(row); return 'تم رفض الطلب'; });
+  }
+  private async refuse(row: Adjustment) {
     this.mustSeeSalary(row);
     const { rejection_reason: reason } = await plainForm({ rejection_reason: required(string(500)) });
-    return this.hr.told(async () => { await this.mustBeOpen([row]); await this.reject(row, text(reason), 'تم رفض الطلب'); return 'تم رفض الطلب'; });
+    await this.mustBeOpen([row]);
+    await this.reject(row, text(reason), 'تم رفض الطلب');
   }
 
   /** Moves a deduction that was not taken yet to the first open month after its last part. */

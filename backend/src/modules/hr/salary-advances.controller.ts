@@ -3,7 +3,10 @@ import type { Prisma, salary_advance_requests as Advance } from '@prisma/client'
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
+import { dayText } from '../../common/dates';
+import { NOT_FOUND_MESSAGE } from '../../common/errors';
 import { amount, between, date, every, integer, nullable, oneOf, parseDay, plainForm, required, string, text, validForm } from '../../common/fields';
+import { NotificationsService } from '../../common/notifications.service';
 import { round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
@@ -14,7 +17,7 @@ import { ClientRecords, Work } from '../clients/records.service';
 import { LedgerService } from '../finance/ledger.service';
 import { asked, askedId } from '../inventory/lookups';
 import { attachment, Attachments } from './attachments.service';
-import { HrService, inRange, Person, refusalIn, refuse } from './hr.service';
+import { HrService, inRange, Person, refusalIn, refuse, REJECTED, Tx } from './hr.service';
 import { PayrollService } from './payroll.service';
 import { LOCKED, SalaryBooksService } from './salary-books.service';
 import { bankRule, method } from './salary-money';
@@ -24,6 +27,8 @@ const FOLDER = 'salary-advance-attachments';
 const APPROVE = 'hr.salary_advance.approve';
 const WAITS_HR = 'pending_hr_review';
 const WAITS_ADMIN = 'pending_admin_review';
+/** Paid out, or about to be. */
+const GIVEN = ['approved', 'disbursed'];
 const LATE = 'لا يمكن اعتماد الطلب في هذه المرحلة';
 type Level = 'hr' | 'admin';
 
@@ -32,14 +37,14 @@ type Level = 'hr' | 'admin';
 @Screen('signed-in')
 @RequirePermission('hr.salary_advance.view')
 export class SalaryAdvancesController {
-  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly payroll: PayrollService, private readonly books: SalaryBooksService, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly attachments: Attachments) {}
+  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly payroll: PayrollService, private readonly books: SalaryBooksService, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly attachments: Attachments, private readonly notifications: NotificationsService) {}
 
   private approves = () => currentUser().can(APPROVE);
   private seesAll = () => this.approves() || currentUser().can('hr.salary_advance.view_all');
   private own = (): Prisma.salary_advance_requestsWhereInput => ({ deleted_at: null, users_salary_advance_requests_user_idTousers: this.hr.company() });
   private row = ({ deleted_at: _, tenant_id: __, ...row }: Advance, person: (id: bigint | null) => Person | null) => {
     const named = (id: bigint | null) => { const found = person(id); return found && { id: found.id, name: found.name }; };
-    return { ...row, amount: row.amount.toFixed(2), monthly_deduction: row.monthly_deduction && row.monthly_deduction.toFixed(2), remaining_balance: row.remaining_balance.toFixed(2), user: person(row.user_id), hr_reviewer: named(row.hr_reviewed_by), admin_reviewer: named(row.admin_reviewed_by) };
+    return { ...row, amount: row.amount.toFixed(2), monthly_deduction: row.monthly_deduction && row.monthly_deduction.toFixed(2), remaining_balance: row.remaining_balance.toFixed(2), repayment_start_date: row.repayment_start_date && dayText(row.repayment_start_date), user: person(row.user_id), hr_reviewer: named(row.hr_reviewed_by), admin_reviewer: named(row.admin_reviewed_by) };
   };
   private people = (rows: Advance[]) => this.hr.people(rows.flatMap((row) => [row.user_id, row.hr_reviewed_by, row.admin_reviewed_by]));
 
@@ -83,19 +88,26 @@ export class SalaryAdvancesController {
     return row;
   }
 
+  /** The months repaying may start in: this one and those after it. */
+  private startMonths() {
+    const now = this.hr.today();
+    return Array.from({ length: 24 }, (_, i) => dayText(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1))).slice(0, 7));
+  }
+
   private async form() {
     const body = await validForm(async (sent) => {
       const installments = text(sent.repayment_type) === 'installments';
       const [needed, days] = [(is: boolean) => (is ? required : nullable), every(date, (value, label) => (parseDay(value)! > this.hr.today() ? null : `يجب أن يكون ${label} بعد التاريخ المرجعي.`))];
       return {
         amount: required(amount(1, 50_000)), reason: required(string(1000)), payment_method: method, bank_account_id: await bankRule(this.ledger, text(sent.payment_method)), repayment_type: required(oneOf('single', 'installments')),
-        installment_months: needed(installments)(every(integer, between(1, 12))), expected_repayment_date: needed(text(sent.repayment_type) === 'single')(days), attachment: attachment(2048, 'pdf', 'jpg', 'jpeg', 'png'),
+        installment_months: needed(installments)(every(integer, between(1, 12))), expected_repayment_date: needed(text(sent.repayment_type) === 'single')(days), repayment_start: nullable(oneOf(...this.startMonths())), attachment: attachment(2048, 'pdf', 'jpg', 'jpeg', 'png'),
       };
     }, { installment_months: 'installment months مطلوب في هذه الحالة.', expected_repayment_date: 'expected repayment date مطلوب في هذه الحالة.' });
     const months = Number(text(body.installment_months)) || null;
     return { file: body.attachment, values: {
       amount: text(body.amount), reason: text(body.reason), repayment_type: text(body.repayment_type), ...(body.payment_method !== undefined && { payment_method: text(body.payment_method) || null }), ...(body.bank_account_id !== undefined && { bank_account_id: idOf(body.bank_account_id) }),
       ...(body.installment_months !== undefined && { installment_months: months }), ...(body.expected_repayment_date !== undefined && { expected_repayment_date: parseDay(body.expected_repayment_date) }),
+      repayment_start_date: body.repayment_type === 'installments' && body.repayment_start ? parseDay(`${text(body.repayment_start)}-01`) : null,
       ...(body.repayment_type === 'installments' && months ? { monthly_deduction: round(Number(body.amount) / months) } : {}), updated_at: this.hr.now(),
     } };
   }
@@ -164,7 +176,8 @@ export class SalaryAdvancesController {
     const mine = row.user_id === currentUser().id;
     if (!this.seesAll() && !mine) throw new Refused();
     return this.web.page('HR/SalaryAdvanceRequests/Show', {
-      request: this.row(row, await this.people([row])), canApprove: this.approves(), schedule: await this.books.schedule(context().db, row), canPostpone: this.approves() && !mine && ['approved', 'disbursed'].includes(row.status),
+      request: this.row(row, await this.people([row])), canApprove: this.approves(), schedule: await this.books.schedule(context().db, row), canPostpone: this.approves() && !currentUser().isBarredFrom(row.user_id) && GIVEN.includes(row.status),
+      canRequestPostpone: mine && GIVEN.includes(row.status), postponeRequests: await context().db.salary_advance_postponements.findMany({ where: { salary_advance_request_id: row.id }, orderBy: [{ year: 'asc' }, { month: 'asc' }], select: { id: true, month: true, year: true, status: true, reason: true, rejection_reason: true } }),
     });
   }
 
@@ -178,13 +191,13 @@ export class SalaryAdvancesController {
     }
     return this.web.redirect(`${HOME}/${id}`, { success });
   }
-  private notMine(row: Advance, message = 'لا يمكنك اعتماد سلفتك') { if (row.user_id === currentUser().id) throw new Refused(message); }
+  private notMine(row: Advance, message = 'لا يمكنك اعتماد سلفتك') { if (currentUser().isBarredFrom(row.user_id)) throw new Refused(message); }
   private async held(work: Pick<Work, 'tx'>, id: bigint) { await this.hr.hold(work.tx, 'salary_advance_requests', id); return this.find(id, work.tx); }
 
   private async answer(row: Advance, level: Level, action: 'approved' | 'rejected') {
     const waiting = level === 'hr' ? WAITS_HR : WAITS_ADMIN;
     const late = action === 'approved' ? LATE : 'لا يمكن رفض الطلب في هذه المرحلة';
-    if (action === 'approved') this.notMine(row);
+    this.notMine(row, action === 'approved' ? undefined : 'لا يمكنك رفض سلفتك');
     if (row.status !== waiting) refuse(late);
     const noted = level === 'admin' ? 'admin_notes' : action === 'approved' ? 'notes' : 'hr_notes';
     const body = await validForm({ ...(action === 'rejected' ? { rejection_reason: nullable(string(1000)) } : {}), [noted]: nullable(string(1000)) });
@@ -202,7 +215,12 @@ export class SalaryAdvancesController {
 
   @Post('bulk-approve') @RequirePermission('hr.salary_advance.view', APPROVE)
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => context().db.salary_advance_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row, row.status === WAITS_HR ? 'hr' : 'admin', 'approved'));
+    return this.hr.answerEach((id) => context().db.salary_advance_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row, row.status === WAITS_HR ? 'hr' : 'admin', 'approved'));
+  }
+
+  @Post('bulk-reject') @RequirePermission('hr.salary_advance.view', APPROVE)
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => context().db.salary_advance_requests.findFirst({ where: { ...this.own(), id } }), (row) => this.answer(row, row.status === WAITS_HR ? 'hr' : 'admin', 'rejected'), REJECTED);
   }
 
   @Post(':id/approve-hr') @RequirePermission(APPROVE)
@@ -257,20 +275,84 @@ export class SalaryAdvancesController {
 
   private async move(id: bigint, postpone: boolean) {
     this.notMine(await this.find(id), 'لا يمكنك ترحيل أقساط سلفتك');
-    const body = await plainForm({ month: required(inRange(1, 12)), year: required(inRange(2020, 2100)) });
-    const [month, year] = [Number(text(body.month)), Number(text(body.year))];
+    const [month, year] = await this.month();
     return this.hr.told(() => this.hr.transaction(async (tx) => {
-      const advance = await this.held({ tx }, id);
-      if (!['approved', 'disbursed'].includes(advance.status)) refuse('لا توجد أقساط قابلة للترحيل');
-      const salary = await this.payroll.locked(tx, advance.user_id, year, month);
-      if (salary && LOCKED.includes(salary.status)) refuse('راتب هذا الشهر معتمد بالفعل');
-      const row = (await this.books.schedule(tx, advance)).find((r) => r.month === month && r.year === year);
-      if (row?.status !== (postpone ? 'due' : 'postponed')) refuse(postpone ? 'هذا الشهر ليس عليه قسط مستحق' : 'هذا الشهر غير مرحّل');
+      const { salary } = await this.instalment(tx, await this.held({ tx }, id), year, month, postpone ? 'due' : 'postponed');
       const now = this.hr.now();
-      if (postpone) await tx.salary_advance_postponements.create({ data: { salary_advance_request_id: id, month, year, created_by: currentUser().id, created_at: now, updated_at: now } });
-      else await tx.salary_advance_postponements.deleteMany({ where: { salary_advance_request_id: id, month, year } });
+      const key = { salary_advance_request_id: id, month, year };
+      const agreed = { status: 'approved', created_by: currentUser().id, rejection_reason: null, decided_by: currentUser().id, decided_at: now, updated_at: now };
+      if (postpone) await tx.salary_advance_postponements.upsert({ where: { salary_advance_request_id_year_month: key }, create: { ...key, ...agreed, created_at: now }, update: agreed });
+      else await tx.salary_advance_postponements.deleteMany({ where: key });
       await this.payroll.refresh(tx, salary, `${postpone ? 'ترحيل' : 'إلغاء ترحيل'} قسط السلفة رقم ${id}`);
       return postpone ? `تم ترحيل قسط ${month}/${year}` : `تم إلغاء ترحيل ${month}/${year}`;
     }));
+  }
+
+  private async month(): Promise<[number, number, string | null]> {
+    const body = await plainForm({ month: required(inRange(1, 12)), year: required(inRange(2020, 2100)), reason: nullable(string(500)) });
+    return [Number(text(body.month)), Number(text(body.year)), text(body.reason) || null];
+  }
+
+  /** The month's salary, held, once the advance has an instalment of this kind in it that can still change. */
+  private async instalment(tx: Tx, advance: Advance, year: number, month: number, wanted: 'due' | 'postponed') {
+    if (!GIVEN.includes(advance.status)) refuse('لا توجد أقساط قابلة للترحيل');
+    const salary = await this.payroll.locked(tx, advance.user_id, year, month);
+    if (salary && LOCKED.includes(salary.status)) refuse('راتب هذا الشهر معتمد بالفعل');
+    const row = (await this.books.schedule(tx, advance)).find((r) => r.month === month && r.year === year);
+    if (row?.status !== wanted) refuse(wanted === 'due' ? 'هذا الشهر ليس عليه قسط مستحق' : 'هذا الشهر غير مرحّل');
+    return { salary };
+  }
+
+  /** The owner asks for it. Nothing changes until it is approved. */
+  @Post(':id/postpone-request')
+  async askToPostpone(@Res() _res: Response, @Param('id') id: string) {
+    const asked = await this.find(BigInt(id));
+    if (asked.user_id !== currentUser().id) throw new Refused('طلب الترحيل لصاحب السلفة فقط');
+    const [month, year, reason] = await this.month();
+    return this.hr.told(async () => {
+      await this.hr.transaction(async (tx) => {
+        await this.instalment(tx, await this.held({ tx }, asked.id), year, month, 'due');
+        const key = { salary_advance_request_id: asked.id, month, year };
+        if (await tx.salary_advance_postponements.count({ where: { ...key, status: 'pending' } })) refuse('يوجد طلب ترحيل لهذا الشهر بانتظار الاعتماد');
+        const now = this.hr.now();
+        const waiting = { status: 'pending', reason, created_by: currentUser().id, rejection_reason: null, decided_by: null, decided_at: null, updated_at: now };
+        // A month that was refused before is asked for again on its own row.
+        await tx.salary_advance_postponements.upsert({ where: { salary_advance_request_id_year_month: key }, create: { ...key, ...waiting, created_at: now }, update: waiting });
+      });
+      const name = (await this.hr.people([asked.user_id]))(asked.user_id)?.name ?? '';
+      await this.notifications.sendToHolders(APPROVE, { type: 'warning', title: 'طلب ترحيل قسط سلفة', message: `طلب ترحيل قسط ${month}/${year} من ${name} بانتظار اعتمادك`, path: `${HOME}/${asked.id}`, label: 'عرض' });
+      return 'أُرسل طلب الترحيل للاعتماد';
+    });
+  }
+
+  @Post(':id/postponements/:postponement/approve') @RequirePermission('hr.salary_advance.view', APPROVE)
+  agree(@Res() _res: Response, @Param('id') id: string, @Param('postponement') postponement: string) { return this.decide(BigInt(id), BigInt(postponement), true); }
+  @Post(':id/postponements/:postponement/reject') @RequirePermission('hr.salary_advance.view', APPROVE)
+  decline(@Res() _res: Response, @Param('id') id: string, @Param('postponement') postponement: string) { return this.decide(BigInt(id), BigInt(postponement), false); }
+
+  private async decide(id: bigint, postponement: bigint, agreed: boolean) {
+    const advance = await this.find(id);
+    const where = { id: postponement, salary_advance_request_id: id };
+    const asked = await context().db.salary_advance_postponements.findFirst({ where: { id: postponement } });
+    if (!asked) throw new NotFound();
+    const reason = agreed ? null : text((await plainForm({ rejection_reason: nullable(string(500)) })).rejection_reason) || null;
+    this.notMine(advance, 'لا يمكنك البت في ترحيل سلفتك');
+    const { month, year } = asked;
+    if (asked.salary_advance_request_id !== id) throw new NotFound(NOT_FOUND_MESSAGE);
+    return this.hr.told(async () => {
+      await this.hr.transaction(async (tx) => {
+        // The advance is held, so that two answers come one after the other.
+        const held = await this.held({ tx }, id);
+        if ((await tx.salary_advance_postponements.findFirst({ where }))?.status !== 'pending') refuse('تم البت في الطلب');
+        const salary = agreed ? (await this.instalment(tx, held, year, month, 'due')).salary : null;
+        const now = this.hr.now();
+        await tx.salary_advance_postponements.update({ where: { id: postponement }, data: { status: agreed ? 'approved' : 'rejected', rejection_reason: reason, decided_by: currentUser().id, decided_at: now, updated_at: now } });
+        await this.payroll.refresh(tx, salary, `ترحيل قسط السلفة رقم ${id}`);
+      });
+      if ((await this.hr.people([advance.user_id]))(advance.user_id)) await this.notifications.send([advance.user_id], {
+        ...(agreed ? { type: 'success', title: 'تم قبول طلب الترحيل', message: `تم ترحيل قسط ${month}/${year}` } : { type: 'warning', title: 'تم رفض طلب الترحيل', message: `رُفض ترحيل قسط ${month}/${year}. ${reason ?? ''}`.trim() }), path: `${HOME}/${id}`, label: 'عرض',
+      });
+      return agreed ? `تم ترحيل قسط ${month}/${year}` : 'تم رفض طلب الترحيل';
+    });
   }
 }

@@ -11,7 +11,7 @@ import { Rejected } from '../finance/ledger.service';
 import { StockService } from './stock.service';
 
 const { sql, join, raw } = Prisma;
-type Named = 'warehouses' | 'inventory_items' | 'users' | 'projects' | 'suppliers' | 'clients';
+type Named = 'cost_centers' | 'warehouses' | 'inventory_items' | 'users' | 'projects' | 'suppliers' | 'clients';
 export interface Name { id: bigint; name: string }
 export const MOVEMENT_TYPES: Record<string, string> = { in: 'إدخال', out: 'إخراج', transfer: 'تحويل', adjustment: 'تسوية', damage: 'تالف' };
 export const WAREHOUSE_TYPES: Record<string, string> = { main: 'رئيسي', site: 'موقع مشروع', sub: 'فرعي' };

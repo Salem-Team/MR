@@ -58,7 +58,7 @@ export class HrDashboardController {
     const month = this.startOf('month', today)!;
     const made = start ? { created_at: { gte: start } } : {};
     // Requests and performance carry no company of their own, so their people decide.
-    const people = await db.users.findMany({ where: { ...this.hr.company(), ...(unit && { department_id: unit, deleted_at: null }) }, select: { id: true, name: true, status: true, employee_code: true, department_id: true, created_at: true, deleted_at: true } });
+    const people = await db.users.findMany({ where: { ...this.hr.company(), ...(unit && { department_id: unit, deleted_at: null }) }, select: { id: true, name: true, email: true, phone: true, status: true, employee_code: true, department_id: true, created_at: true, deleted_at: true } });
     const theirs = { user_id: { in: people.map((one) => one.id) } };
     const ofUnit = unit ? theirs : {};
     const requests = { ...theirs, deleted_at: null };
@@ -93,7 +93,7 @@ export class HrDashboardController {
         const one = person(row.user_id);
         const score = float(row.performance_score);
         return one ? [{
-          user_id: one.id, name: one.name, department: departments.find((place) => place.id === one.department_id)?.name ?? 'بدون قسم', score, grade: gradeOf(score),
+          user_id: one.id, name: one.name, employee_code: one.employee_code, email: one.email, phone: one.phone, department: departments.find((place) => place.id === one.department_id)?.name ?? 'بدون قسم', score, grade: gradeOf(score),
           attendance_score: row.attendance_percentage, appreciation_score: row.total_appreciations,
         }] : [];
       }),

@@ -53,7 +53,7 @@ export class LeavesService {
         status: leave.status, status_label: LABELS[leave.status] ?? leave.status, is_paid: leave.is_paid, rejected_reason: leave.rejection_reason, rejection_reason: leave.rejection_reason, admin_notes: leave.admin_notes,
         awaits_manager: awaitsManager(leave, who), can_manager_approve: managerMayAct(leave, who), can_hr_approve: user.can('hr.leaves.approve') && hrMayAct(leave, who), replaces_leave_id: leave.replaces_leave_id,
         pending_change_id: changes.find((c) => c.replaces_leave_id === leave.id)?.id ?? null, approved_at: time(leave.approved_at), created_at: time(leave.created_at),
-        user: who && { id: who.id, name: who.name, email: who.email, employee_code: who.employee_code, profile_picture: who.profile_picture },
+        user: who && { id: who.id, name: who.name, email: who.email, phone: who.phone, employee_code: who.employee_code, profile_picture: who.profile_picture },
         leaveType: type ? { id: type.id, name: type.name, name_ar: type.name_ar, color: type.color } : null, approver: by && { id: by.id, name: by.name },
       };
     });
@@ -139,7 +139,7 @@ export class LeavesService {
   }
 
   async approve(id: bigint, notes: string | null): Promise<Leave> {
-    if ((await this.find(id)).user_id === currentUser().id) throw new Refused(OWN_REQUEST);
+    if (currentUser().isBarredFrom((await this.find(id)).user_id)) throw new Refused(OWN_REQUEST);
     return this.hr.transaction(async (tx) => {
       const leave = await this.held(tx, id, 'Only pending leaves can be approved');
       let original: Leave | null = null;

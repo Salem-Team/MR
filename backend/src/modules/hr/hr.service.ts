@@ -13,10 +13,10 @@ import { Denied, NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 
 export type Tx = Prisma.TransactionClient;
-export interface Person { id: bigint; name: string; employee_code: string | null }
+export interface Person { id: bigint; name: string; employee_code: string | null; email?: string; phone?: string | null }
 
 /** A person with what the two stages of approval need to know: their direct manager, if there still is one. */
-export interface Owner extends Person { email: string; profile_picture: string | null; manager_id: bigint | null; manager: Person | null }
+export interface Owner extends Person { email: string; phone: string | null; profile_picture: string | null; manager_id: bigint | null; manager: Person | null }
 /** A request that the direct manager answers first, then HR. It stays `pending` in between. */
 export interface TwoStage { user_id: bigint; status: string; manager_approved_at: Date | null }
 export const PENDING = 'pending';
@@ -24,9 +24,12 @@ export const WAITS_FOR_MANAGER = 'بانتظار موافقة المدير ال�
 export const OWN_REQUEST = 'لا يمكنك اعتماد طلبك';
 /** Without a manager, or once the manager is deleted, a request goes straight to HR. */
 export const awaitsManager = (row: TwoStage, owner: Owner | null) => row.status === PENDING && !row.manager_approved_at && Boolean(owner?.manager);
-export const managerMayAct = (row: TwoStage, owner: Owner | null, user = currentUser()) => awaitsManager(row, owner) && row.user_id !== user.id && (owner!.manager_id === user.id || user.can('hr.requests.approve_as_manager'));
+export const managerMayAct = (row: TwoStage, owner: Owner | null, user = currentUser()) => awaitsManager(row, owner) && !user.isBarredFrom(row.user_id) && (owner!.manager_id === user.id || user.can('hr.requests.approve_as_manager'));
 /** The HR permission itself is checked apart. */
-export const hrMayAct = (row: TwoStage, owner: Owner | null) => row.status === PENDING && !awaitsManager(row, owner) && row.user_id !== currentUser().id;
+export const hrMayAct = (row: TwoStage, owner: Owner | null) => row.status === PENDING && !awaitsManager(row, owner) && !currentUser().isBarredFrom(row.user_id);
+
+/** How a list shows an employee, with what it takes to reach them. */
+export const contactOf = ({ id, name, email, phone, employee_code }: Omit<Owner, 'profile_picture' | 'manager_id' | 'manager'>) => ({ id, name, email, phone, employee_code });
 
 /** Stops the request and says why at the top of the form. */
 export const refuse = (message: string): never => { throw new ValidationError({ error: [message] }); };
@@ -52,6 +55,9 @@ export const upToToday = (today: Date): Check => (value, label) => ((parseDay(va
 /** Everyone but clients and partners is an employee to the HR lists. */
 export const ROSTER = { role: { notIn: ['client', 'partner'] } };
 
+/** What rejecting several requests at once says it did. */
+export const REJECTED = { done: 'تم رفض' };
+
 /** What every HR request screen needs: the clock, people's names, and approving several requests at once. */
 @Injectable()
 export class HrService {
@@ -66,10 +72,10 @@ export class HrService {
 
   transaction = <T>(work: (tx: Tx) => Promise<T>, timeout = 20_000) => context().db.$transaction(work, { timeout });
 
-  /** The people behind these ids. Deleted ones only when asked for. */
-  async people(ids: (bigint | null)[], deleted = false): Promise<(id: bigint | null) => Person | null> {
-    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids.filter((id) => id !== null))] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true } });
-    const found = new Map(rows.map((row) => [row.id, row]));
+  /** The people behind these ids. Deleted ones, and how to reach them, only when asked for. */
+  async people(ids: (bigint | null)[], deleted = false, contact = false): Promise<(id: bigint | null) => Person | null> {
+    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids.filter((id) => id !== null))] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true, ...(contact && { email: true, phone: true }) } });
+    const found = new Map<bigint, Person>(rows.map((row) => [row.id, row]));
     return (id) => (id === null ? null : found.get(id) ?? null);
   }
 
@@ -84,7 +90,7 @@ export class HrService {
 
   /** The same people with their managers. */
   async owners(ids: bigint[], deleted = false): Promise<(id: bigint) => Owner | null> {
-    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids)] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true, email: true, profile_picture: true, manager_id: true } });
+    const rows = await context().db.users.findMany({ where: { id: { in: [...new Set(ids)] }, ...this.company(), ...(deleted ? {} : { deleted_at: null }) }, select: { id: true, name: true, employee_code: true, email: true, phone: true, profile_picture: true, manager_id: true } });
     const manager = await this.people(rows.map((row) => row.manager_id));
     const found = new Map(rows.map((row) => [row.id, { ...row, manager: manager(row.manager_id) }]));
     return (id) => found.get(id) ?? null;
@@ -126,10 +132,10 @@ export class HrService {
   }
 
   /**
-   * Approves each request on its own, and reports the ones that could not be with their reasons.
-   * `group` names what several requests share: it is approved once, and its answer counts for all of them.
+   * Answers each request on its own, and reports the ones that could not be with their reasons.
+   * `group` names what several requests share: it is answered once, and its answer counts for all of them.
    */
-  async approveEach<R extends { user_id: bigint | null }>(find: (id: bigint) => Promise<R | null>, approve: (row: R) => Promise<unknown>, { key = 'ids', group }: { key?: string; group?: (row: R) => string | null } = {}) {
+  async answerEach<R extends { user_id: bigint | null }>(find: (id: bigint) => Promise<R | null>, answer: (row: R) => Promise<unknown>, { key = 'ids', group, done: label = 'تمت الموافقة على' }: { key?: string; group?: (row: R) => string | null; done?: string } = {}) {
     const body = await plainForm((sent) => ({ [key]: required(list, maxItems(200)), ...eachOf(sent, key, { '': () => required(integer) }) }));
     const ids = [...new Set(Object.values(body[key] as object).map((id) => BigInt(id as string)))];
     const answers = new Map<string, string | null>();
@@ -137,16 +143,16 @@ export class HrService {
     for (const id of ids) {
       const row = id > 0n ? await find(id) : null;
       const shared = row && group ? group(row) : null;
-      const error = shared !== null && answers.has(shared) ? answers.get(shared)! : row ? await this.reason(() => approve(row)) : 'الطلب غير موجود';
+      const error = shared !== null && answers.has(shared) ? answers.get(shared)! : row ? await this.reason(() => answer(row)) : 'الطلب غير موجود';
       if (shared !== null) answers.set(shared, error);
       if (error !== null) failures.push(`#${id} ${row?.user_id ? (await this.people([row.user_id]))(row.user_id)?.name ?? '' : ''}: ${error}`);
     }
     const done = ids.length - failures.length;
-    return this.web.back({ [done ? 'success' : 'error']: `تمت الموافقة على ${done}${failures.length ? `، وتعذر ${failures.length} — ${failures.join('، ')}` : ''}` });
+    return this.web.back({ [done ? 'success' : 'error']: `${label} ${done}${failures.length ? `، وتعذر ${failures.length} — ${failures.join('، ')}` : ''}` });
   }
 
-  private async reason(approve: () => Promise<unknown>): Promise<string | null> {
-    try { await approve(); return null; } catch (error) {
+  private async reason(answer: () => Promise<unknown>): Promise<string | null> {
+    try { await answer(); return null; } catch (error) {
       if (error instanceof ValidationError) return Object.values((error.getResponse() as { errors: Record<string, string[]> }).errors)[0]![0]!;
       if (error instanceof Denied) return 'غير مصرح';
       if (error instanceof Refused) return error.message || 'غير مصرح';

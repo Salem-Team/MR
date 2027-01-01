@@ -140,7 +140,12 @@ export class ItemsController {
   import(@Res() _res: Response) {
     return this.sheets.import(SHEET, async ({ code, warehouse: place, ...data }) => {
       const warehouse = place === undefined ? null : await this.sheets.warehouse(place);
-      const matches = await this.sheets.items(code, data.name, warehouse?.id);
+      let matches = await this.sheets.items(code, data.name, warehouse?.id);
+      if (!matches.length && data.name !== undefined && data.category !== undefined) {
+        matches = (await this.stock.matching(context().db, data)).filter((row) => !warehouse || row.warehouse_id === warehouse.id);
+        // It stays written as it is registered.
+        if (matches.length) { delete data.name; delete data.category; delete data.unit; }
+      }
       const item = this.sheets.unique(matches, 'أكثر من صنف بنفس الاسم، حدد الكود أو المخزن');
       const active = () => (warehouse ? this.sheets.active(warehouse).id : null);
       if (item) {

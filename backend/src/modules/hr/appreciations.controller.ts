@@ -49,8 +49,8 @@ export class AppreciationsController {
   private own = () => { const { tenantId } = currentUser(); return tenantId === null ? sql`true` : sql`u.tenant_id = ${tenantId}`; };
 
   /** Only the names of people, where Laravel's own page and answer hold every column of their accounts. */
-  private async rows(rows: Appreciation[], whole = false) {
-    const [person, types] = await Promise.all([this.hr.people(rows.flatMap((row) => [row.user_id, row.awarded_by])), this.prisma.db.award_types.findMany({ where: { id: { in: rows.map((row) => row.award_type_id) } } })]);
+  private async rows(rows: Appreciation[], whole = false, contact = false) {
+    const [person, types] = await Promise.all([this.hr.people(rows.flatMap((row) => [row.user_id, row.awarded_by]), false, contact), this.prisma.db.award_types.findMany({ where: { id: { in: rows.map((row) => row.award_type_id) } } })]);
     return rows.map((row) => {
       const giver = person(row.awarded_by);
       const type = types.find((one) => one.id === row.award_type_id);
@@ -58,12 +58,12 @@ export class AppreciationsController {
     });
   }
 
-  private async list(where: Prisma.Sql, perPage: number) {
+  private async list(where: Prisma.Sql, perPage: number, contact = false) {
     const { req } = web();
     const { db } = context();
     const from = sql`from appreciations a join users u on u.id = a.user_id where ${all(this.own(), sql`a.deleted_at is null`, askedId('award_type_id') === null ? sql`true` : sql`a.award_type_id = ${askedId('award_type_id')}`, part('year'), where)}`;
     const [rows, [count]] = await Promise.all([db.$queryRaw<Appreciation[]>`select a.* ${from} order by a.award_date desc, a.id desc limit ${perPage} offset ${(pageOf(req) - 1) * perPage}`, db.$queryRaw<{ n: bigint }[]>`select count(*) n ${from}`]);
-    return paginate(req, await this.rows(rows), Number(count!.n), perPage);
+    return paginate(req, await this.rows(rows, false, contact), Number(count!.n), perPage);
   }
   private types = () => this.prisma.db.award_types.findMany({ where: { is_active: true }, orderBy: arabicFirst });
   private choices = async () => (await this.types()).map(({ id, name, name_ar, icon, color }) => ({ id, name, name_ar, icon, color }));
@@ -81,7 +81,7 @@ export class AppreciationsController {
     const person = everyone ? askedId('user_id') : currentUser().id;
     const shown = asked('is_public');
     return this.web.page('HR/Appreciations/Index', {
-      appreciations: await this.list(all(person === null ? sql`true` : sql`a.user_id = ${person}`, part('month'), shown ? sql`a.is_public = ${flagged(shown)}` : sql`true`), 15),
+      appreciations: await this.list(all(person === null ? sql`true` : sql`a.user_id = ${person}`, part('month'), shown ? sql`a.is_public = ${flagged(shown)}` : sql`true`), 15, true),
       awardTypes: await this.choices(), employees: everyone ? await this.people() : [], filters: filtersOf(web().req, ['user_id', 'award_type_id', 'year', 'month', 'is_public']),
     });
   }

@@ -14,7 +14,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { mustBeAllowed } from '../finance/paper-form';
 import { AttendanceService } from './attendance.service';
-import { awaitsManager, HrService, hrMayAct, inRange, managerMayAct, OWN_REQUEST, PENDING, refuse, Tx, WAITS_FOR_MANAGER } from './hr.service';
+import { awaitsManager, contactOf, HrService, hrMayAct, inRange, managerMayAct, OWN_REQUEST, PENDING, refuse, REJECTED, Tx, WAITS_FOR_MANAGER } from './hr.service';
 import { PayrollService } from './payroll.service';
 
 const HOME = '/hr/overtime';
@@ -40,7 +40,7 @@ export class OvertimeController {
       const person = owner(row.user_id);
       const sees = user.seesSalaryOf(row.user_id);
       return {
-        id: row.id, user: person && { id: person.id, name: person.name, employee_code: person.employee_code }, month: row.month, year: row.year, minutes: row.minutes, hour_rate: sees ? Number(row.hour_rate) : null, amount: sees ? Number(row.amount) : null,
+        id: row.id, user: person && contactOf(person), month: row.month, year: row.year, minutes: row.minutes, hour_rate: sees ? Number(row.hour_rate) : null, amount: sees ? Number(row.amount) : null,
         status: row.status, awaits_manager: awaitsManager(row, person), rejection_reason: row.rejection_reason, can_manager_act: managerMayAct(row, person), can_hr_act: approves && sees && hrMayAct(row, person),
       };
     }), total, 20), can: { generate: approves && user.seesAllSalaries } });
@@ -119,7 +119,7 @@ export class OvertimeController {
   });
 
   private async mustBeHr(row: Overtime) {
-    if (row.user_id === currentUser().id) throw new Refused(OWN_REQUEST);
+    if (currentUser().isBarredFrom(row.user_id)) throw new Refused(OWN_REQUEST);
     if (!currentUser().seesAllSalaries) throw new Refused();
     if (row.status !== PENDING) refuse(DECIDED);
     if (awaitsManager(row, await this.hr.owner(row.user_id))) refuse(WAITS_FOR_MANAGER);
@@ -140,11 +140,19 @@ export class OvertimeController {
 
   @Post('bulk-approve')
   approveMany(@Res() _res: Response) {
-    return this.hr.approveEach((id) => this.prisma.db.overtime_requests.findFirst({ where: { id } }), async (row) => {
+    return this.hr.answerEach((id) => this.prisma.db.overtime_requests.findFirst({ where: { id } }), async (row) => {
       if (managerMayAct(row, await this.hr.owner(row.user_id))) return this.passOn(row.id);
       mustBeAllowed('hr.overtime.approve');
       return this.approve(row.id);
     });
+  }
+  @Post('bulk-reject')
+  rejectMany(@Res() _res: Response) {
+    return this.hr.answerEach((id) => this.prisma.db.overtime_requests.findFirst({ where: { id } }), async (row) => {
+      if (managerMayAct(row, await this.hr.owner(row.user_id))) return this.turnDown(row.id);
+      mustBeAllowed('hr.overtime.approve');
+      return this.refuse(row.id);
+    }, REJECTED);
   }
 
   @Post(':id/manager-approve')
@@ -154,10 +162,13 @@ export class OvertimeController {
 
   @Post(':id/manager-reject')
   async managerReject(@Res() _res: Response, @Param('id') id: string) {
-    await this.find(BigInt(id));
-    const { rejection_reason: reason } = await plainForm({ rejection_reason: required(string(500)) });
-    await this.tellOwner(await this.decide(BigInt(id), 'rejected', text(reason), (row) => this.mustBeManager(row)), 'تم رفض الإضافي من المدير المباشر');
+    await this.turnDown(BigInt(id));
     return this.web.back({ success: 'تم رفض الطلب' });
+  }
+  private async turnDown(id: bigint) {
+    await this.find(id);
+    const { rejection_reason: reason } = await plainForm({ rejection_reason: required(string(500)) });
+    await this.tellOwner(await this.decide(id, 'rejected', text(reason), (row) => this.mustBeManager(row)), 'تم رفض الإضافي من المدير المباشر');
   }
 
   @Post(':id/approve') @RequirePermission('hr.overtime.view', 'hr.overtime.approve')
@@ -166,14 +177,14 @@ export class OvertimeController {
   }
 
   @Post(':id/reject') @RequirePermission('hr.overtime.view', 'hr.overtime.approve')
-  async reject(@Res() _res: Response, @Param('id') id: string) {
-    const row = await this.find(BigInt(id));
-    if (row.user_id === currentUser().id) throw new Refused(OWN_REQUEST);
+  reject(@Res() _res: Response, @Param('id') id: string) {
+    return this.hr.told(async () => { await this.refuse(BigInt(id)); return 'تم رفض الطلب'; });
+  }
+  private async refuse(id: bigint) {
+    const row = await this.find(id);
+    if (currentUser().isBarredFrom(row.user_id)) throw new Refused(OWN_REQUEST);
     if (!currentUser().seesAllSalaries) throw new Refused();
     const { rejection_reason: reason } = await plainForm({ rejection_reason: required(string(500)) });
-    return this.hr.told(async () => {
-      await this.tellOwner(await this.decide(row.id, 'rejected', text(reason), (held) => this.mustBeHr(held)), 'تم رفض الإضافي');
-      return 'تم رفض الطلب';
-    });
+    await this.tellOwner(await this.decide(row.id, 'rejected', text(reason), (held) => this.mustBeHr(held)), 'تم رفض الإضافي');
   }
 }

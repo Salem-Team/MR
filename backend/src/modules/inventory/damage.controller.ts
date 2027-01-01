@@ -73,7 +73,7 @@ export class DamageController {
     const quantity = Number(body.quantity);
     await onField('error', () => this.records.transaction(async (work) => {
       const { tx } = work;
-      const item = await this.stock.lock(tx, await tx.inventory_items.findUniqueOrThrow({ where: { id: idOf(body.item_id)! } }));
+      const item = await this.stock.lock(tx, await this.rowFor(tx, await tx.inventory_items.findUniqueOrThrow({ where: { id: idOf(body.item_id)! } }), idOf(body.warehouse_id)));
       if (item.quantity < quantity) throw new Rejected(`الكمية المتاحة غير كافية. المتاح: ${item.quantity}`);
       const now = this.stock.now();
       const { id: me, tenantId } = currentUser();
@@ -97,11 +97,20 @@ export class DamageController {
       const { count } = await tx.damage_records.updateMany({ where: { ...where, approved_at: null }, data: { approved_at: now, approved_by: currentUser().id, updated_at: now } });
       if (!count) throw new ValidationError({ error: ['تم اعتماد هذا السجل مسبقاً'] });
       const row = await tx.damage_records.findUniqueOrThrow({ where: { id: where.id } });
-      const item = await tx.inventory_items.findFirst({ where: { id: row.item_id, deleted_at: null } });
+      const known = await tx.inventory_items.findFirst({ where: { id: row.item_id, deleted_at: null } });
+      const item = known && (await this.rowFor(tx, known, row.warehouse_id));
       if (!item || (await this.stock.lock(tx, item)).quantity < row.quantity) throw new Rejected('الكمية المتاحة غير كافية للخصم');
       await this.deduct(work, row, item, 'اعتماد تالف');
     }));
     return this.web.back({ success: 'تم اعتماد السجل وخصم الكمية من المخزون' });
+  }
+
+  /** The item's row in the warehouse the damage is in, never that of another one. */
+  private async rowFor(tx: Work['tx'], item: Item, warehouse: bigint | null): Promise<Item> {
+    if (!warehouse || item.warehouse_id === null || item.warehouse_id === warehouse) return item;
+    const there = await tx.inventory_items.findFirst({ where: { ...this.stock.sameProduct(item), warehouse_id: warehouse }, orderBy: { id: 'asc' } });
+    if (!there) throw new Rejected('الصنف غير موجود في المخزن المحدد');
+    return there;
   }
 
   private async deduct(work: Work, row: damage_records, item: Item, title: string) {

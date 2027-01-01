@@ -128,7 +128,7 @@ export class ReturnsController {
     await this.set(tx, row, { note: change.note, project_id: change.project });
     if (!change.project) return;
     const own = { reference_type: RETURN, reference_id: row.id };
-    await tx.stock_movements.updateMany({ where: { ...this.stock.own(), ...own }, data: { project_id: change.project, updated_at: this.stock.now() } });
+    await tx.stock_movements.updateMany({ where: { ...this.stock.own(), ...own }, data: { project_id: change.project, cost_center_id: await this.stock.centerOf(tx, change.project), updated_at: this.stock.now() } });
     if (moves || change.project === before) return;
     // Only the project changed: the entry moves to its cost center.
     const last = await tx.stock_movements.findFirst({ where: { ...this.stock.own(), ...own }, orderBy: { id: 'desc' }, include: { inventory_items: true } });

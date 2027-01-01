@@ -60,6 +60,13 @@ part('changing', async (t) => {
   for (const [who, id, tail, body] of [['astlook', 609, '/assign', { user_id: 602 }], ['keeper', 609, '/assign', { user_id: 602, notes: 'خد بالك' }], ['keeper', 609, '/assign', { user_id: 243 }], ['keeper', 609, '/assign', {}], ['keeper', 609, '/assign', { user_id: 99999 }], ['asthold', 609, '/transfer', { user_id: 243 }], ['keeper', 609, '/transfer', { user_id: 602, notes: 5 }], ['keeper', 609, '/transfer', {}], ['keeper', 609, '/unassign', { notes: 'رجع' }], ['keeper', 609, '/unassign', {}], ['keeper', 603, '/assign', { user_id: 243 }], ['keeper', 612, '/assign', { user_id: 243 }]]) await on(t, who, id, 'POST', tail, body);
   for (const [who, id] of [['astlook', 607], ['worker', 607], ['keeper', 607], ['keeper', 607], ['keeper', 604], ['keeper', 603], ['keeper', 612]]) await go(t, who, 'DELETE', `/${id}`, {});
 });
+part('stock', async (t) => {
+  const took = (id) => on(t, 'keeper', id, 'POST', '/assign', { user_id: 602 });
+  for (const status of ['broken', 'retired']) { both(`update assets set status='${status}', assigned_to=null where id=609`); await took(609); await took(609); await on(t, 'keeper', 609, 'POST', '/transfer', { user_id: 243 }); await on(t, 'keeper', 609, 'POST', '/unassign', {}); }
+  both("update assets set status='available' where id in (609,602,601); update assets set condition='damaged' where id=609; update assets set condition='good' where id in (601,602)");
+  for (const id of [609, 602, 601]) await go(t, 'keeper', 'DELETE', `/${id}`, {});
+  for (const quantity of [1, 0]) { both(`update inventory_items set quantity=${quantity} where id=601`); await go(t, 'keeper', 'POST', '', { ...good, asset_tag: `خ-${quantity}` }); }
+});
 part('worth', async (t) => {
   const terms = { purchase_price: 1200, scrap_value: 100, depreciation_method: 'straight_line', useful_life_months: 11, depreciation_start_date: '2026-09-01' };
   for (const who of ['worker', 'astlook', 'astblind', 'keeper']) await on(t, who, 606, 'PUT', '/depreciation', terms);
@@ -73,7 +80,7 @@ part('worth', async (t) => {
   await go(t, 'keeper', 'POST', '/depreciate', { period: '2026-12' });
 });
 sameRows({
-  assets: "select to_jsonb(k)-'created_at'-'updated_at'-'deleted_at'-'assigned_at'-'tenant_id',deleted_at is null,assigned_at::date from assets k", stock: 'select id,quantity,reserved_quantity from inventory_items', materials: 'select id,reserved_qty from client_materials',
+  assets: "select to_jsonb(k)-'created_at'-'updated_at'-'deleted_at'-'assigned_at'-'tenant_id',deleted_at is null,assigned_at::date from assets k", stock: 'select id,quantity,reserved_quantity from inventory_items', moves: "select to_jsonb(m)-'created_at'-'updated_at'-'movement_date' from stock_movements m", materials: 'select id,reserved_qty from client_materials',
   logs: 'select id,asset_id,user_id,performed_by,action,notes from asset_custody_logs', worth: 'select id,asset_id,period,amount,journal_entry_id from asset_depreciations', additions: 'select id,asset_id,added_on,amount,description,user_id from asset_additions',
   accounts: 'select account_code,account_name,account_type,normal_balance,current_balance,tenant_id from chart_of_accounts', entries: "select to_jsonb(k)-'created_at'-'updated_at'-'posted_at'-'approved_at' from journal_entries k", lines: 'select journal_entry_id,account_id,description,debit_amount,credit_amount,line_order,cost_center_id,branch_id from journal_entry_lines',
   audit: "select model_type,model_id,action,user_id from audit_logs where model_type<>'web_request' and action not in ('login','logout')",

@@ -491,6 +491,7 @@ model bank_instrument_movements {
 
   @@index([account_id], map: "bank_instrument_movements_account_id_index")
   @@index([tenant_id], map: "bank_instrument_movements_tenant_id_index")
+  @@index([bank_instrument_id], map: "bank_instrument_movements_bank_instrument_id_child_index")
 }
 
 model bank_instruments {
@@ -535,6 +536,8 @@ model bank_statement_lines {
   created_at            DateTime?       @db.Timestamp(0)
   updated_at            DateTime?       @db.Timestamp(0)
   reconciliations       reconciliations @relation(fields: [reconciliation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bank_statement_lines_reconciliation_id_foreign")
+
+  @@index([reconciliation_id], map: "bank_statement_lines_reconciliation_id_child_index")
 }
 
 model blog_section_settings {
@@ -811,6 +814,8 @@ model client_boq_items {
   notes         String?
   extra         Json?       @db.Json
   client_boqs   client_boqs @relation(fields: [client_boq_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "client_boq_items_client_boq_id_foreign")
+
+  @@index([client_boq_id], map: "client_boq_items_client_boq_id_child_index")
 }
 
 model client_boqs {
@@ -1033,6 +1038,7 @@ model client_material_returns {
 
   @@index([client_id], map: "client_material_returns_client_id_index")
   @@index([tenant_id], map: "client_material_returns_tenant_id_index")
+  @@index([client_id], map: "client_material_returns_client_id_child_index")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -1060,6 +1066,7 @@ model client_materials {
   tenants                 tenants?                  @relation(fields: [tenant_id], references: [id], onUpdate: NoAction, map: "client_materials_tenant_id_foreign")
 
   @@index([warehouse_id], map: "client_materials_warehouse_id_index")
+  @@index([client_id], map: "client_materials_client_id_child_index")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -1228,6 +1235,7 @@ model contracts {
   @@index([status], map: "contracts_status_index")
   @@index([tenant_id, created_at], map: "contracts_tenant_id_created_at_index")
   @@index([tenant_id], map: "contracts_tenant_id_index")
+  @@index([project_id], map: "contracts_project_id_child_index")
 }
 
 model cost_centers {
@@ -2765,6 +2773,7 @@ model liability_payments {
   liabilities     liabilities @relation(fields: [liability_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "liability_payments_liability_id_foreign")
 
   @@index([tenant_id], map: "liability_payments_tenant_id_index")
+  @@index([liability_id], map: "liability_payments_liability_id_child_index")
 }
 
 model medical_insurance_plans {
@@ -2991,6 +3000,8 @@ model penalties {
   salary_adjustment_requests        salary_adjustment_requests? @relation(fields: [salary_adjustment_request_id], references: [id], onUpdate: NoAction, map: "penalties_salary_adjustment_request_id_foreign")
   tenants                           tenants?                    @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "penalties_tenant_id_foreign")
   users_penalties_user_idTousers    users                       @relation("penalties_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "penalties_user_id_foreign")
+
+  @@index([user_id], map: "penalties_user_id_child_index")
 }
 
 model penalty_types {
@@ -3114,6 +3125,7 @@ model petty_cashes {
   @@index([employee_name, status], map: "petty_cashes_employee_name_status_index")
   @@index([expense_date, status], map: "petty_cashes_expense_date_status_index")
   @@index([tenant_id], map: "petty_cashes_tenant_id_index")
+  @@index([project_id], map: "petty_cashes_project_id_child_index")
 }
 
 model platform_brands {
@@ -3262,6 +3274,7 @@ model project_boqs {
   projects       projects  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "project_boqs_project_id_foreign")
 
   @@index([tenant_id], map: "project_boqs_tenant_id_index")
+  @@index([project_id], map: "project_boqs_project_id_child_index")
 }
 
 model project_chat_messages {
@@ -3811,15 +3824,21 @@ model salary_adjustment_requests {
 }
 
 model salary_advance_postponements {
-  id                        BigInt                  @id @default(autoincrement())
-  salary_advance_request_id BigInt
-  month                     Int                     @db.SmallInt
-  year                      Int                     @db.SmallInt
-  created_by                BigInt?
-  created_at                DateTime?               @db.Timestamp(0)
-  updated_at                DateTime?               @db.Timestamp(0)
-  users                     users?                  @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "salary_advance_postponements_created_by_foreign")
-  salary_advance_requests   salary_advance_requests @relation(fields: [salary_advance_request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "salary_advance_postponements_salary_advance_request_id_foreign")
+  id                                                   BigInt                  @id @default(autoincrement())
+  salary_advance_request_id                            BigInt
+  month                                                Int                     @db.SmallInt
+  year                                                 Int                     @db.SmallInt
+  created_by                                           BigInt?
+  created_at                                           DateTime?               @db.Timestamp(0)
+  updated_at                                           DateTime?               @db.Timestamp(0)
+  status                                               String                  @default("approved") @db.VarChar(10)
+  reason                                               String?                 @db.VarChar(500)
+  rejection_reason                                     String?                 @db.VarChar(500)
+  decided_by                                           BigInt?
+  decided_at                                           DateTime?               @db.Timestamp(0)
+  users                                                users?                  @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "salary_advance_postponements_created_by_foreign")
+  users_salary_advance_postponements_decided_byTousers users?                  @relation("salary_advance_postponements_decided_byTousers", fields: [decided_by], references: [id], onUpdate: NoAction, map: "salary_advance_postponements_decided_by_foreign")
+  salary_advance_requests                              salary_advance_requests @relation(fields: [salary_advance_request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "salary_advance_postponements_salary_advance_request_id_foreign")
 
   @@unique([salary_advance_request_id, year, month], map: "advance_postpone_month_unique")
 }
@@ -3851,6 +3870,7 @@ model salary_advance_requests {
   tenant_id                                              BigInt?
   payment_method                                         String?                        @db.VarChar(30)
   bank_account_id                                        BigInt?
+  repayment_start_date                                   DateTime?                      @db.Date
   salary_advance_postponements                           salary_advance_postponements[]
   users_salary_advance_requests_admin_reviewed_byTousers users?                         @relation("salary_advance_requests_admin_reviewed_byTousers", fields: [admin_reviewed_by], references: [id], onUpdate: NoAction, map: "salary_advance_requests_admin_reviewed_by_foreign")
   users_salary_advance_requests_hr_reviewed_byTousers    users?                         @relation("salary_advance_requests_hr_reviewed_byTousers", fields: [hr_reviewed_by], references: [id], onUpdate: NoAction, map: "salary_advance_requests_hr_reviewed_by_foreign")
@@ -3995,6 +4015,8 @@ model stock_count_lines {
   counted_qty     Int?
   inventory_items inventory_items @relation(fields: [item_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "stock_count_lines_item_id_foreign")
   stock_counts    stock_counts    @relation(fields: [stock_count_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "stock_count_lines_stock_count_id_foreign")
+
+  @@index([stock_count_id], map: "stock_count_lines_stock_count_id_child_index")
 }
 
 model stock_counts {
@@ -4152,6 +4174,7 @@ model supply_orders {
   tenants          tenants?           @relation(fields: [tenant_id], references: [id], onUpdate: NoAction, map: "supply_orders_tenant_id_foreign")
 
   @@unique([tenant_id, number], map: "supply_orders_tenant_id_number_unique")
+  @@index([client_id], map: "supply_orders_client_id_child_index")
 }
 
 model system_settings {
@@ -4999,6 +5022,7 @@ model users {
   custody_documents                                                                custody_documents[]
   custody_expenses                                                                 custody_expenses[]
   custody_renewals                                                                 custody_renewals[]
+  daily_work_sites                                                                 daily_work_sites[]
   damage_records_damage_records_approved_byTousers                                 damage_records[]                  @relation("damage_records_approved_byTousers")
   damage_records_damage_records_user_idTousers                                     damage_records[]                  @relation("damage_records_user_idTousers")
   deals_deals_created_byTousers                                                    deals[]                           @relation("deals_created_byTousers")
@@ -5067,6 +5091,7 @@ model users {
   salary_adjustment_requests_salary_adjustment_requests_manager_approved_byTousers salary_adjustment_requests[]      @relation("salary_adjustment_requests_manager_approved_byTousers")
   salary_adjustment_requests_salary_adjustment_requests_user_idTousers             salary_adjustment_requests[]      @relation("salary_adjustment_requests_user_idTousers")
   salary_advance_postponements                                                     salary_advance_postponements[]
+  salary_advance_postponements_salary_advance_postponements_decided_byTousers      salary_advance_postponements[]    @relation("salary_advance_postponements_decided_byTousers")
   salary_advance_requests_salary_advance_requests_admin_reviewed_byTousers         salary_advance_requests[]         @relation("salary_advance_requests_admin_reviewed_byTousers")
   salary_advance_requests_salary_advance_requests_hr_reviewed_byTousers            salary_advance_requests[]         @relation("salary_advance_requests_hr_reviewed_byTousers")
   salary_advance_requests_salary_advance_requests_user_idTousers                   salary_advance_requests[]         @relation("salary_advance_requests_user_idTousers")
@@ -5214,18 +5239,19 @@ model warehouses {
 }
 
 model work_sites {
-  id             BigInt           @id @default(autoincrement())
-  tenant_id      BigInt?
-  name           String           @db.VarChar(255)
-  lat            Decimal          @db.Decimal(10, 7)
-  lng            Decimal          @db.Decimal(10, 7)
-  radius         Int              @default(100)
-  created_at     DateTime?        @db.Timestamp(0)
-  updated_at     DateTime?        @db.Timestamp(0)
-  project_id     BigInt?
-  deleted_at     DateTime?        @db.Timestamp(0)
-  user_work_site user_work_site[]
-  tenants        tenants?         @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "work_sites_tenant_id_foreign")
+  id               BigInt             @id @default(autoincrement())
+  tenant_id        BigInt?
+  name             String             @db.VarChar(255)
+  lat              Decimal            @db.Decimal(10, 7)
+  lng              Decimal            @db.Decimal(10, 7)
+  radius           Int                @default(100)
+  created_at       DateTime?          @db.Timestamp(0)
+  updated_at       DateTime?          @db.Timestamp(0)
+  project_id       BigInt?
+  deleted_at       DateTime?          @db.Timestamp(0)
+  daily_work_sites daily_work_sites[]
+  user_work_site   user_work_site[]
+  tenants          tenants?           @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "work_sites_tenant_id_foreign")
 
   @@index([project_id], map: "work_sites_project_id_index")
 }
@@ -5257,4 +5283,19 @@ model user_work_site {
   work_sites   work_sites @relation(fields: [work_site_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_work_site_work_site_id_foreign")
 
   @@id([user_id, work_site_id])
+}
+
+model daily_work_sites {
+  id           BigInt     @id @default(autoincrement())
+  tenant_id    BigInt?
+  user_id      BigInt
+  work_site_id BigInt
+  date         DateTime   @db.Date
+  created_at   DateTime?  @db.Timestamp(0)
+  updated_at   DateTime?  @db.Timestamp(0)
+  users        users      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daily_work_sites_user_id_foreign")
+  work_sites   work_sites @relation(fields: [work_site_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daily_work_sites_work_site_id_foreign")
+
+  @@unique([user_id, date], map: "daily_work_sites_user_id_date_unique")
+  @@index([tenant_id], map: "daily_work_sites_tenant_id_index")
 }

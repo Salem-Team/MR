@@ -82,7 +82,7 @@ export class HrReportsController {
     const { report, money, built: [columns, rows] } = await this.chosen();
     const byName = [{ name: 'asc' as const }, { id: 'asc' as const }];
     return this.web.page('HR/Reports/Index', {
-      report, reports: Object.fromEntries(Object.entries(REPORTS).filter(([key]) => money || !MONEY.includes(key))), columns: Object.entries(columns).map(([key, title]) => ({ title, key, sortable: false })),
+      report, reports: Object.fromEntries(Object.entries(REPORTS).filter(([key]) => money || !MONEY.includes(key))), columns: Object.entries(columns).flatMap((column) => (column[0] === 'employee' ? [column, ['phone', 'الموبايل'] as const] : [column])).map(([key, title]) => ({ title, key, sortable: false })),
       rows: paginate(req, rows.slice((pageOf(req) - 1) * PAGE, pageOf(req) * PAGE), rows.length, PAGE), filters: filtersOf(req, ['from', 'to', 'department_id', 'employee_id']),
       options: { departments: await this.prisma.db.departments.findMany({ select: { id: true, name: true }, orderBy: byName }), employees: await this.prisma.db.users.findMany({ where: this.roster(), select: { id: true, name: true, employee_code: true }, orderBy: byName }) },
     });
@@ -107,7 +107,7 @@ export class HrReportsController {
     const names = new Map(units.map((row) => [row.id, row.name]));
     const department = (id: bigint | null) => (id && names.get(id)) || null;
     const designation = (id: bigint | null) => { const title = titles.find((row) => row.id === id); return title?.name_ar || title?.name || null; };
-    const who = (id: bigint) => { const person = found.get(id)!; return { code: person.employee_code, employee: person.name, department: department(person.department_id) }; };
+    const who = (id: bigint) => { const person = found.get(id)!; return { code: person.employee_code, employee: person.name, department: department(person.department_id), email: person.email, phone: person.phone }; };
     const theirs = { user_id: { in: [...found.keys()] } };
     const rowsOf = <T extends { user_id: bigint }>(rows: T[], more: (row: T) => Row) => rows.map((row) => ({ ...who(row.user_id), ...more(row) }));
 
@@ -177,7 +177,7 @@ export class HrReportsController {
       }
 
       case 'advances': {
-        const rows = await every.salary_advance_requests.findMany({ where: { ...theirs, deleted_at: null, created_at: span }, orderBy: [{ created_at: 'desc' }, { id: 'asc' }], include: { _count: { select: { salary_advance_postponements: true } } } });
+        const rows = await every.salary_advance_requests.findMany({ where: { ...theirs, deleted_at: null, created_at: span }, orderBy: [{ created_at: 'desc' }, { id: 'asc' }], include: { _count: { select: { salary_advance_postponements: { where: { status: 'approved' } } } } } });
         return [{ ...WHO, date: 'تاريخ الطلب', amount: 'المبلغ', months: 'عدد الأقساط', installment: 'القسط الشهري', remaining: 'المتبقي', postponed: 'مرات التأجيل', status: 'الحالة' }, rowsOf(rows, (row) => ({
           date: day(row.created_at), amount: float(row.amount), months: row.repayment_type === 'installments' ? row.installment_months ?? 0 : 1, installment: float(row.monthly_deduction), remaining: float(row.remaining_balance), postponed: row._count.salary_advance_postponements, status: label(row.status),
         }))];

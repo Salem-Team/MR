@@ -15,7 +15,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { askedFilters } from '../finance/paper-form';
 import { askedId, flagged } from '../inventory/lookups';
-import { HrService, PENDING, refuse, Tx, upToToday } from './hr.service';
+import { contactOf, HrService, PENDING, refuse, Tx, upToToday } from './hr.service';
 import { LOCKED } from './salary-books.service';
 
 const [VIEW, MANAGE] = ['hr.penalties.view', 'hr.penalties.manage'];
@@ -50,7 +50,7 @@ export class PenaltiesController {
         const deduction = asked.find((one) => one.id === row.salary_adjustment_request_id);
         const sees = subject && (user.seesSalaryOf(subject.id) || subject.manager_id === user.id);
         return {
-          id: row.id, user: subject && { id: subject.id, name: subject.name, employee_code: subject.employee_code }, type: kinds.find((kind) => kind.id === row.penalty_type_id)?.name ?? null, date: dayText(row.penalty_date), reason: row.reason,
+          id: row.id, user: subject && contactOf(subject), type: kinds.find((kind) => kind.id === row.penalty_type_id)?.name ?? null, date: dayText(row.penalty_date), reason: row.reason,
           created_by: (row.created_by && owner(row.created_by)?.name) || null, deduction: sees && deduction ? float(deduction.amount) : null, deduction_status: deduction?.status ?? null, deduction_month: deduction ? `${deduction.month}/${deduction.year}` : null,
         };
       }), total, perPage),

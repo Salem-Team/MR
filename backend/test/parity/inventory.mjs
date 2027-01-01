@@ -16,6 +16,7 @@ const tidy = (body) => { body?.props?.notifications?.notifications.sort((a, b) =
   // Laravel sends every column of an asset and of its user, the address and birthday among them. NestJS sends what the screen shows.
   if (body?.props?.item?.assets) body.props.item.assets = body.props.item.assets.map(({ id, asset_tag, serial_number, status, assigned_user: user }) => ({ id, asset_tag, serial_number, status, assigned_user: user && { id: user.id, name: user.name, email: user.email } }));
 };
+const both = (text) => { for (const db of [LARAVEL_DB, NEST_DB]) sql(db, text); };
 const people = {};
 test('sign in', async () => { await Promise.all(['super', 'admin', 'stockboss', 'stockview', 'stockblind', 'stockbranch', 'stockother', 'buyer', 'tech', 'accounts', 'worker'].map(async (who) => { people[who] = await signIn(who); })); });
 /** Laravel answers with the query in the order of its names. */
@@ -138,6 +139,26 @@ part('counts', async (t) => {
   await step(t, 'stockview', 'POST', `${counts}/${id}/approve`, {}, at); await step(t, 'stockboss', 'POST', `${counts}/${id}/approve`, {}, at); await step(t, 'stockboss', 'POST', `${counts}/${id}/approve`, {}, at);
   for (const key of [201, 203, 202, 9999]) await step(t, 'stockboss', 'POST', `${counts}/${key}/approve`, {}, { referer: counts });
   await views(t, ['stockboss'], ['/inventory/items/201', '/inventory/items/204']);
+});
+
+part('charged', async (t) => {
+  const moves = '/inventory/warehouses/movements'; const at = { referer: `${moves}/create`, look: moves };
+  const move = { type: 'in', item_id: 201, quantity: 5, warehouse_id: 201, notes: 'م', project_id: 201, client_id: null };
+  for (const body of [move, { ...move, client_id: 216 }, { ...move, client_id: 211 }, { ...move, project_id: 9999 }, { ...move, supplier_id: 201, unit_price: 12 }, { ...move, type: 'adjustment', quantity: 300 }, { ...move, type: 'out', client_id: 216, quantity: 4 }, { ...move, type: 'out', client_id: 211, project_id: 202, quantity: 2, cost_center_id: 101 }, { ...move, type: 'out', client_id: 208, project_id: null, quantity: 2, cost_center_id: 101 }]) await step(t, 'stockboss', 'POST', moves, body, at);
+  for (const query of ['project_id=201', 'cost_center_id=201', 'cost_center_id=101', 'project_id=202&type=out']) { await view(t, 'stockboss', `${moves}?${query}`); }
+  await views(t, STAFF, [moves]);
+  const returns = '/inventory/returns'; const back = { client_id: 216, name: 'أسمنت', unit: 'شيكارة', type: 'returned', quantity: 1, warehouse_id: 201, note: 'ن', project_id: null };
+  await step(t, 'stockboss', 'POST', returns, back, { referer: returns }); await step(t, 'stockboss', 'POST', returns, { ...back, client_id: 211 }, { referer: returns });
+  const id = idOf('client_material_returns', "id > 1000 and client_id = 216"); await step(t, 'stockboss', 'PUT', `${returns}/${id}`, { ...back, project_id: 201 }, { referer: returns });
+  const supply = '/inventory/supply'; for (const project_id of [202, null]) await step(t, 'stockboss', 'PUT', `${supply}/orders/204`, { project_id }, { referer: supply });
+  both("update stock_movements set reference_type = 'App\\Models\\SupplyOrder', reference_id = 204 where id in (205, 211)"); await views(t, [...STAFF, 'buyer'], [supply]); await step(t, 'stockboss', 'PUT', `${supply}/orders/204`, { project_id: 202 }, { referer: supply });
+  // Damage in another warehouse than the item's row falls on the row there.
+  const lost = '/inventory/warehouses/damage'; const one = { item_id: 201, warehouse_id: 202, quantity: 2, reason: 'damage', notes: 'كسر', requires_approval: false, responsible: 'store' };
+  for (const body of [one, { ...one, warehouse_id: 206 }, { ...one, quantity: 50 }, { ...one, requires_approval: true }]) await step(t, 'stockboss', 'POST', lost, body, { referer: `${lost}/create`, look: lost });
+  both("update damage_records set item_id = 201 where approved_at is null and warehouse_id = 202"); await step(t, 'stockboss', 'POST', `${lost}/${last('damage_records')}/approve`, {}, { referer: lost });
+  // The same product, however it was typed.
+  const items = '/inventory/items'; const made = { name: 'اسمنت', category: 'مواد  بناء', unit: 'شيكارة', quantity: 1, is_asset: false, stock: [{ warehouse_id: 201, quantity: 3 }] };
+  for (const more of [{}, { name: 'أُسمنـت ', unit: null }, { unit: 'طن' }, { name: 'إسمنت', stock: [{ warehouse_id: 206, quantity: 4 }] }, { name: 'حديد', category: 'حديد', unit: '', stock: [{ warehouse_id: 206, quantity: 1 }, { warehouse_id: 202, quantity: 2 }] }]) await step(t, 'stockboss', 'POST', items, { ...made, ...more }, { referer: `${items}/create`, look: items });
 });
 
 part('returns', async (t) => {

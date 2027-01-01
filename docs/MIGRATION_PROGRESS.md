@@ -125,6 +125,27 @@ Run apart from those 240, and equal as well: the operator's panel with new compa
 
 After the last addresses moved, everything was compared again: 240 parts and the HR answers above, equal once rows that Laravel sends without a fixed order are matched by their id. Apart from those: sign-in 320, operator's panel 203, companies 91, timed jobs and hand-run commands 17, races 9. Keeping companies apart passed on two databases; on the HR data nothing leaked, but only 48 of its 161 addresses hold a row, under the 50 the check asks for, so it counts as not proven there.
 
+## Releases 1.8.30 to 1.8.33, moved on 1 January 2027
+
+Laravel's `main` moved on while the work here went on. Its four releases are merged, and what they added is in NestJS:
+
+- Refusing many requests at once: leaves, overtime, permissions, short leaves, salary adjustments, advances, attendance corrections, training.
+- A leave asked for somebody else, by their manager or by whoever sees all leaves.
+- An employee asks to put off an instalment and HR answers. Repaying may start in a later month.
+- The work site of one day, and a place taken from a Google Maps link. Only Google's own hosts are asked, and no address inside the network.
+- `hr/settings` and `finance/settings` as one page per module. Holders of `hr.settings.manage` may use the HR page, which NestJS used to refuse.
+- Stock movements carry their project and cost centre, a supply order shows what was received, damage falls on the row of its own warehouse, and a product typed a little differently is the same product.
+- Assets move the stock when added and removed. A broken or retired one is not handed out.
+- Files that could be run are refused on every form (422). Laravel answers the website with its error page, NestJS with the same words as JSON.
+
+Each has its comparison with Laravel: the parts `rejecting`, `forteam` (leaves), `putoff`, `refusing` (salaries), `places` (attendance), `charged` (inventory), `stock` (assets), and `training` (the rest of HR). They found three faults of the move, now fixed: the page for asking a leave failed for whoever may choose the employee, the salary list and the board of appreciations sent every employee's email and phone, and a day that passed got other words.
+
+Everything was compared again on this code: 229 parts with Laravel (223 at once, the other 6 on a second run after the fixes; what was left was a second passing between two answers), mobile API 19, HR answers 6, sign-in 320, operator's panel 203, companies 91, timed jobs 17, many at once 9, NestJS alone 3, unit tests 78. Companies stay apart on two databases; on the HR data nothing leaked, but it holds too few rows to count as proof. In a browser, on NestJS alone: signing in, 78 screens of the menu without an error, asking a leave for somebody else, a work site from a map link, a PDF and a CSV.
+
+The Chromium of the trial prints and then crashes while closing, so the trial read its files through a small script. The server's own Chromium was not tried.
+
+Laravel faults seen on the way and not copied: letters in place of an employee's number on the day's work site, or of a cost centre in the filter of movements, give a server error.
+
 ## Different from Laravel on purpose
 
 - The roles and access screens show and change only the people of one's own company.

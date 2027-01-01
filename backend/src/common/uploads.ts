@@ -57,6 +57,9 @@ const RUNS = /^(x?html?|shtml|svgz?|xml|m?js|php\d?|phtml|phar)$/i;
 /** Its own ending, unless that would make the web server show it as a page. */
 export const storedAs = (file: Upload) => { const ending = RUNS.test(file.extension) ? file.kind || 'bin' : file.extension; return `${Math.floor(Date.now() / 1000)}_${randomName(10)}${ending && `.${ending}`}`; };
 
+/** What a web server may run. No form takes these, whatever it asks for. */
+const BLOCKED = /^(php\d*|phtml|phps|pht|phar|htaccess)$/i;
+
 /** As Laravel names a file it stores, by what is in it. */
 export const namedByKind = (file: Upload) => { const { kind } = file; return `${randomName(40)}${kind && `.${RUNS.test(kind) ? 'bin' : kind}`}`; };
 
@@ -107,7 +110,11 @@ export function uploads(maxBytes: number) {
       const body = (req.body ??= {}) as Record<string, unknown>;
       const meant = text(body._method).toUpperCase();
       if (req.method === 'POST' && ['PUT', 'PATCH', 'DELETE'].includes(meant)) req.method = meant;
-      Promise.all(files.map(read)).then((read) => { for (const [i, file] of read.entries()) place(body, files[i]!.fieldname, file); next(); }, next);
+      Promise.all(files.map(read)).then((read) => {
+        if (read.some((file) => BLOCKED.test(file.extension.trim()))) { res.status(422).json({ message: 'نوع الملف غير مسموح برفعه.' }); return; }
+        for (const [i, file] of read.entries()) place(body, files[i]!.fieldname, file);
+        next();
+      }, next);
     });
   };
 }

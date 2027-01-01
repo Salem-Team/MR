@@ -34,7 +34,7 @@ export class InsuranceController {
     const rows = await Promise.all(people.map(async (one) => {
       const money = user.seesSalaryOf(one.id);
       return {
-        id: one.id, name: one.name, employee_code: one.employee_code, social_insured: one.social_insured, social_insurance_number: one.social_insurance_number, wage: money && one.social_insured ? float(one.social_insurable_wage) : null,
+        id: one.id, name: one.name, employee_code: one.employee_code, email: one.email, phone: one.phone, social_insured: one.social_insured, social_insurance_number: one.social_insurance_number, wage: money && one.social_insured ? float(one.social_insurable_wage) : null,
         medical_insured: one.medical_insured, plan: (one.medical_insured && plans.find((plan) => plan.id === one.medical_plan_id)?.name) || null, shares: money ? await this.payroll.insuranceShares(one, monthEnd) : null,
       };
     }));

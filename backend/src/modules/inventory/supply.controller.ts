@@ -64,9 +64,15 @@ export class SupplyController {
     const { rows, total } = await this.lookups.page<supply_orders>('supply_orders', all(...where), sql`id desc`, perPage, 'orders_page');
     const materials = await this.supply.materials(rows);
     const [client, supplier] = await Promise.all([this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('suppliers', rows.map((row) => row.supplier_id))]);
+    // What really entered the stock of each order, to be issued to its project from here.
+    const user = currentUser();
+    const received = !(user.can('warehouses.movements.create') && user.can('warehouses.main.view')) ? [] : await context().db.stock_movements.findMany({
+      where: { ...this.stock.own(), reference_type: SUPPLY_ORDER, reference_id: { in: rows.map((row) => row.id) } }, orderBy: { id: 'asc' }, include: { inventory_items: { select: { name: true, deleted_at: true } } },
+    });
     return paginate(req, rows.map((row) => {
       const own = materials.filter((m) => m.supply_order_id === row.id);
       return {
+        receipts: received.filter((m) => m.reference_id === row.id).map(({ id, item_id, warehouse_id, project_id, inventory_items: item }) => ({ id, item: item.deleted_at ? null : item.name, item_id, warehouse_id, project_id })),
         id: row.id, number: row.number, status: row.status, notes: row.notes, client: client(row.client_id)?.name ?? null, client_id: row.client_id, project_id: row.project_id, supplier_id: row.supplier_id, supplier: supplier(row.supplier_id)?.name ?? null,
         materials_count: own.length, requested_at: day(row.requested_at), is_delayed: this.supply.isDelayed(row, before), materials: own.map((m) => ({ id: m.id, name: m.name, quantity: orderedQuantity(m), unit: m.unit, availability: m.availability })),
       };
@@ -107,7 +113,7 @@ export class SupplyController {
       const now = this.stock.now();
       await tx.supply_orders.update({ where: { id: order.id }, data: { ...('supplier_id' in body && { supplier_id: supplier }), ...('notes' in body && { notes: body.notes as string | null }), project_id: project, updated_at: now } });
       // What was already received goes to the new project with it.
-      if (moves) await tx.stock_movements.updateMany({ where: { ...this.stock.own(), reference_type: SUPPLY_ORDER, reference_id: order.id }, data: { project_id: project, updated_at: now } });
+      if (moves) await tx.stock_movements.updateMany({ where: { ...this.stock.own(), reference_type: SUPPLY_ORDER, reference_id: order.id }, data: { project_id: project, cost_center_id: await this.stock.centerOf(tx, project), updated_at: now } });
     });
     return this.web.back({ success: 'تم تحديث أمر التوريد' });
   }

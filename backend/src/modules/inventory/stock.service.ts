@@ -21,6 +21,8 @@ export const FREE = sql`(quantity - coalesce(reserved_quantity, 0))`;
 
 /** Names and units are compared without case and extra spaces. */
 export const normalize = (value: string | null | undefined) => (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+/** A product as it is meant: how its name was typed, with marks, kinds of alef, spaces and case, makes no other product. */
+const spelling = (value: string | null | undefined) => (value ?? '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
 export const productKey = (name: string | null, unit: string | null) => `${normalize(name)}|${normalize(unit)}`;
 export const freeOf = (item: Pick<Item, 'quantity' | 'reserved_quantity'>) => item.quantity - item.reserved_quantity;
 const freeIn = (items: Pick<Item, 'quantity' | 'reserved_quantity'>[]) => items.reduce((total, item) => total + Math.max(0, freeOf(item)), 0);
@@ -141,11 +143,17 @@ export class StockService {
     await this.set(tx, item, { quantity: { increment: quantity } });
     const { id: userId, tenantId } = currentUser();
     const now = this.now();
+    const center = await this.centerOf(tx, data.project_id as bigint | null | undefined);
     return tx.stock_movements.create({ data: {
-      warehouse_id: item.warehouse_id, ...data, tenant_id: tenantId, number: await this.nextNumber(tx, tenantId), item_id: item.id, quantity, previous_quantity: previous, new_quantity: item.quantity, user_id: userId, movement_date: now, created_at: now, updated_at: now,
+      warehouse_id: item.warehouse_id, ...data, ...(center && { cost_center_id: center }), tenant_id: tenantId, number: await this.nextNumber(tx, tenantId), item_id: item.id, quantity, previous_quantity: previous, new_quantity: item.quantity, user_id: userId, movement_date: now, created_at: now, updated_at: now,
     } });
   }
-  mark = (tx: Tx, movement: Movement, data: Prisma.stock_movementsUncheckedUpdateInput) => tx.stock_movements.update({ where: { id: movement.id }, data: { ...data, updated_at: this.now() } }).then((row) => Object.assign(movement, row));
+  /** The cost center of a project. A movement of a project carries it. */
+  centerOf = async (tx: Tx, projectId: bigint | null | undefined) => (projectId ? (await tx.cost_centers.findFirst({ where: { project_id: projectId, deleted_at: null }, select: { id: true } }))?.id ?? null : null);
+  async mark(tx: Tx, movement: Movement, data: Omit<Prisma.stock_movementsUncheckedUpdateInput, 'project_id'> & { project_id?: bigint | null }) {
+    const center = data.project_id === movement.project_id ? null : await this.centerOf(tx, data.project_id);
+    return Object.assign(movement, await tx.stock_movements.update({ where: { id: movement.id }, data: { ...data, ...(center && { cost_center_id: center }), updated_at: this.now() } }));
+  }
 
   async add(tx: Tx, item: Item, quantity: number, warehouseId: bigint | null = null, notes = ''): Promise<Movement> {
     if (quantity <= 0) throw new Rejected('الكمية يجب أن تكون أكبر من صفر');
@@ -165,11 +173,6 @@ export class StockService {
     if (used) await this.mark(tx, movement, { reserved_consumed: used });
     await this.trim(tx, item);
     return movement;
-  }
-  /** A unit that became an asset, or an asset that went back to the stock. Laravel writes no movement for it. */
-  async unit(tx: Tx, item: Item, by: 1 | -1) {
-    await this.set(tx, item, { quantity: { increment: by } });
-    if (by < 0) await this.trim(tx, item);
   }
   /** To a counted quantity. */
   async adjust(tx: Tx, item: Item, target: number, warehouseId: bigint | null = null, notes = ''): Promise<Movement> {
@@ -206,10 +209,19 @@ export class StockService {
     const now = this.now();
     return tx.inventory_items.create({ data: { ...data, quantity: 0, tenant_id: currentUser().tenantId, created_at: now, updated_at: now } });
   }
-  /** A new item, with a row and an opening balance in each warehouse. A product the first warehouse already has gets the quantity, and only its empty fields are filled. */
-  async createItem(tx: Tx, data: Prisma.inventory_itemsUncheckedCreateInput, stock: { warehouse: bigint | null; quantity: number }[]): Promise<{ item: Item; existed: boolean }> {
+  /** The rows of this product in every warehouse, however it was typed. Without a unit it is the one that is registered, when there is only one. */
+  async matching(tx: Pick<Tx, 'inventory_items'>, data: { name?: string | null; category?: string | null; unit?: string | null }): Promise<Item[]> {
+    // shortcut: reads every item to compare them, as Laravel does. Keep the spelling in an indexed column when there are many thousands.
+    const rows = (await tx.inventory_items.findMany({ where: this.ownItems(), orderBy: { id: 'asc' } })).filter((item) => spelling(item.name) === spelling(data.name) && spelling(item.category) === spelling(data.category));
+    const unit = spelling(data.unit);
+    return !unit && new Set(rows.map((item) => spelling(item.unit))).size === 1 ? rows : rows.filter((item) => spelling(item.unit) === unit);
+  }
+  /** A new item, with a row and an opening balance in each warehouse. A product the first warehouse already has gets the quantity, and only its empty fields are filled. In another warehouse it is written as it is registered. */
+  async createItem(tx: Tx, given: Prisma.inventory_itemsUncheckedCreateInput, stock: { warehouse: bigint | null; quantity: number }[]): Promise<{ item: Item; existed: boolean }> {
     const { warehouse } = stock[0]!;
-    const existing = warehouse === null ? null : await tx.inventory_items.findFirst({ where: { deleted_at: null, warehouse_id: warehouse, name: data.name, category: data.category, unit: data.unit ?? null }, orderBy: { id: 'asc' } });
+    const same = warehouse === null ? [] : await this.matching(tx, given);
+    const data = same[0] ? { ...given, name: same[0].name, category: same[0].category, unit: same[0].unit } : given;
+    const existing = same.find((row) => row.warehouse_id === warehouse) ?? null;
     const blank = (value: unknown) => value === null || value === undefined || value === '';
     if (existing) {
       const fields = ['brand', 'model', 'description', 'purchase_price', 'depreciation_rate', 'image', ...(existing.is_asset ? ['asset_group'] : [])] as const;

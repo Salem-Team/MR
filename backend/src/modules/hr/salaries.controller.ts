@@ -109,7 +109,7 @@ export class SalariesController {
         };
       }), total, perPage),
       stats: { total: sum(stats.map((s) => s._count)), pending: count(PENDING), paid: count('paid'), cancelled: count('cancelled'), total_amount: float(stats.find((s) => s.status === 'paid')?._sum.net_salary) },
-      branches, employees: employees.map(placed), departments, can_view_all: all, can_create: user.can(CREATE),
+      branches, employees: employees.map((one) => { const { email: _email, phone: _phone, ...person } = placed(one); return person; }), departments, can_view_all: all, can_create: user.can(CREATE),
       filters: { ...filtersOf(req, ['branch_id', 'user_id', 'department_id', 'status', 'year', 'month']), ...(askedList(req, 'user_ids').length ? { user_ids: askedList(req, 'user_ids') } : {}) },
     });
   }
@@ -126,7 +126,7 @@ export class SalariesController {
   private departments = () => this.prisma.db.departments.findMany({ where: { is_active: true }, orderBy: { id: 'asc' }, select: { id: true, name: true } });
   private async placed(people: Employee[]) {
     const branches = new Map((await this.prisma.db.branches.findMany({ where: { id: { in: people.flatMap((p) => p.branch_id ?? []) } }, select: { id: true, name: true } })).map((branch) => [branch.id, branch]));
-    return (p: Employee) => ({ id: p.id, name: p.name, employee_code: p.employee_code, branch_id: p.branch_id, branch: (p.branch_id && branches.get(p.branch_id)) || null });
+    return (p: Employee) => ({ id: p.id, name: p.name, employee_code: p.employee_code, email: p.email, phone: p.phone, branch_id: p.branch_id, branch: (p.branch_id && branches.get(p.branch_id)) || null });
   }
 
   @Get('create') @RequirePermission(VIEW, CREATE)
@@ -148,7 +148,7 @@ export class SalariesController {
     const { db } = this.prisma;
     const rows = await db.salaries.findMany({ where: { year, month, ...(all ? {} : { user_id: currentUser().id }) }, orderBy: { user_id: 'asc' } });
     const [people, processors, departments, missing] = await Promise.all([
-      db.users.findMany({ where: { id: { in: rows.map((row) => row.user_id) } }, select: { id: true, name: true, employee_code: true, profile_picture: true, branch_id: true, department_id: true } }), this.hr.people(rows.map((row) => row.processed_by)), this.departments(), all ? this.missing(year, month) : [],
+      db.users.findMany({ where: { id: { in: rows.map((row) => row.user_id) } }, select: { id: true, name: true, email: true, phone: true, employee_code: true, profile_picture: true, branch_id: true, department_id: true } }), this.hr.people(rows.map((row) => row.processed_by)), this.departments(), all ? this.missing(year, month) : [],
     ]);
     const names = new Map((await db.departments.findMany({ where: { id: { in: people.flatMap((p) => p.department_id ?? []) } }, select: { id: true, name: true } })).map((row) => [row.id, row]));
     const { branchScope: branch } = currentUser();
@@ -160,7 +160,7 @@ export class SalariesController {
       const gross = details._totals.total_income > 0.0001 ? details._totals.total_income : base + float(row.bonuses) + float(row.overtime);
       const processor = processors(row.processed_by);
       return [{
-        id: row.id, user: owner ? { id: owner.id, name: owner.name, employee_code: owner.employee_code, avatar_url: owner.profile_picture, department: (owner.department_id && names.get(owner.department_id)) || null } : null,
+        id: row.id, user: owner ? { id: owner.id, name: owner.name, employee_code: owner.employee_code, email: owner.email, phone: owner.phone, avatar_url: owner.profile_picture, department: (owner.department_id && names.get(owner.department_id)) || null } : null,
         base_salary: base, bonuses: float(row.bonuses), deductions: float(row.deductions), overtime: float(row.overtime), additions_total: Math.max(0, round(gross - base)), gross_income: round(gross), net_delta_vs_base: round(net - base), net_salary: net,
         breakdown: row.breakdown ?? [], breakdown_details: details, status: row.status, status_label: labelOf(row.status), payment_date: slashed(row.payment_date), notes: row.notes, processor: processor && { id: processor.id, name: processor.name },
       }];

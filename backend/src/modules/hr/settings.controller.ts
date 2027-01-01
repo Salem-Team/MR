@@ -1,13 +1,14 @@
 import { Controller, Get, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
-import { currentUser } from '../../common/context';
+import { HR_SETTINGS, OpenedByHrSettings, OWN_RULE, RequirePermission } from '../../auth/auth.guard';
+import { currentUser, web } from '../../common/context';
 import { setting } from '../../common/settings';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { asked } from '../inventory/lookups';
+import { ModulePages } from '../system/module-pages.service';
 import { titleRow } from './designations.controller';
 import { HrLists } from './hr-lists.service';
 import { shiftRow } from './shifts.controller';
@@ -38,24 +39,31 @@ const byName = [{ name: 'asc' as const }, { id: 'asc' as const }];
 @Screen('signed-in')
 @RequirePermission(OWN_RULE)
 export class HrSettingsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly lists: HrLists, private readonly sites: WorkSites) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly lists: HrLists, private readonly sites: WorkSites, private readonly modules: ModulePages) {}
 
-  @Get()
+  @Get() @OpenedByHrSettings(...HR_SETTINGS)
   async index(@Res() _res: Response) {
     const user = currentUser();
     // The same that `hr.settings.manage` opens on the lists' own screens. It never opens deleting there.
     const manage = user.can('hr.settings.manage');
     if (!manage && !user.can('settings.system.view')) throw new Refused();
+    const { query } = web().req;
+    // Without a tab it is the page of this module in the settings of the system.
+    if (query.category === undefined && query.section === undefined) return this.modules.page('hr');
     const can = (permission: string) => manage || user.can(permission);
     const crud = (area: string) => ({ view: can(`${area}.view`), create: can(`${area}.create`), edit: can(`${area}.edit`), delete: user.can(`${area}.delete`) });
+    // `hr.settings.manage` does not open the screens of penalties.
+    const penalties = user.can('hr.penalties.view') && user.can('hr.penalties.manage');
     const access = {
       departments: crud('hr.departments'), designations: crud('hr.designations'), shifts: crud('hr.shifts'), awardTypes: { view: can('hr.appreciations.view'), create: can('hr.appreciations.create'), edit: can('hr.appreciations.edit') },
+      penaltyTypes: { view: penalties, create: penalties, edit: penalties, delete: penalties },
       system: { view: can('settings.system.view'), edit: can('settings.system.edit') }, workSites: { view: can('hr.employees.edit') }, payroll: { view: can('hr.salaries.view_all') }, recruitment: { view: user.can('hr.recruitment.view'), manage: user.can('hr.recruitment.manage') },
     };
     const { db } = this.prisma;
     const tabs: Record<string, () => Promise<object>> = {
-      ...((access.departments.view || access.designations.view || access.awardTypes.view) && { organization: async () => ({
+      ...((access.departments.view || access.designations.view || access.awardTypes.view || penalties) && { organization: async () => ({
         departments: access.departments.view ? await db.departments.findMany({ orderBy: byName }) : [], designations: access.designations.view ? (await db.designations.findMany({ orderBy: byName })).map(titleRow) : [], awardTypes: access.awardTypes.view ? await this.lists.awardTypes() : [],
+        penaltyTypes: penalties ? (await db.penalty_types.findMany({ orderBy: { id: 'asc' } })).map((type) => ({ ...type, default_deduction: type.default_deduction && Number(type.default_deduction) })) : [],
       }) }),
       leaves: async () => ({ leaveTypes: access.system.view ? await db.leave_types.findMany({ orderBy: { id: 'asc' } }) : [] }),
       attendance: async () => ({ shifts: access.shifts.view ? (await db.shifts.findMany({ orderBy: byName })).map(shiftRow) : [], workSites: access.workSites.view ? await this.sites.data() : null }),
