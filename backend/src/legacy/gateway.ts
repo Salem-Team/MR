@@ -50,6 +50,7 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   // The two dashboards of the checking programs, and starting them, stay in Laravel.
   [['GET'], /^\/(observability(\/(api\/dashboard|errors(\/\d{1,18})?|alerts))?|ai-erp-brain(\/alerts)?|autonomous-system|broadcasting\/auth|unauthorized|errors\/(unified|offline))$/],
   [['POST'], /^\/(broadcasting\/auth|observability\/(errors\/\d{1,18}\/resolve|alerts\/\d{1,18}\/acknowledge)|(ai-erp-brain|autonomous-system)\/(run|alerts\/\d{1,18}\/resolve)|autonomous-system\/(report-frontend-error|sync-client-logs))$/],
+  [['GET'], /^\/(branding\/manifest\.webmanifest|frontend-test|up|sanctum\/csrf-cookie)$/],
   [['GET', 'POST'], /^\/roles$/],
   [['GET'], /^\/roles\/(create|dashboard)$/],
   [['GET', 'PUT', 'DELETE'], /^\/roles\/\d{1,18}$/],

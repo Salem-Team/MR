@@ -150,6 +150,15 @@ const totp = (secret, step) => {
   const hash = createHmac('sha1', key).update(counter).digest(); const at = hash[19] & 15;
   return String((hash.readUInt32BE(at) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
+test('addresses that programs ask for', async (t) => {
+  for (const path of ['/branding/manifest.webmanifest', '/frontend-test', '/sanctum/csrf-cookie']) await t.test(path, () => same(pair(), 'GET', path, { mode: 'html', allow: (found) => found.filter((line) => !line.startsWith('.cache')) }));
+  await t.test('/up', async () => { const [, nest] = pair(); const answer = await nest.send('GET', '/up', { mode: 'html' }); assert.equal(answer.status, 200); assert.ok(answer.nest); });
+  // A question without an answer's body, as monitors ask it.
+  for (const path of ['/login', '/up', '/roles', '/']) await t.test(`HEAD ${path}`, async () => {
+    const [laravel, nest] = await Promise.all(pair().map((one) => one.send('HEAD', path, { mode: 'html' })));
+    assert.equal(nest.status, laravel.status); assert.equal(nest.location, laravel.location); assert.ok(nest.nest);
+  });
+});
 test('safer on purpose: two-step verification is asked for on the website', async () => {
   const [laravel, nest] = pair();
   const first = { body: { email: 'twofactor@parity.test', password: WEB_PASSWORD } };
