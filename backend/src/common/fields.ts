@@ -52,7 +52,9 @@ export const string = (max?: number, min?: number): Check => (value, label) => {
 export const oneOf = (...allowed: string[]): Check => (value, label) => (allowed.includes(text(value)) ? null : `قيمة ${label} غير مدعومة.`);
 export const flag: Check = (value, label) => ([true, false, 0, 1, '0', '1'].includes(value as never) ? null : `قيمة ${label} غير صحيحة.`);
 export const matches = (pattern: RegExp): Check => (value, label) => (pattern.test(text(value)) ? null : `صيغة ${label} غير صحيحة.`);
-export const list: Check = (value, label) => (value !== null && typeof value === 'object' ? null : `تنسيق ${label} غير صحيح.`);
+/** Entries under names or numbers, and not a file. */
+const isList = (value: unknown): value is object => value !== null && typeof value === 'object' && (Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value) as object | null));
+export const list: Check = (value, label) => (isList(value) ? null : `تنسيق ${label} غير صحيح.`);
 export const integer: Check = (value, label) => (/^-?\d{1,18}$/.test(text(value)) ? null : `${label} يجب أن يكون رقمًا صحيحًا.`);
 export const between = (min: number, max: number): Check => (value, label) => {
   if (Number(text(value)) < min) return `يجب ألا تقل قيمة ${label} عن ${min}.`;
@@ -95,7 +97,7 @@ const valueAt = (body: Record<string, unknown>, field: string) => field.split('.
 /** The same rules for each entry of a list, one field of the entries after the other, as Laravel orders them. '' stands for the entry itself. */
 export function eachOf(body: Record<string, unknown>, field: string, rules: Record<string, (all: unknown[]) => Rule>): Record<string, Rule> {
   const given = valueAt(body, field);
-  const entries = given !== null && typeof given === 'object' ? Object.keys(given) : [];
+  const entries = isList(given) ? Object.keys(given) : [];
   return Object.fromEntries(Object.entries(rules).flatMap(([name, build]) => {
     const paths = entries.map((key) => `${field}.${key}${name && `.${name}`}`);
     const made = build(paths.map((path) => valueAt(body, path)));

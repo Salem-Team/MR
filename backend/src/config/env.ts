@@ -94,6 +94,20 @@ function loadWeb() {
 }
 export type WebEnv = NonNullable<ReturnType<typeof loadWeb>>;
 
+/** The server that tells open pages of changes. Other drivers than Reverb and Pusher mean none, as in most installs. */
+function loadBroadcast() {
+  const driver = process.env.BROADCAST_CONNECTION || process.env.BROADCAST_DRIVER || 'null';
+  if (['null', 'log'].includes(driver)) return null;
+  if (driver !== 'reverb' && driver !== 'pusher') throw new Error(`BROADCAST_CONNECTION=${driver} is not supported by NestJS, use reverb, pusher, log or null`);
+  const of = (name: string) => process.env[`${driver === 'reverb' ? 'REVERB' : 'PUSHER_APP'}_${name}`] ?? '';
+  const [id, key, secret] = driver === 'reverb' ? [of('APP_ID'), of('APP_KEY'), of('APP_SECRET')] : [of('ID'), of('KEY'), of('SECRET')];
+  if (!id || !key || !secret) return null;
+  const name = driver.toUpperCase();
+  const scheme = process.env[`${name}_SCHEME`] || 'https';
+  const host = process.env[`${name}_HOST`] || (driver === 'pusher' ? `api-${process.env.PUSHER_APP_CLUSTER || 'mt1'}.pusher.com` : '');
+  return host ? { id, key, secret, url: `${scheme}://${host}:${process.env[`${name}_PORT`] || 443}` } : null;
+}
+
 export function loadEnv() {
   // Off in Laravel by default and not ported yet: starting without them would silently drop a protection.
   const on = (name: string, off: string[]) => !off.includes((process.env[name] ?? '').toLowerCase());
@@ -115,6 +129,9 @@ export function loadEnv() {
     laravelPath: process.env.LARAVEL_PATH || resolve(__dirname, '../../../..'),
     /** The most that one file may weigh. */
     uploadKilobytes: number('MAX_UPLOAD_FILE_KB', 61_440),
+    /** Where new files of projects go: Laravel's "local" disk, or "public". */
+    attachmentsDisk: process.env.PROJECT_ATTACHMENTS_DISK || 'local',
+    broadcast: loadBroadcast(),
     pdf: { enabled: flag('EXPORT_CHROMIUM_PDF', true), binary: process.env.EXPORT_CHROMIUM_BINARY ?? '', timeout: number('EXPORT_CHROMIUM_TIMEOUT', 60) },
     /** With it on, Laravel tells browsers to keep no page. */
     debug: flag('APP_DEBUG', false),

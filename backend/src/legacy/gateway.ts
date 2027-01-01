@@ -155,7 +155,8 @@ const SCREENS: [methods: string[], path: RegExp][] = [
   [['POST'], /^\/finance\/(credit-notes\/\d{1,18}\/(apply|notify-client)|price-quotes\/\d{1,18}\/accept|petty-cash\/\d{1,18}\/(approve|reject|reimburse)|reconciliations\/\d{1,18}\/(reconcile|lines|auto-match|lines\/\d{1,18}\/(match|unmatch))|ai-cfo\/clear-cache)$/],
   [['GET'], /^\/finance\/client-files\/(create|\d{1,18}(\/edit)?|\d{1,18}\/invoices(\/create)?)$/], [['POST'], /^\/finance\/client-files\/\d{1,18}\/(entries|renewal|honorarium|invoices|invoices\/\d{1,18}\/payments)$/],
   // The form of a project carries files: saving it stays in Laravel, as do its files, its chat, export and import.
-  [['GET'], /^\/projects(\/(create|overview|phases|execution|costs|reports|\d{1,18}(\/edit)?))?$/], [['DELETE'], /^\/projects\/\d{1,18}$/], [['PATCH'], /^\/projects\/\d{1,18}\/(status|stages|boq\/estimated-cost)$/],
+  [['GET'], /^\/projects(\/(create|overview|phases|execution|costs|reports|\d{1,18}(\/edit)?))?$/], [['DELETE', 'PUT', 'PATCH'], /^\/projects\/\d{1,18}$/], [['POST'], /^\/projects$/], [['GET'], /^\/projects\/\d{1,18}\/(attachments\/\d{1,18}\/(view|download)|chat\/messages)$/], [['DELETE'], /^\/projects\/\d{1,18}\/attachments\/\d{1,18}$/],
+  [['POST'], /^\/projects\/\d{1,18}\/chat\/(messages|state|typing)$/], [['PATCH', 'DELETE'], /^\/projects\/\d{1,18}\/chat\/messages\/\d{1,18}$/], [['PATCH'], /^\/projects\/\d{1,18}\/(status|stages|boq\/estimated-cost)$/],
   [['POST'], /^\/projects\/\d{1,18}\/boq\/freeze$/], [['PUT'], /^\/projects\/\d{1,18}\/design\/(design_2d|design_3d|technical_drawings|measurements)$/],
   [['GET', 'POST'], /^\/work\/tasks$/], [['GET'], /^\/work\/tasks\/(create|kanban|\d{1,18}(\/edit)?)$/], [['PUT', 'PATCH', 'DELETE'], /^\/work\/tasks\/\d{1,18}$/],
   [['POST'], /^\/(work\/tasks\/complete-all|api\/tasks\/\d{1,18}\/(subtasks|subtasks\/\d{1,18}\/toggle|toggle-completion|attachments\/\d{1,18}\/toggle-completion|comments))$/],
@@ -189,7 +190,7 @@ const DRAWS = /^\/finance\/price-quotes\/(create|\d{1,18}\/edit)$/;
 const listed = (list: typeof MIGRATED, method: string, path: string) => list.some(([methods, pattern]) => methods.includes(method) && pattern.test(path));
 /** Forms that may come with files, sent as POST whatever they mean. Any other form sent as files is still Laravel's, although the same form without them has moved. */
 const TAKES_FILES: typeof SCREENS = [
-  [['POST'], /^\/(leads|hr\/employees|projects)\/import$/],
+  [['POST'], /^\/(leads|hr\/employees|projects)\/import$/], [['POST'], /^\/projects(\/\d{1,18}(\/(attachments|design\/(design_2d|design_3d|technical_drawings|measurements)\/files|chat\/upload))?)?$/],
   [['POST'], /^\/finance\/((expenses|budgets|journal-entries|chart-of-accounts)\/import|reconciliations\/\d{1,18}\/lines\/import)$/],
   [['POST'], /^\/(inventory\/(items|returns|warehouses(\/movements)?|supply\/suppliers)|assets|technical-office(\/(shortages|supply-orders|\d{1,18}))?)\/import$/],
   [['POST'], /^\/leads\/\d{1,18}\/(documents|workflow\/fields)$/], [['POST'], /^\/system\/settings\/modules\/[\w-]+$/],

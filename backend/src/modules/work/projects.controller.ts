@@ -5,9 +5,10 @@ import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { countStatus } from '../../common/dashboard';
 import { ValidationError } from '../../common/errors';
-import { amount, exists, integer, matches, nullable, oneOf, parseDay, plainForm, present, required, string, text } from '../../common/fields';
+import { amount, called, eachOf, exists, formBody, integer, list, matches, maxItems, nullable, oneOf, parseDay, plainForm, present, required, string, text, validForm } from '../../common/fields';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { NotificationsService } from '../../common/notifications.service';
+import { servedAs, Upload } from '../../common/uploads';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
@@ -17,10 +18,12 @@ import { all, any, Sql } from '../clients/client-scope';
 import { ClientRecords, Work } from '../clients/records.service';
 import { NAMED } from '../crm/people';
 import { LARGEST } from '../finance/paper-form';
-import { asked, askedNumber, contains } from '../inventory/lookups';
+import { asked, askedNumber, contains, flagged } from '../inventory/lookups';
 import { PROJECT_STATUSES } from './labels';
+import { PROJECT_UPLOAD, ProjectAttachments } from './project-attachments.service';
 import { ProjectCosts } from './project-costs.service';
 import { DESIGNS, ProjectFile } from './project-file.service';
+import { ProjectForms } from './project-form.service';
 import { ProjectSettings, STAGE_STATES } from './project-settings.service';
 import { day, hidesBudget, mapOrList, progressOf, Projects, seesActual } from './projects.service';
 
@@ -43,14 +46,14 @@ const ORDERS: Record<string, Sql> = {
   branch: sql`(select b.name from clients c join branches b on b.id = c.branch_id where c.id = projects.client_id)`,
 };
 
-/** The list of projects, the page of each, and the changes made on it. Saving the form itself carries files and stays in Laravel, as do export, import, files and the chat. */
+/** The list of projects, the page of each, and the changes made on it. */
 @Controller('projects')
 @Screen('signed-in')
 @RequirePermission('work.projects.view')
 export class ProjectsController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly projects: Projects, private readonly file: ProjectFile, private readonly costs: ProjectCosts, private readonly settings: ProjectSettings,
-    private readonly records: ClientRecords, private readonly notifications: NotificationsService,
+    private readonly records: ClientRecords, private readonly notifications: NotificationsService, private readonly forms: ProjectForms, private readonly attachments: ProjectAttachments,
   ) {}
 
   private async filters(): Promise<Sql> {
@@ -111,6 +114,52 @@ export class ProjectsController {
 
   // Changes
 
+  @Post() @RequirePermission('work.projects.view', 'work.projects.create')
+  async store(@Res() _res: Response) {
+    const { id } = await this.forms.create();
+    return this.web.redirect(`/projects/${id}`, { success: 'تم إنشاء المشروع بنجاح' });
+  }
+  @Put(':id') @RequirePermission('work.projects.view', EDIT)
+  async update(@Param('id') id: string, @Res() _res: Response) {
+    await this.forms.update(await this.projects.open(id));
+    const { stay = formBody().stay, edit: _, ...query } = web().req.query;
+    const kept = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString();
+    return this.web.redirect(flagged(stay) ? `/projects${kept && `?${kept}`}` : `/projects/${id}`, { success: 'تم تحديث المشروع بنجاح' });
+  }
+  @Patch(':id') @RequirePermission('work.projects.view', EDIT)
+  change(@Param('id') id: string, @Res() res: Response) { return this.update(id, res); }
+
+  @Post(':id/attachments') @RequirePermission(EDIT)
+  async attach(@Param('id') id: string, @Res() _res: Response) {
+    const project = await this.projects.open(id);
+    const form = await validForm({ file: required(...PROJECT_UPLOAD) });
+    await this.records.transaction((work) => this.attachments.keep(work, project.id, [form.file as Upload], this.projects.now()));
+    return this.web.back({ success: 'تم رفع المرفق بنجاح' });
+  }
+  @Post(':id/design/:type/files') @RequirePermission(EDIT)
+  async designFiles(@Param('id') id: string, @Param('type') type: string, @Res() _res: Response) {
+    const project = await this.projects.open(id);
+    if (!(type in DESIGNS)) throw new NotFound();
+    const form = await plainForm((body) => ({ files: called('الملفات', required(list, maxItems(10))), ...eachOf(body, 'files', { '': () => called('المرفوع', required(...PROJECT_UPLOAD)) }) }), { files: 'الملفات مطلوب.', 'files.*': 'المرفوع مطلوب.' });
+    await this.records.transaction((work) => this.attachments.keep(work, project.id, Object.values(form.files as Record<string, Upload>), this.projects.now(), type));
+    return this.web.back({ success: 'تم رفع الملفات' });
+  }
+  @Delete(':id/attachments/:attachment') @RequirePermission(EDIT)
+  async detach(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) {
+    const project = await this.projects.open(id);
+    await this.attachments.remove(await this.attachments.find(project.id, attachment));
+    return this.web.back({ success: 'تم حذف الملف' });
+  }
+  private async send(id: string, attachment: string, inline: boolean) {
+    const row = await this.attachments.find((await this.projects.open(id)).id, attachment);
+    const bytes = await this.attachments.read(row);
+    return this.web.download(row.original_filename, servedAs(bytes), bytes, { inline });
+  }
+  @Get(':id/attachments/:attachment/download')
+  download(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) { return this.send(id, attachment, false); }
+  @Get(':id/attachments/:attachment/view')
+  view(@Param('id') id: string, @Param('attachment') attachment: string, @Res() _res: Response) { return this.send(id, attachment, true); }
+
   private log = (work: Work, project: projects, action: string, words: string, names: { old?: string; new?: string } = {}) => (project.client_id ? this.records.log(work, project.client_id, { action, description: words, ...names, subject: ['Project', project.id] }) : null);
   private named = ({ name, code }: projects) => `${name} (${code})`;
 
@@ -123,13 +172,7 @@ export class ProjectsController {
     const status = text(form.status);
     if (status !== project.status) {
       const reason = status === 'cancelled' ? text(form.cancel_reason) : '';
-      await this.records.transaction(async (work) => {
-        const tasks = await this.prisma.within(work.tx).tasks.findMany({ where: { project_id: project.id, status: { not: 'cancelled' } }, select: { progress: true } });
-        await work.tx.projects.update({ where: { id: project.id }, data: { status, progress: status === 'completed' ? 100 : progressOf(project, tasks), updated_at: this.projects.now() } });
-        await countStatus(work, project.tenant_id, 'projects', project.status, status, this.projects.now());
-        this.projects.statusChanged(work, project.id, project.status, { status, ...(reason && { cancel_reason: reason }) });
-        await this.log(work, project, 'project_updated', `تم تحديث مشروع: ${this.named(project)}${reason && ` — سبب الإلغاء: ${reason}`}`, { new: project.name });
-      });
+      await this.records.transaction((work) => this.forms.save(work, project, { status }, reason));
       await this.notifications.sendToHolders('work.projects.view', { type: 'activity', title: 'تم تحديث مشروع', message: this.named(project), path: `/projects/${project.id}`, label: 'عرض المشروع' });
     }
     return this.web.back({ success: 'تم تحديث حالة المشروع' });

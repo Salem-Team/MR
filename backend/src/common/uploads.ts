@@ -47,6 +47,9 @@ export function typeOf(head: Buffer): string {
   return 'text/plain';
 }
 
+/** The type a stored file is sent with. */
+export const servedAs = (bytes: Buffer) => { const type = typeOf(bytes.subarray(0, 65_536)); return type.startsWith('text/') ? `${type}; charset=utf-8` : type; };
+
 /** Laravel's Str::random(). */
 export const randomName = (length: number) => { let name = ''; while (name.length < length) name += randomBytes(length).toString('base64').replace(/[^a-zA-Z0-9]/g, ''); return name.slice(0, length); };
 /** Files under these names would run as a page of ours when opened. */

@@ -35,6 +35,7 @@
     "test:parity:office": "node --test test/parity/office.mjs",
     "test:parity:qr": "node --test test/parity/qr.mjs",
     "test:parity:account": "node --test test/parity/account.mjs",
+    "test:parity:project-forms": "node --test test/parity/project-forms.mjs",
     "test:parity:people-sheets": "node --test test/parity/people-sheets.mjs",
     "test:parity:stock-sheets": "node --test test/parity/stock-sheets.mjs",
     "test:parity:assets": "node --test test/parity/assets.mjs",

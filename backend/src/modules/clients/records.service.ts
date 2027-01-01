@@ -15,7 +15,8 @@ import { StagesService } from './stages.service';
 
 export type Tx = Prisma.TransactionClient;
 /** What a change has to do once it is stored: notifications and the audit trail. */
-export interface Work { tx: Tx; after: (() => Promise<unknown>)[] }
+/** `undo`: what a failure must take back outside the database, such as stored files. */
+export interface Work { tx: Tx; after: (() => Promise<unknown>)[]; undo?: (() => Promise<unknown>)[] }
 export type ClientData = Omit<Prisma.clientsUncheckedUpdateInput, 'id' | 'custom_fields' | 'project_names'> & { custom_fields?: unknown; project_names?: unknown };
 export interface Entry { action: string; description: string; userId?: bigint | null; old?: string | null; new?: string | null; subject?: [string, bigint?]; at?: Date }
 
@@ -58,7 +59,8 @@ export class ClientRecords {
   /** Runs the changes together, then sends what they announced. */
   async transaction<T>(work: (work: Work) => Promise<T>): Promise<T> {
     const after: Work['after'] = [];
-    const result = await context().db.$transaction((tx) => work({ tx, after }), { timeout: 20_000 });
+    const undo: NonNullable<Work['undo']> = [];
+    const result = await context().db.$transaction((tx) => work({ tx, after, undo }), { timeout: 20_000 }).catch(async (error: unknown) => { for (const task of undo) await task(); throw error; });
     const { after: waiting } = context();
     if (waiting) waiting.push(...after);
     else for (const task of after) await task();

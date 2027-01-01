@@ -147,13 +147,21 @@ export class Contracts {
     const created = { tenant_id: tenantId, created_at: now, updated_at: now };
     const branch = (data.branch_id as bigint | null | undefined) ?? null;
     const project = await tx.projects.create({ data: { ...data, code: data.code ?? (await this.nextCode(tx, now.getUTCFullYear(), branch)), created_by: by, ...created } });
-    const only = project.client_id !== null && (await this.prisma.within(tx).projects.count({ where: { client_id: project.client_id } })) === 1;
-    const center = await tx.cost_centers.create({ data: { project_id: project.id, code: project.code, name: project.name, branch_id: branch, ...created } });
-    if (only) await this.adoptEntries(tx, center.id, tenantId, project.client_id!);
+    const only = await this.centerOf(work, project);
     await countStatus(work, tenantId, 'projects', null, project.status, now);
     await announce(work, tenantId, 'project', project.id, project.client_id, { title: `مشروع جديد: ${project.name}`, description: `العميل: ${client ?? 'غير محدد'}`, status: project.status, amount: null }, now);
     dashboardChanged(work, tenantId, false);
     return { project, only };
+  }
+  /** The project's cost center carries its name, code and branch. A new one of a client's only project takes what was entered on the client before; says whether it is the only one. */
+  async centerOf({ tx }: Work, project: projects): Promise<boolean> {
+    const now = this.records.now();
+    const data = { code: project.code, name: project.name, branch_id: project.branch_id, updated_at: now };
+    if ((await tx.cost_centers.updateMany({ where: { project_id: project.id }, data })).count) return false;
+    const center = await tx.cost_centers.create({ data: { ...data, project_id: project.id, tenant_id: project.tenant_id, created_at: now } });
+    const only = project.client_id !== null && (await this.prisma.within(tx).projects.count({ where: { client_id: project.client_id } })) === 1;
+    if (only) await this.adoptEntries(tx, center.id, project.tenant_id, project.client_id!);
+    return only;
   }
   logProject = async (work: Work, project: projects) => { if (project.client_id !== null) await this.records.log(work, project.client_id, { action: 'project_created', description: `تم إنشاء مشروع: ${project.name} (${project.code})`, new: project.name, subject: ['Project', project.id] }); };
   /** One series for all, or for each branch if the settings say so. It counts every company, as codes are unique in the whole database. */

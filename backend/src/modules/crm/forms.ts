@@ -113,6 +113,7 @@ export class ClientForms {
     if (!custom) {
       if (type === 'number') return isNumber();
       if (type !== 'select') return [];
+      if (options.length) return inList(options);
       if (key === 'unit_location') return inList(await this.areas());
       return ['unit_type', 'unit_finishing'].includes(key) ? inList(await optionNames(this.prisma, key)) : [];
     }
