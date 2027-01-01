@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { Prisma, short_leave_requests as Request } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
@@ -9,21 +9,23 @@ import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { asked, askedId } from '../inventory/lookups';
+import { attachment, Attachments } from './attachments.service';
 import { fromToday, HrService, Person, refusalIn, refuse } from './hr.service';
 
 const HOME = '/hr/short-leave-requests';
 const WAITS_HR = 'pending_hr_review';
 const WAITS_ADMIN = 'pending_admin_review';
+const FOLDER = 'short-leave-attachments';
 const MODEL = 'App\\Models\\ShortLeaveRequest';
 const clock = (time: Date | null) => time && time.toISOString().slice(11, 16);
 type Level = 'hr' | 'admin';
 
-/** HR answers first, then the management. Files, and deleting a request with its file, stay in Laravel. It keeps no company on these rows, so the person's own is asked. */
+/** HR answers first, then the management. Laravel keeps no company on these rows, so the person's own is asked. */
 @Controller('hr/short-leave-requests')
 @Screen('signed-in')
 @RequirePermission('hr.short_leave.view')
 export class ShortLeavesController {
-  constructor(private readonly web: WebService, private readonly hr: HrService) {}
+  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly attachments: Attachments) {}
 
   private approves = () => currentUser().can('hr.short_leave.approve');
   private seesAll = () => this.approves() || currentUser().can('hr.short_leave.view_all');
@@ -55,19 +57,24 @@ export class ShortLeavesController {
   @Get('create')
   create(@Res() _res: Response) { return this.web.page('HR/ShortLeaveRequests/Create', {}); }
 
-  @Post()
-  async store(@Res() _res: Response) {
+  private async form() {
     // The list on the form may send the whole choice in place of its value.
     const chosen = (value: unknown) => text(value !== null && typeof value === 'object' ? (value as { value?: unknown }).value : value).trim();
     const type = chosen(formBody().type);
     const body = await validForm((sent) => ({
       date: required(date, fromToday(this.hr.today(), (label) => `قيمة ${label} ليست تاريخًا صحيحًا.`)), type: required((_, label) => oneOf('half_day', 'early_leave', 'late_arrival', 'other')(type, label)), start_time: nullable(clockTime()), end_time: nullable(every(clockTime(), laterThan(sent.start_time))),
-      duration_minutes: nullable(every(integer, between(1, 480))), reason: required(string(1000)),
+      duration_minutes: nullable(every(integer, between(1, 480))), reason: required(string(1000)), attachment: attachment(2048, 'pdf', 'jpg', 'jpeg', 'png'),
     }));
-    const now = this.hr.now();
-    await context().db.short_leave_requests.create({ data: {
-      user_id: currentUser().id, tenant_id: currentUser().tenantId, date: parseDay(body.date)!, type, start_time: timeOfDay(body.start_time), end_time: timeOfDay(body.end_time), duration_minutes: Number(text(body.duration_minutes)) || null, reason: text(body.reason), created_at: now, updated_at: now,
-    } });
+    return { file: body.attachment, values: {
+      date: parseDay(body.date)!, type, reason: text(body.reason), ...Object.fromEntries(['start_time', 'end_time'].filter((name) => body[name] !== undefined).map((name) => [name, timeOfDay(body[name])])),
+      ...(body.duration_minutes !== undefined && { duration_minutes: Number(text(body.duration_minutes)) || null }), updated_at: this.hr.now(),
+    } };
+  }
+
+  @Post()
+  async store(@Res() _res: Response) {
+    const { file, values } = await this.form();
+    await this.attachments.with(file, FOLDER, (path) => context().db.short_leave_requests.create({ data: { ...values, attachment: path ?? null, user_id: currentUser().id, tenant_id: currentUser().tenantId, created_at: values.updated_at } }));
     return this.web.redirect(HOME, { success: 'Short leave request submitted successfully. It will be reviewed by HR.' });
   }
 
@@ -82,6 +89,43 @@ export class ShortLeavesController {
     const row = await this.find(BigInt(id));
     if (!this.seesAll() && row.user_id !== currentUser().id) throw new Refused();
     return this.web.page('HR/ShortLeaveRequests/Show', { request: this.row(row, await this.people([row])), canApprove: this.approves() });
+  }
+
+  /** The caller's own, while nobody has answered it. */
+  private async open(id: string): Promise<Request> {
+    const row = await this.find(BigInt(id));
+    if (row.user_id !== currentUser().id || row.status !== WAITS_HR) throw new Refused();
+    return row;
+  }
+
+  @Get(':id/edit')
+  async edit(@Res() _res: Response, @Param('id') id: string) {
+    const { user: _, hr_reviewer: __, admin_reviewer: ___, ...request } = this.row(await this.open(id), () => null);
+    return this.web.page('HR/ShortLeaveRequests/Edit', { request });
+  }
+
+  @Put(':id')
+  update(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+  @Patch(':id')
+  patch(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+
+  private async save(id: string) {
+    const row = await this.open(id);
+    const { file, values } = await this.form();
+    await this.attachments.with(file, FOLDER, async (path) => {
+      const { count } = await context().db.short_leave_requests.updateMany({ where: { id: row.id, status: WAITS_HR }, data: { ...values, ...(path && { attachment: path }) } });
+      if (!count) throw new Refused();
+    }, row.attachment);
+    return this.web.redirect(`${HOME}/${row.id}`, { success: 'Short leave request updated successfully.' });
+  }
+
+  @Delete(':id')
+  async destroy(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.open(id);
+    const { count } = await context().db.short_leave_requests.updateMany({ where: { id: row.id, status: WAITS_HR }, data: { deleted_at: this.hr.now(), updated_at: this.hr.now() } });
+    if (!count) throw new Refused();
+    await this.attachments.remove(row.attachment);
+    return this.web.redirect(HOME, { success: 'Short leave request deleted successfully.' });
   }
 
   /** The status after the answer. Each answer is also kept as a row of its own. */

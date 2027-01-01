@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { both, NOTIFICATIONS, part, sameRows, visits } from './steps.mjs';
-import { idOf, NEST_DB, signIn, sql } from './visitors.mjs';
+import { FILES, idOf, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
-const { people, enter, view, step } = visits({
+const { people, enter, view, step, allow } = visits({
+  // Each system gives a file it keeps a name of its own.
+  other: [/attachment(_url)?: "(.*\/)[A-Za-z0-9]{40}(\.\w+)" <> "\2[A-Za-z0-9]{40}\3"$/],
   hidden: [/^\.body\.props\.requests\.data\.\d+\.\w+(\.\w+)*$/, /^\.body\.props\.request\.\w+(\.\w+)*$/, /^\.body\.props\.leave\.\w+(\.\w+)*$/, /^\.body\.props\.employees\.\d+\.\w+$/, /^\.body\.props\.leaveBalance\.\d+\.\w+$/],
 });
 both("update users set status='inactive' where name='other'");
@@ -83,14 +85,54 @@ part('short', async (t) => {
   for (const [who, body] of [['chief', { ids: [905, 904, 99999] }], ['chief', { ids: [905] }], ['mona', { ids: [905] }]]) await step(t, who, 'POST', '/hr/short-leave-requests/bulk-approve', body, page);
 });
 
+const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const png = ['صورة.png', FILES.png, 'image/png'];
+const WRONG = [['x.pdf', FILES.text, 'application/pdf'], ['x.html', FILES.html, 'text/html'], ['big.png', Buffer.concat([FILES.png, Buffer.alloc(6_000_000)]), 'image/png']];
+/** Laravel has a plain page for a file that is gone. NestJS shows the not-found screen of the system. */
+const missing = (t, who, path) => t.test(`${path} is missing for ${who}`, async () => { const [a, b] = await Promise.all(people[who].map((visitor) => visitor.send('GET', path, { mode: 'html' }))); assert.equal(b.status, a.status); });
+const last = (table) => idOf(table, `id = (select max(id) from ${table})`);
+part('papers', async (t) => {
+  const ask = { leave_type_id: 104, start_date: '2027-04-04', end_date: '2027-04-04', reason: 'مرض' }; const home = '/hr/leaves';
+  const send = (who, path, body, file, look = home) => step(t, who, 'POST', path, body, { referer: `${home}/create`, look, files: { attachment: file } });
+  for (const file of [...WRONG, pdf]) await send('mona', home, ask, file); await send('mona', home, {}, pdf); await send('mona', home, { ...ask, leave_type_id: 102 }, png);
+  const id = last('leaves'); const at = `${home}/${id}`;
+  for (const [who, body, file] of [['mona', { reason: 'غيره' }, pdf], ['mona', { reason: 'غيره' }, WRONG[0]], ['watcher', { reason: 'x' }, pdf], ['chief', ask, png]]) await send(who, at, { ...body, _method: 'PUT' }, file, at);
+  await send('mona', `${home}/601`, { ...ask, leave_type_id: 102, start_date: '2027-06-01', end_date: '2027-06-02', _method: 'PUT' }, pdf); await send('mona', `${home}/601`, { ...ask, leave_type_id: 102, start_date: '2027-06-03', end_date: '2027-06-03', _method: 'PUT' }, pdf);
+});
+part('ppapers', async (t) => {
+  const home = '/hr/permission-requests'; const ask = { type: 'medical', title: 'إذن', description: 'طبيب', start_date: '2027-04-04', end_date: '2027-04-04', start_time: '10:00', end_time: '12:00' };
+  const send = (who, path, body, file, look = home) => step(t, who, 'POST', path, body, { referer: `${home}/create`, look, files: { attachment: file } });
+  for (const file of [...WRONG, pdf]) await send('mona', home, ask, file); await send('mona', home, {}, pdf); await send('worker', home, ask, pdf);
+  const id = last('permission_requests'); const at = `${home}/${id}`; const look = { referer: at, look: at };
+  await t.test('its file', async () => { for (const who of ['mona', 'chief', 'watcher', 'lead']) await same(people[who], 'GET', `${at}/download-attachment`, { mode: 'html', allow }); });
+  for (const who of ['mona', 'chief', 'lead']) await view(t, who, `${at}/edit`);
+  for (const [who, body, file] of [['mona', ask, png], ['mona', { ...ask, end_time: '09:00' }, png], ['chief', ask, png]]) await send(who, at, { ...body, _method: 'PUT' }, file, at);
+  for (const body of [{}, { type: 'x', title: 't'.repeat(256), description: 'd'.repeat(1001), start_date: '2026-01-01', end_date: 'x', start_time: 'x', end_time: '10:00' }, { type: 'other', title: 'ن', description: 'و' }, { ...ask, start_date: null, end_date: null, start_time: null, end_time: null }]) await step(t, 'mona', 'PUT', at, body, look);
+  await step(t, 'mona', 'PATCH', at, ask, look); await t.test('its file, changed', () => same(people.mona, 'GET', `${at}/download-attachment`, { mode: 'html', allow }));
+  for (const who of ['chief', 'mona', 'mona']) await step(t, who, 'POST', `${at}/cancel`, undefined, look); await step(t, 'mona', 'PUT', at, ask, look); await step(t, 'mona', 'DELETE', at, undefined, look);
+  for (const row of [801, 802, 803, 804, 99999]) { await view(t, 'mona', `${home}/${row}/edit`); await missing(t, 'mona', `${home}/${row}/download-attachment`); await step(t, 'mona', 'POST', `${home}/${row}/cancel`, undefined, { referer: home }); }
+  for (const [who, row] of [['watcher', 801], ['mona', 802], ['chief', 803], ['chief', id], ['chief', 99999]]) await step(t, who, 'DELETE', `${home}/${row}`, undefined, { referer: home });
+});
+part('spapers', async (t) => {
+  const home = '/hr/short-leave-requests'; const ask = { type: 'early_leave', date: '2027-04-04', start_time: '10:00', end_time: '12:00', duration_minutes: 120, reason: 'ظرف' };
+  const send = (who, path, body, file, look = home) => step(t, who, 'POST', path, body, { referer: `${home}/create`, look, files: { attachment: file } });
+  for (const file of [...WRONG, pdf]) await send('mona', home, ask, file); await send('mona', home, {}, pdf);
+  const id = last('short_leave_requests'); const at = `${home}/${id}`; const look = { referer: at, look: at };
+  for (const who of ['mona', 'chief', 'lead']) await view(t, who, `${at}/edit`);
+  for (const [who, body, file] of [['mona', ask, png], ['mona', { ...ask, end_time: '09:00' }, png], ['chief', ask, png]]) await send(who, at, { ...body, _method: 'PUT' }, file, at);
+  for (const body of [{}, { date: 'x', type: 'x', start_time: 'x', duration_minutes: 481, reason: 'r'.repeat(1001) }, { type: ' other ', date: '2027-04-05', reason: 'و' }, { ...ask, type: { value: 'half_day' }, start_time: null, end_time: null, duration_minutes: null }]) await step(t, 'mona', 'PUT', at, body, look);
+  await step(t, 'mona', 'PATCH', at, ask, look);
+  for (const row of [901, 902, 903, 904, 99999]) { await view(t, 'mona', `${home}/${row}/edit`); await step(t, 'mona', 'PUT', `${home}/${row}`, ask, { referer: home }); }
+  for (const [who, row] of [['chief', id], ['mona', id], ['mona', id], ['mona', 901], ['mona', 902], ['mona', 903]]) await step(t, who, 'DELETE', `${home}/${row}`, undefined, { referer: home });
+});
+
 sameRows({
-  leaves: 'select id,user_id,leave_type_id,start_date,end_date,total_days,reason,attachment,status,approved_by,approved_at is null,rejection_reason,admin_notes,is_paid,tenant_id,manager_approved_by,manager_approved_at is null,replaces_leave_id,deleted_at is null from leaves order by id',
+  leaves: `select id,user_id,leave_type_id,start_date,end_date,total_days,reason,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),status,approved_by,approved_at is null,rejection_reason,admin_notes,is_paid,tenant_id,manager_approved_by,manager_approved_at is null,replaces_leave_id,deleted_at is null from leaves order by id`,
   balances: 'select user_id,leave_type_id,year,total_allocated,used,remaining,carried_forward,tenant_id from leave_balances order by 1,2,3',
   attendances: "select user_id,date,status from attendances order by 1,2",
   salaries: 'select id,user_id,year,month,base_salary,bonuses,deductions,overtime,net_salary,status,breakdown::jsonb,employer_insurance from salaries order by id',
   overtime: 'select user_id,year,month,minutes,hour_rate,amount,status,manager_approved_by,manager_approved_at is null,approved_by,approved_at is null,rejection_reason,tenant_id from overtime_requests order by 1,2,3',
-  permissions: 'select id,user_id,type,title,description,start_date,end_date,start_time,end_time,status,approved_by,approved_at is null,rejection_reason,admin_notes,attachment from permission_requests order by id',
-  short: 'select id,user_id,date,start_time,end_time,duration_minutes,type,reason,status,hr_notes,admin_notes,hr_reviewed_by,hr_reviewed_at is null,admin_reviewed_by,admin_reviewed_at is null,rejection_reason,attachment from short_leave_requests order by id',
+  permissions: `select id,user_id,type,title,description,start_date,end_date,start_time,end_time,status,approved_by,approved_at is null,rejection_reason,admin_notes,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),deleted_at is null from permission_requests order by id`,
+  short: `select id,user_id,date,start_time,end_time,duration_minutes,type,reason,status,hr_notes,admin_notes,hr_reviewed_by,hr_reviewed_at is null,admin_reviewed_by,admin_reviewed_at is null,rejection_reason,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),deleted_at is null from short_leave_requests order by id`,
   answers: 'select approvable_type,approvable_id,approval_level,action,approved_by,notes,rejection_reason from request_approvals order by 2,3', notifications: NOTIFICATIONS,
 });
 

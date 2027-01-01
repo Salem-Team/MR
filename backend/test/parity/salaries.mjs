@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { both, NOTIFICATIONS, part, sameRows, visits } from './steps.mjs';
-import { NEST_DB, signIn, sql } from './visitors.mjs';
+import { FILES, idOf, NEST_DB, signIn, sql } from './visitors.mjs';
 
 const { people, enter, view, step } = visits({
   hidden: [/^\.body\.props\.requests?\.(data\.\d+\.)?(user|hr_reviewer|admin_reviewer)\.\w+(\.\w+)*$/, /^\.body\.props\.requests?\.(data\.\d+\.)?(deleted_at|tenant_id|approvals)$/],
   // The address keeps its lists as sent, and rows of the log are numbered as each system writes them.
-  other: [/^\.body\.url: .*user_ids/, /^\.body\.props\.salaries\.\S*url: .*user_ids/, /^\.body\.props\.changes\.\d+\.id: /],
+  other: [/(attachment|certificate)(_url|_path)?: "(.*\/)[A-Za-z0-9]{40}(\.\w+)" <> "\3[A-Za-z0-9]{40}\4"$/, /^\.body\.url: .*user_ids/, /^\.body\.props\.salaries\.\S*url: .*user_ids/, /^\.body\.props\.changes\.\d+\.id: /],
 });
 both("update users set status='inactive' where name='other'");
 test('sign in', () => enter('chief', 'lead', 'mona', 'watcher', 'payer', 'branchboss', 'worker', 'super'));
@@ -81,10 +81,28 @@ part('advancing', async (t) => {
   for (const [who, body] of [['chief', {}], ['mona', { ids: [206] }], ['chief', { ids: [206, 203, 104, 204, 99999] }], ['chief', { ids: [206, 104] }]]) await step(t, who, 'POST', `${V}/bulk-approve`, body, { referer: V });
 });
 
+part('asking', async (t) => {
+  const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const ask = { amount: 1000, reason: 'ظرف', payment_method: 'cash', repayment_type: 'installments', installment_months: 3 };
+  const send = (who, path, body, file, look = V) => step(t, who, 'POST', path, body, { referer: `${V}/create`, look, files: { attachment: file } });
+  for (const file of [['x.pdf', FILES.text, 'application/pdf'], ['big.png', Buffer.concat([FILES.png, Buffer.alloc(3_000_000)]), 'image/png'], pdf]) await send('mona', V, ask, file);
+  for (const body of [{}, { ...ask, installment_months: null }, { ...ask, installment_months: 13, amount: 50001 }, { ...ask, repayment_type: 'single' }, { ...ask, repayment_type: 'single', expected_repayment_date: '2027-01-01' }, { ...ask, repayment_type: 'single', installment_months: 4, expected_repayment_date: '2027-03-01' },
+    { ...ask, repayment_type: 'x', payment_method: 'x', bank_account_id: 'x', amount: 'x' }, { ...ask, payment_method: 'bank_transfer' }, { ...ask, payment_method: 'instapay', bank_account_id: 201 }]) await step(t, 'mona', 'POST', V, body, { referer: `${V}/create`, look: V });
+  await step(t, 'worker', 'POST', V, ask, { referer: V });
+  const id = idOf('salary_advance_requests', 'id = (select max(id) from salary_advance_requests)'); const at = `${V}/${id}`; const look = { referer: at, look: at };
+  for (const who of ['mona', 'chief', 'watcher']) await view(t, who, `${at}/edit`);
+  await send('mona', at, { ...ask, _method: 'PUT' }, ['صورة.png', FILES.png, 'image/png'], at); await send('chief', at, { ...ask, _method: 'PUT' }, pdf, at);
+  for (const body of [{}, { ...ask, amount: 700, installment_months: 6 }, { amount: 55.5, reason: 'x', repayment_type: 'single', expected_repayment_date: '2027-05-01' }, { amount: 55.5, reason: 'x', repayment_type: 'single', expected_repayment_date: '2027-05-01', payment_method: null }]) await step(t, 'mona', 'PUT', at, body, look);
+  await step(t, 'mona', 'PATCH', at, ask, look);
+  for (const row of [101, 201, 203, 205, 99999]) { await view(t, 'mona', `${V}/${row}/edit`); await step(t, 'mona', 'PUT', `${V}/${row}`, ask, { referer: V }); await step(t, 'mona', 'DELETE', `${V}/${row}`, undefined, { referer: V }); }
+  await step(t, 'chief', 'DELETE', at, undefined, { referer: V });
+  both(`insert into journal_entries (entry_number,entry_date,description,status,total_debit,total_credit,reference_type,reference_id,created_by,tenant_id,created_at,updated_at) select 'JE-T','2027-01-01','x','posted',1,1,'salary_advance_request',${id},121,1,now(),now()`);
+  await step(t, 'mona', 'DELETE', at, undefined, { referer: V }); both("delete from journal_entries where entry_number='JE-T'"); await step(t, 'mona', 'DELETE', at, undefined, { referer: V });
+});
+
 sameRows({
   salaries: 'select user_id,year,month,base_salary,bonuses,deductions,overtime,net_salary,status,payment_method,payment_date,bank_account_id,fiscal_period_id,notes,breakdown::jsonb,employer_insurance,processed_by,tenant_id from salaries order by 1,2,3',
   adjustments: "select id,user_id,type,amount,month,year,reason,status,group_id is null,original_month,original_year,created_by,approved_by,approved_at is null,rejection_reason,manager_approved_by,manager_approved_at is null,tenant_id from salary_adjustment_requests order by id",
-  advances: 'select id,user_id,amount,status,monthly_deduction,disbursement_date,remaining_balance,payment_method,bank_account_id,hr_reviewed_by,hr_reviewed_at is null,hr_notes,admin_reviewed_by,admin_reviewed_at is null,admin_notes,rejection_reason from salary_advance_requests order by id',
+  advances: `select id,user_id,amount,status,monthly_deduction,disbursement_date,remaining_balance,payment_method,bank_account_id,hr_reviewed_by,hr_reviewed_at is null,hr_notes,admin_reviewed_by,admin_reviewed_at is null,admin_notes,rejection_reason,reason,repayment_type,installment_months,expected_repayment_date,regexp_replace(attachment,'[A-Za-z0-9]{40}','R'),deleted_at is null from salary_advance_requests order by id`,
   postponements: 'select salary_advance_request_id,month,year,created_by from salary_advance_postponements order by 1,3,2', answers: 'select approvable_type,approvable_id,approval_level,action,approved_by,notes,rejection_reason from request_approvals order by 2,3',
   entries: "select e.entry_number,e.entry_date,e.description,e.narration,e.status,e.total_debit,e.total_credit,e.created_by,e.posted_by,e.reference_type,e.reference_id,e.entry_type,e.fiscal_period_id,e.branch_id,e.tenant_id,l.line_order,(select account_code from chart_of_accounts a where a.id=l.account_id),l.description,l.debit_amount,l.credit_amount,l.cost_center_id from journal_entries e join journal_entry_lines l on l.journal_entry_id=e.id order by e.id,l.line_order,l.id",
   accounts: 'select account_code,account_name,account_type,system_key,tenant_id,current_balance from chart_of_accounts order by 1', banks: 'select id,balance from bank_accounts order by id', vouchers: 'select type,number,source_type,source_id,tenant_id from vouchers order by 1,2',

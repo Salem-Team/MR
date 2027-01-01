@@ -1,29 +1,39 @@
+import { readFile } from 'node:fs/promises';
+import { isEmail } from 'class-validator';
 import { Controller, Get, Param, Post, Put, Res } from '@nestjs/common';
 import type { job_applicants as Applicant, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
-import { currentUser, web } from '../../common/context';
+import { RateLimiter } from '../../auth/rate-limiter';
+import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
-import { exists, integer, nullable, oneOf, required, string, text, validForm } from '../../common/fields';
+import { NOT_FOUND_MESSAGE } from '../../common/errors';
+import { between, dayBefore, every, exists, integer, nullable, oneOf, parseDay, plainForm, required, string, text, validForm } from '../../common/fields';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
+import { PrivateFiles } from '../../common/public-files';
+import { file, kinds, maxKilobytes, named, namedByKind, servedAs, Upload } from '../../common/uploads';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
-import { NotFound } from '../../web/web-errors';
+import { NotFound, TooManyRequests } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { asked, askedId } from '../inventory/lookups';
+import { cvText, readCv, UnreadableCv } from './cv-parser';
+import { endingOf } from './attachments.service';
 import { HrLists } from './hr-lists.service';
 import { HrService } from './hr.service';
 
 const [VIEW, MANAGE] = ['hr.recruitment.view', 'hr.recruitment.manage'];
 export const STAGES = ['new', 'screening', 'interview', 'offer', 'hired', 'rejected'];
 
-/** Openings and the people who apply. An applicant is added with their CV's file, so that form stays in Laravel. */
+const cv = (...endings: string[]) => every(file, kinds(...endings), named(...endings), maxKilobytes(5120));
+
+/** Openings and the people who apply. */
 @Controller('hr/recruitment')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class RecruitmentController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService, private readonly lists: HrLists) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService, private readonly lists: HrLists, private readonly files: PrivateFiles, private readonly limiter: RateLimiter) {}
 
   @Get('openings')
   async openings(@Res() _res: Response) { return this.web.page('HR/Recruitment/Openings', await this.lists.openings()); }
@@ -72,6 +82,44 @@ export class RecruitmentController {
       applicants.count({ where }), applicants.findMany({ where, orderBy: { id: 'desc' }, skip: (pageOf(req) - 1) * perPage, take: perPage }), openings.findMany({ orderBy: { id: 'desc' }, select: { id: true, title: true, status: true } }),
     ]);
     return this.web.page('HR/Recruitment/Applicants', { applicants: paginate(req, await this.rows(rows), total, perPage), openings: choices, filters: filtersOf(req, ['search', 'job_opening_id', 'status']), can: { manage: currentUser().can(MANAGE) } });
+  }
+
+  @Post('applicants') @RequirePermission(VIEW, MANAGE)
+  async add(@Res() _res: Response) {
+    const body = await validForm({
+      phone: required(string(20)), date_of_birth: required(dayBefore(this.hr.now())), experience_years: required(integer, between(0, 60)), marital_status: required(oneOf('single', 'married', 'divorced', 'widowed')), gender: required(oneOf('male', 'female')),
+      job_opening_id: required(integer, exists('job_openings', { ...this.hr.company(), status: 'open' })), name: required(string(255)), email: nullable((value, label) => (isEmail(value, { require_tld: false }) ? null : `صيغة ${label} غير صحيحة.`), string(255)),
+      notes: nullable(string(2000)), cv: nullable(cv('pdf', 'doc', 'docx')),
+    });
+    const now = this.hr.now();
+    const path = body.cv instanceof Upload ? await this.files.keep(body.cv, 'recruitment/cv', namedByKind(body.cv)) : null;
+    try {
+      await this.prisma.db.job_applicants.create({ data: {
+        job_opening_id: BigInt(text(body.job_opening_id)), name: text(body.name), phone: text(body.phone), email: text(body.email) || null, date_of_birth: parseDay(body.date_of_birth), experience_years: Number(body.experience_years), marital_status: text(body.marital_status), gender: text(body.gender),
+        notes: text(body.notes) || null, cv_path: path, created_at: now, updated_at: now,
+      } });
+    } catch (error) { await this.files.remove(path); throw error; }
+    return this.web.back({ success: 'تم إضافة المتقدم' });
+  }
+
+  /** Reads a CV to fill the form in. It is neither kept nor written to any log. */
+  @Post('applicants/parse-cv') @RequirePermission(VIEW, MANAGE)
+  async read(@Res() _res: Response) {
+    if (this.limiter.hit(`parse-cv:${context().company?.slug ?? ''}:${currentUser().id}`, 30) < 0) throw new TooManyRequests(30);
+    const body = await plainForm({ cv: required(cv('pdf', 'docx')) });
+    const sent = body.cv as Upload;
+    try { return await this.web.json({ fields: readCv(await cvText(await readFile(sent.path), sent.extension), this.hr.now()) }); } catch (error) {
+      if (error instanceof UnreadableCv) return this.web.json({ message: error.message }, 422);
+      throw error;
+    }
+  }
+
+  @Get('applicants/:id/cv')
+  async cv(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    if (!row.cv_path || !(await this.files.has(row.cv_path))) throw new NotFound(NOT_FOUND_MESSAGE);
+    const bytes = await this.files.read(row.cv_path);
+    return this.web.download(`cv-${row.id}.${endingOf(row.cv_path)}`, servedAs(bytes), bytes);
   }
 
   private async find(id: string): Promise<Applicant> {

@@ -6,6 +6,7 @@ import { dayText } from '../../common/dates';
 import { Check, integer, nullable, parseDay, text } from '../../common/fields';
 import { float, round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate } from '../../common/paginate';
+import { Cell, writeCsv } from '../../common/sheets';
 import { TenantPrisma } from '../../prisma/databases';
 import { Screen } from '../../web/screen';
 import { Refused } from '../../web/web-errors';
@@ -61,14 +62,24 @@ export class HrReportsController {
   private seesMoney = () => currentUser().seesAllSalaries && !currentUser().isMoneyBlind;
   private roster = () => { const { branchScope } = currentUser(); return { ...ROSTER, ...(branchScope === null ? {} : { branch_id: branchScope }) }; };
 
-  @Get()
-  async index(@Res() _res: Response) {
-    const { req } = web();
+  private async chosen() {
     await askedFilters({ from: nullable(byDay), to: nullable(byDay), department_id: nullable(integer), employee_id: nullable(integer) });
     const report = asked('report') in REPORTS ? asked('report') : 'employees';
     const money = this.seesMoney();
     if (MONEY.includes(report) && !money) throw new Refused();
-    const [columns, rows] = await this.build(report, money);
+    return { report, money, built: await this.build(report, money) };
+  }
+
+  @Get('export')
+  async file(@Res() _res: Response) {
+    const { report, built: [columns, rows] } = await this.chosen();
+    return this.web.download(`hr-${report}-${dayText(this.hr.now()).replaceAll('-', '')}.csv`, 'text/csv; charset=UTF-8', Buffer.from(writeCsv(Object.values(columns), rows.map((row) => Object.keys(columns).map((key) => row[key] ?? '') as Cell[]))));
+  }
+
+  @Get()
+  async index(@Res() _res: Response) {
+    const { req } = web();
+    const { report, money, built: [columns, rows] } = await this.chosen();
     const byName = [{ name: 'asc' as const }, { id: 'asc' as const }];
     return this.web.page('HR/Reports/Index', {
       report, reports: Object.fromEntries(Object.entries(REPORTS).filter(([key]) => money || !MONEY.includes(key))), columns: Object.entries(columns).map(([key, title]) => ({ title, key, sortable: false })),

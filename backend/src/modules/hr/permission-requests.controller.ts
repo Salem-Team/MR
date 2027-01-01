@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { permission_requests as Request, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
@@ -10,6 +10,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { fromOn } from '../finance/paper-form';
 import { asked, askedId } from '../inventory/lookups';
+import { attachment, Attachments, endingOf } from './attachments.service';
 import { timeText } from './employees.service';
 import { fromToday, HrService, PENDING, Person, refuse } from './hr.service';
 
@@ -18,12 +19,14 @@ export const TYPES: Record<string, string> = {
 };
 const isImage = (file: string | null) => /\.(jpe?g|png|gif|webp|svg)$/i.test(file ?? '');
 
-/** Files, and deleting a request with its file, stay in Laravel. It keeps no company on these rows, so the person's own is asked. */
+const FOLDER = 'hr/permission-requests';
+
+/** Laravel keeps no company on these rows, so the person's own is asked. */
 @Controller('hr/permission-requests')
 @Screen('signed-in')
 @RequirePermission('hr.permission_requests.view')
 export class PermissionRequestsController {
-  constructor(private readonly web: WebService, private readonly hr: HrService) {}
+  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly attachments: Attachments) {}
 
   private seesAll = () => currentUser().can('hr.permission_requests.view_all') || currentUser().can('hr.permission_requests.approve');
   private own = (): Prisma.permission_requestsWhereInput => ({ deleted_at: null, users_permission_requests_user_idTousers: this.hr.company() });
@@ -57,17 +60,20 @@ export class PermissionRequestsController {
   @Get('create')
   create(@Res() _res: Response) { return this.web.page('HR/PermissionRequests/Create', { requestTypes: TYPES }); }
 
+  private form = () => validForm((sent) => ({
+      type: required(oneOf(...Object.keys(TYPES))), title: required(string(255)), description: required(string(1000)), start_date: nullable(date, fromToday(this.hr.today())), end_date: nullable(date, fromOn(sent, 'end_date', 'start_date')),
+      start_time: nullable(clockTime()), end_time: nullable(clockTime(), laterThan(sent.start_time)), attachment: attachment(5120, 'pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'),
+  }));
+  private values = (body: Record<string, unknown>) => ({
+    type: text(body.type), title: text(body.title), description: text(body.description), ...Object.fromEntries(['start_date', 'end_date'].filter((name) => body[name] !== undefined).map((name) => [name, parseDay(body[name])])),
+    ...Object.fromEntries(['start_time', 'end_time'].filter((name) => body[name] !== undefined).map((name) => [name, timeOfDay(body[name])])), updated_at: this.hr.now(),
+  });
+
   @Post()
   async store(@Res() _res: Response) {
-    const body = await validForm((sent) => ({
-      type: required(oneOf(...Object.keys(TYPES))), title: required(string(255)), description: required(string(1000)), start_date: nullable(date, fromToday(this.hr.today())), end_date: nullable(date, fromOn(sent, 'end_date', 'start_date')),
-      start_time: nullable(clockTime()), end_time: nullable(clockTime(), laterThan(sent.start_time)),
-    }));
-    const now = this.hr.now();
-    await context().db.permission_requests.create({ data: {
-      user_id: currentUser().id, tenant_id: currentUser().tenantId, type: text(body.type), title: text(body.title), description: text(body.description), start_date: parseDay(body.start_date), end_date: parseDay(body.end_date),
-      start_time: timeOfDay(body.start_time), end_time: timeOfDay(body.end_time), status: PENDING, created_at: now, updated_at: now,
-    } });
+    const body = await this.form();
+    const values = this.values(body);
+    await this.attachments.with(body.attachment, FOLDER, (path) => context().db.permission_requests.create({ data: { ...values, attachment: path ?? null, user_id: currentUser().id, tenant_id: currentUser().tenantId, status: PENDING, created_at: values.updated_at } }));
     return this.web.redirect('/hr/permission-requests', { success: 'تم تقديم طلب الإذن بنجاح' });
   }
 
@@ -83,6 +89,58 @@ export class PermissionRequestsController {
     if (!this.seesAll() && row.user_id !== currentUser().id) throw new Refused();
     const people = await this.hr.people([row.user_id, row.approved_by]);
     return this.web.page('HR/PermissionRequests/Show', { request: { ...this.row(row, people), type_label: TYPES[row.type] ?? row.type, attachment_url: row.attachment && `/storage/${row.attachment}`, is_image: isImage(row.attachment) }, canManage: this.seesAll() });
+  }
+
+  private isOpen = (row: Request) => row.user_id === currentUser().id && row.status === PENDING;
+
+  @Get(':id/edit')
+  async edit(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(BigInt(id));
+    if (!this.isOpen(row)) throw new Refused();
+    const { user: _, approver: __, ...request } = this.row(row, () => null);
+    return this.web.page('HR/PermissionRequests/Edit', { request, requestTypes: TYPES });
+  }
+
+  @Put(':id')
+  update(@Res() _res: Response, @Param('id') id: string) { return this.save(BigInt(id)); }
+  @Patch(':id')
+  patch(@Res() _res: Response, @Param('id') id: string) { return this.save(BigInt(id)); }
+
+  private async save(id: bigint) {
+    const row = await this.find(id);
+    const late = () => this.web.back({ error: 'لا يمكن تعديل هذا الطلب' });
+    if (!this.isOpen(row)) return late();
+    const body = await this.form();
+    // Only while it waits: it may have been answered since the form was opened.
+    const saved = await this.attachments.with(body.attachment, FOLDER, async (path) => {
+      const { count } = await context().db.permission_requests.updateMany({ where: { id, status: PENDING }, data: { ...this.values(body), ...(path && { attachment: path }) } });
+      return count;
+    }, row.attachment);
+    return saved ? this.web.redirect(`/hr/permission-requests/${id}`, { success: 'تم تحديث الطلب بنجاح' }) : late();
+  }
+
+  @Delete(':id')
+  async destroy(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(BigInt(id));
+    if (!this.seesAll() && !this.isOpen(row)) return this.web.back({ error: 'لا يمكن حذف هذا الطلب' });
+    await context().db.permission_requests.update({ where: { id: row.id }, data: { deleted_at: this.hr.now(), updated_at: this.hr.now() } });
+    await this.attachments.remove(row.attachment);
+    return this.web.redirect('/hr/permission-requests', { success: 'تم حذف الطلب بنجاح' });
+  }
+
+  @Post(':id/cancel')
+  async cancel(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(BigInt(id));
+    if (row.user_id !== currentUser().id) return this.web.back({ error: 'لا يمكنك إلغاء هذا الطلب' });
+    const { count } = await context().db.permission_requests.updateMany({ where: { id: row.id, status: { in: [PENDING, 'approved'] } }, data: { status: 'cancelled', updated_at: this.hr.now() } });
+    return this.web.back(count ? { success: 'تم إلغاء الطلب بنجاح' } : { error: 'لا يمكن إلغاء هذا الطلب' });
+  }
+
+  @Get(':id/download-attachment')
+  async download(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(BigInt(id));
+    if (!this.seesAll() && row.user_id !== currentUser().id) throw new Refused();
+    return this.attachments.download(row.attachment, `permission_request_${row.id}_attachment.${endingOf(row.attachment)}`);
   }
 
   private async answer(id: bigint, status: 'approved' | 'rejected', refusal: string) {

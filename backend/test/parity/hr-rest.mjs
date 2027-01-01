@@ -1,14 +1,18 @@
 // The rest of HR: titles, awards, penalties, leave types, insurance, salary templates, training, recruitment, settings, reports and the overview. Needs seed-hr-rest.sql.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { both, NOTIFICATIONS, part, sameRows, visits } from './steps.mjs';
-import { NEST_DB, signIn, sql } from './visitors.mjs';
+import { both, NOTIFICATIONS, part, sameRows, visits, written } from './steps.mjs';
+import { createRequire } from 'node:module';
+import { FILES, idOf, NEST_DB, same, signIn, sql } from './visitors.mjs';
 
-const { people, enter, view, step } = visits({
+const { CFB } = createRequire(import.meta.url)('xlsx');
+
+const { people, enter, view, step, allow } = visits({
   // Laravel's award pages hold every column of the people in them. Ours hold the name and the code.
   hidden: [/^\.body\.props\.(appreciations?|awards)\.(data\.\d+\.|\d+\.)?(user|awarded_by|awardedBy)\.\w+(\.\w+)*$/, /^\.body\.props\.(translations|current_language|direction|is_rtl)/, /^\.body\.props\.data\.(shifts|workSites\.sites)\.\d+\.deleted_at$/, /^\.body\.appreciation\.(user|awarded_by|awardedBy)\.\w+(\.\w+)*$/],
   // Laravel's links in the reports lead to the front page, it has no words for one rule, and it names two things wrong with a file that is no file.
-  other: [/^\.body\.props\.rows\.(path|\w+_page_url|links\.\d+\.url): /, /<> "validation\.lte\.numeric"/, /errors\.certificate\.1: undefined/],
+  // Nor whose an award is.
+  other: [/^\.body\.appreciation\.(tenant_id|deleted_at): (1|null) <> undefined$/, /^\.body(\.props)?\.appreciations?\.(data\.\d+\.)?tenant_id: 1 <> null$/, /(attachment|certificate)(_url|_path)?: "(.*\/)[A-Za-z0-9]{40}(\.\w+)" <> "\3[A-Za-z0-9]{40}\4"$/, /certificate_path: "hr\/certificates\/certificate_\d+_\w+\.pdf" <> "hr\/certificates\/certificate_\d+_.*\.pdf"$/, /^\.body\.props\.rows\.(path|\w+_page_url|links\.\d+\.url): /, /<> "validation\.lte\.numeric"/, /errors\.certificate\.1: undefined/],
 });
 both("update users set status='terminated', employee_code=null where name='other'");
 test('sign in', () => enter('chief', 'lead', 'mona', 'blind', 'reader', 'hrsettings', 'branchboss', 'worker', 'super'));
@@ -103,14 +107,65 @@ part('hiring', async (t) => {
   for (const [who, id, body] of [['reader', 201, { status: 'offer' }], ['chief', 201, {}], ['chief', 201, { status: 'x', note: 'n'.repeat(2001) }], ['chief', 201, { status: 'interview', note: 'ملاحظة' }], ['chief', 201, { status: 'interview' }], ['chief', 202, { status: 'hired', note: null }], ['chief', 102, { status: 'hired' }], ['chief', 99999, { status: 'hired' }]]) await go(who, 'PUT', `/recruitment/applicants/${id}/status`, body, `/recruitment/applicants/${id}`);
 });
 
+const pdf = ['a b.pdf', FILES.pdf, 'application/pdf']; const missing = (t, who, path) => t.test(`${path} is missing for ${who}`, async () => { const [a, b] = await Promise.all(people[who].map((visitor) => visitor.send('GET', path, { mode: 'html' }))); assert.equal(b.status, a.status); });
+const bad = ['x.pdf', FILES.text, 'application/pdf'];
+part('certificates', async (t) => {
+  const home = `${H}/appreciations`; const give = { user_id: 123, award_type_id: 201, award_name: 'موظف الشهر', description: 'وصف', achievement: 'أنجز المشروع <b>بسرعة</b>', award_date: '2026-12-30', value: null, notes: 'ن', is_public: false };
+  const send = (who, path, body, file, look = home) => step(t, who, 'POST', path, body, { referer: `${home}/create`, look, files: { certificate: file } });
+  for (const [who, body] of [['reader', give], ['chief', {}], ['chief', { ...give, user_id: 99999, award_type_id: 99999, award_name: 'a'.repeat(256), description: 'd'.repeat(1001), achievement: 'a'.repeat(501), award_date: '2027-02-01', value: 'x', is_public: 'x' }], ['chief', { ...give, user_id: 'x', award_type_id: 'x', award_date: 'x', value: -1 }], ['chief', give]]) await step(t, who, 'POST', home, body, { referer: `${home}/create`, look: home });
+  const id = idOf('appreciations', 'id = (select max(id) from appreciations)'); const at = `${home}/${id}`;
+  await view(t, 'chief', at); await view(t, 'mona', at); // Laravel draws it with DomPDF, which shapes Arabic in its own way.
+  await t.test('the certificate drawn here', async () => { for (const who of ['chief', 'mona']) { const [a, b] = (await Promise.all(people[who].map((visitor) => written(visitor, `${at}/download-certificate`)))).map(({ status, type, name }) => ({ status, type, name })); assert.deepEqual(b, a); assert.equal(b.status, 200); } });
+  await t.test('what it says', async () => { const { words } = await written(people.chief[1], `${at}/download-certificate`); for (const word of ['2026-12-30', 'mona', 'chief']) assert.ok(words.join('').includes(word), word); }); await view(t, 'lead', `${at}/download-certificate`, 'html');
+  await send('chief', home, { ...give, value: 50.5, is_public: '1' }, bad); await send('chief', home, { ...give, value: 50.5, is_public: '1', award_type_id: 202, award_date: '2026-12-29' }, pdf);
+  const second = `${home}/${id + 1}`; await t.test('the file that came', () => same(people.chief, 'GET', `${second}/download-certificate`, { mode: 'html', allow }));
+  await step(t, 'chief', 'POST', home, { ...give, user_id: 122, award_date: '2026-12-28' }, { mode: 'json', look: home });
+  for (const file of [bad, ['صورة.png', FILES.png, 'image/png']]) await send('chief', second, { ...give, award_date: '2026-12-29', value: 5, _method: 'PUT' }, file, second); await step(t, 'chief', 'PATCH', second, { ...give, award_date: '2026-12-29', value: 5, award_name: 'غيره' }, { look: second });
+  await t.test('the file that replaced it', () => same(people.chief, 'GET', `${second}/download-certificate`, { mode: 'html', allow }));
+  for (const [who, row] of [['reader', id], ['chief', id], ['chief', id], ['chief', id + 1], ['chief', 201], ['chief', 99999]]) await step(t, who, 'DELETE', `${home}/${row}`, undefined, { look: home });
+  for (const row of [202, 99999]) await missing(t, 'chief', `${home}/${row}/download-certificate`);
+});
+
+const docx = (lines) => { const zip = CFB.utils.cfb_new(); CFB.utils.cfb_add(zip, '/[Content_Types].xml', Buffer.from('<Types/>')); CFB.utils.cfb_add(zip, '/word/document.xml', Buffer.from(`<w:document><w:body>${lines.map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`)); return Buffer.from(CFB.write(zip, { fileType: 'zip', type: 'buffer', compression: true })); };
+/** One page of plain Latin lines. */
+const plainPdf = (lines) => {
+  const text = `BT /F1 12 Tf 50 750 Td 16 TL ${lines.map((line) => `(${line.replace(/[()\\]/g, '\\$&')}) Tj T*`).join(' ')} ET`;
+  const parts = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', `<</Length ${text.length}>>stream\n${text}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'];
+  let out = '%PDF-1.4\n'; const at = parts.map((part, i) => { const from = out.length; out += `${i + 1} 0 obj\n${part}\nendobj\n`; return from; });
+  const end = out.length; return `${out}xref\n0 6\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${end}\n%%EOF`;
+};
+const CVS = {
+  arabic: ['الاسم: أحمد محمد علي', 'تليفون: ٠١٠ ١٢٣٤ ٥٦٧٨', 'البريد: Ahmed.Ali@Mail.com', 'تاريخ الميلاد: ١٥/٣/١٩٩٠', 'الحالة الاجتماعية: متزوج', 'النوع: ذكر', 'خبرة ٧ سنوات في المقاولات', 'المراجع', '01199999999 ref@x.com'],
+  bare: ['سيرة ذاتية', 'منى سعيد حسن', 'العمر: 28', 'أعزب', 'خبرة 3 سنوات ثم خبرة 5 سنوات', 'هاتف +20 (11) 2345 6789'], months: ['Curriculum Vitae', 'Sara O&apos;Neil', 'Born on 5th March 1992', 'Marital status: single', 'Gender: Female', 'Years of experience: 4', 'mobile 0020 12-3456-7890'],
+  turned: ['DOB: 03/25/1988', 'Name - John A. Smith', '12+ years of professional experience', 'some words to be long enough'], odd: ['date of birth 31/02/1990', 'Cairo Egypt', 'Experience: 70', 'born 2020-01-01', 'just a few more words here'], short: ['hi'],
+};
+part('applying', async (t) => {
+  const home = `${H}/recruitment/applicants`; const who_ = { job_opening_id: 201, name: 'متقدم', phone: '01012345678', email: 'A@x.test', date_of_birth: '1995-02-03', experience_years: 3, marital_status: 'single', gender: 'female', notes: 'ن' };
+  const send = (who, body, file) => step(t, who, 'POST', home, body, { referer: home, files: { cv: file } });
+  for (const [who, body] of [['reader', who_], ['chief', {}], ['chief', { ...who_, job_opening_id: 202 }], ['chief', { ...who_, job_opening_id: 203, name: 'n'.repeat(256), phone: '1'.repeat(21), email: 'x', date_of_birth: '2027-02-01', experience_years: 61, marital_status: 'x', gender: 'x', notes: 'n'.repeat(2001) }], ['chief', { ...who_, date_of_birth: '3/2/1995', experience_years: 'x', email: null }], ['chief', who_]]) await step(t, who, 'POST', home, body, { referer: home });
+  for (const file of [bad, ['cv.txt', FILES.pdf, 'application/pdf'], ['big.pdf', Buffer.concat([Buffer.from(FILES.pdf), Buffer.alloc(6_000_000)]), 'application/pdf'], pdf]) await send('chief', who_, file);
+  const id = idOf('job_applicants', 'id = (select max(id) from job_applicants)'); for (const who of ['chief', 'reader', 'mona']) await t.test(`the CV as ${who}`, () => same(people[who], 'GET', `${home}/${id}/cv`, { mode: 'html', allow }));
+  for (const row of [201, 202, 99999]) await missing(t, 'chief', `${home}/${row}/cv`);
+  const read = (who, file, name) => t.test(`reads ${name} as ${who}`, () => same(people[who], 'POST', `${home}/parse-cv`, { mode: 'json', files: { cv: file }, allow }));
+  for (const [name, lines] of Object.entries(CVS)) await read('chief', [`${name}.docx`, docx(lines), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'], name);
+  for (const name of ['months', 'turned', 'odd', 'short']) await read('chief', [`${name}.pdf`, plainPdf(CVS[name]), 'application/pdf'], `${name} on paper`);
+  await read('chief', pdf, 'an empty PDF'); await read('chief', bad, 'no PDF'); await read('chief', ['x.doc', FILES.pdf, 'application/pdf'], 'a wrong name'); await read('reader', pdf, 'nothing'); await t.test('no file', () => same(people.chief, 'POST', `${home}/parse-cv`, { mode: 'json', body: {}, allow }));
+});
+part('reportfiles', async (t) => {
+  for (const report of ['', ...REPORTS, 'x']) await t.test(`the file of ${report || 'no report'}`, async () => {
+    const [a, b] = (await Promise.all(people.chief.map((visitor) => visitor.send('GET', `${H}/reports/export${report && `?report=${report}`}`, { mode: 'html' })))).map(({ status, file, body }) => ({ status, file, lines: String(body).split('\n').sort() })); assert.deepEqual(b, a); assert.equal(b.status, 200);
+  });
+  for (const who of ['blind', 'reader', 'branchboss', 'super', 'worker']) for (const report of ['employees', ...(who === 'super' ? [] : ['salaries'])]) await view(t, who, `${H}/reports/export?report=${report}`, 'html'); await view(t, 'chief', `${H}/reports/export?from=x`, 'html'); await view(t, 'chief', `${H}/reports/export?department_id=101&from=2026-11-01&report=attendance&to=2026-12-31`, 'html');
+});
+
 const day = 'created_at::date::text';
 sameRows({
   roles: 'select slug,name,tenant_id from roles', designations: "select id,name,name_ar,description,level,parent_id,responsibilities::jsonb::text,requirements::jsonb::text,min_salary,max_salary,is_active,tenant_id,(select slug from roles where id=role_id),deleted_at is null from designations", awards: `select id,name,name_ar,description,type,default_amount,icon,color,is_active,tenant_id,${day} from award_types`,
-  given: 'select id,award_name,description,value,award_date,achievement,notes,certificate_path,is_public,tenant_id,updated_at::date from appreciations', kinds: 'select (to_jsonb(l) - \'created_at\' - \'updated_at\')::text from leave_types l', plans: 'select id,name,monthly_cost,employee_share,tenant_id from medical_insurance_plans', schemas: "select (to_jsonb(p) - 'created_at' - 'updated_at')::text from payroll_schema p",
+  given: `select id,award_name,description,value,award_date,achievement,notes,regexp_replace(regexp_replace(certificate_path,'[A-Za-z0-9]{40}','R'),'(certificate_[0-9]+)_.*','\\1'),is_public,user_id,award_type_id,awarded_by,deleted_at is null,updated_at::date from appreciations`, kinds: 'select (to_jsonb(l) - \'created_at\' - \'updated_at\')::text from leave_types l', plans: 'select id,name,monthly_cost,employee_share,tenant_id from medical_insurance_plans', schemas: "select (to_jsonb(p) - 'created_at' - 'updated_at')::text from payroll_schema p",
   penalties: 'select id,user_id,penalty_type_id,penalty_date,reason,salary_adjustment_request_id,created_by,tenant_id,deleted_at is null from penalties', types: 'select id,name,default_deduction,is_active,tenant_id from penalty_types', deductions: 'select id,user_id,type,amount,month,year,reason,status,created_by,tenant_id,manager_approved_by from salary_adjustment_requests',
   courses: 'select id,title,provider,description,starts_on,ends_on,cost_per_person,status,tenant_id,deleted_at is null from training_courses', nominations: 'select training_course_id,user_id,nominated_by,status,decided_by,decided_at is null,rejection_reason,expense_id is null,tenant_id from training_nominations',
   expenses: "select category,description,amount,status,expense_date,fiscal_period_id is null,(select account_code from chart_of_accounts where id=account_id),cost_center_id,department_id,created_by,tenant_id,exchange_rate,deleted_at is null from expenses", accounts: 'select account_code,account_name,account_type,normal_balance,tenant_id,current_balance from chart_of_accounts',
-  openings: 'select id,title,department_id,designation_id,description,status,tenant_id from job_openings', applicants: 'select id,status from job_applicants', logs: 'select applicant_id,"from","to",note,user_id,tenant_id from job_applicant_status_logs', notifications: NOTIFICATIONS, users: 'select id,designation_id,role from users',
+  openings: 'select id,title,department_id,designation_id,description,status,tenant_id from job_openings', applicants: `select id,status,name,phone,email,job_opening_id,date_of_birth,gender,marital_status,experience_years,notes,regexp_replace(cv_path,'[A-Za-z0-9]{40}','R'),tenant_id from job_applicants`, months: 'select user_id,year,month,performance_score,total_appreciations,attendance_percentage,late_count,leave_days from employee_performance', logs: 'select applicant_id,"from","to",note,user_id,tenant_id from job_applicant_status_logs', notifications: NOTIFICATIONS, users: 'select id,designation_id,role from users',
 });
 
 part('better', async (t) => {

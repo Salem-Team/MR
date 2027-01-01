@@ -15,6 +15,7 @@ import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
 import { fromOn, mustBeAllowed } from '../finance/paper-form';
 import { asked, askedId } from '../inventory/lookups';
+import { attachment, Attachments } from './attachments.service';
 import { HrService, managerMayAct, OWN_REQUEST, PENDING, refuse } from './hr.service';
 import { Asked, daysBetween, LeavesService } from './leaves.service';
 
@@ -24,12 +25,14 @@ const byName: Prisma.leave_typesOrderByWithRelationInput[] = [{ name_ar: 'asc' }
 /** Laravel keeps everyone's own requests and those of the people who report to them under one name. */
 export const ownOrTeam = (userId: bigint) => ({ OR: [{ user_id: userId }, { users_leaves_user_idTousers: { manager_id: userId, deleted_at: null } }] });
 
-/** Forms with a file, downloads and sheets stay in Laravel. */
+const FOLDER = 'leave-attachments';
+const proof = attachment(5120, 'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png');
+
 @Controller('hr/leaves')
 @Screen('signed-in')
 @RequirePermission('hr.leaves.view')
 export class LeavesController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService, private readonly leaves: LeavesService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService, private readonly leaves: LeavesService, private readonly notifications: NotificationsService, private readonly attachments: Attachments) {}
 
   private seesAll = () => currentUser().can('hr.leaves.view_all');
   private path = (id: bigint) => `/hr/leaves/${id}`;
@@ -92,10 +95,10 @@ export class LeavesController {
   @Post()
   async store(@Res() _res: Response) {
     mustBeAllowed('hr.leaves.create');
-    const body = await validForm((sent) => ({ leave_type_id: required(exists('leave_types', this.hr.company())), start_date: required(date), end_date: required(date, fromOn(sent, 'end_date', 'start_date')), user_id: nullable(integer), reason: nullable(string(1000)) }));
+    const body = await validForm((sent) => ({ leave_type_id: required(exists('leave_types', this.hr.company())), start_date: required(date), end_date: required(date, fromOn(sent, 'end_date', 'start_date')), user_id: nullable(integer), reason: nullable(string(1000)), attachment: proof }));
     const { id: userId } = await this.requester(idOf(body.user_id) || null);
     const type = await this.leaves.type(idOf(body.leave_type_id)!);
-    if (type.requires_attachment) throw new ValidationError({ attachment: [PROOF] });
+    if (type.requires_attachment && !body.attachment) throw new ValidationError({ attachment: [PROOF] });
     const [start, end] = [parseDay(body.start_date)!, parseDay(body.end_date)!];
     const leave: Asked = { user_id: userId, leave_type_id: type.id, start_date: start, end_date: end, total_days: daysBetween(start, end), replaces_leave_id: null };
     const stop = (field: string, problems: string[]) => { if (problems.length) throw new ValidationError({ [field]: problems }); };
@@ -103,7 +106,7 @@ export class LeavesController {
     stop('leave_type', this.leaves.typeProblems(type, leave.total_days));
     stop('balance', (await this.leaves.hasBalance(leave)) ? [] : [LeavesService.NO_BALANCE]);
     const now = this.hr.now();
-    const saved = await this.prisma.db.leaves.create({ data: { ...leave, reason: text(body.reason) || null, status: PENDING, is_paid: type.is_paid, created_at: now, updated_at: now } });
+    const saved = await this.attachments.with(body.attachment, FOLDER, (path) => this.prisma.db.leaves.create({ data: { ...leave, reason: text(body.reason) || null, attachment: path ?? null, status: PENDING, is_paid: type.is_paid, created_at: now, updated_at: now } }));
     await this.tellNext(saved);
     return this.web.redirect('/hr/leaves', { success: 'Leave request submitted successfully' });
   }
@@ -156,25 +159,27 @@ export class LeavesController {
     this.mustBeOwn(leave);
     if (!this.leaves.mayChange(leave)) refuse('This leave request cannot be modified');
     const body = await validForm((sent) => ({
-      leave_type_id: sometimes(exists('leave_types', this.hr.company())), start_date: sometimes(date), end_date: sometimes(date, fromOn(sent, 'end_date', 'start_date')), ...(sent.reason === undefined ? {} : { reason: nullable(string(1000)) }),
+      leave_type_id: sometimes(exists('leave_types', this.hr.company())), start_date: sometimes(date), end_date: sometimes(date, fromOn(sent, 'end_date', 'start_date')), ...(sent.reason === undefined ? {} : { reason: nullable(string(1000)) }), attachment: proof,
     }));
     const type = await this.leaves.type(idOf(body.leave_type_id) ?? leave.leave_type_id);
-    if (type.requires_attachment && !leave.attachment) throw new ValidationError({ attachment: [PROOF] });
+    if (type.requires_attachment && !leave.attachment && !body.attachment) throw new ValidationError({ attachment: [PROOF] });
     const [start, end] = [parseDay(body.start_date) ?? leave.start_date, parseDay(body.end_date) ?? leave.end_date];
     const values = { leave_type_id: type.id, start_date: start, end_date: end, total_days: daysBetween(start, end), ...(body.reason === undefined ? {} : { reason: text(body.reason) || null }) };
     const moved = type.id !== leave.leave_type_id || dayText(start) !== dayText(leave.start_date) || dayText(end) !== dayText(leave.end_date);
     // Another period or type for an approved leave is a new request. The approved one stands until that is approved.
-    if (moved && leave.status === 'approved') return this.askChange(leave, values, type);
+    if (moved && leave.status === 'approved') return this.attachments.with(body.attachment, FOLDER, (path) => this.askChange(leave, { ...values, ...(path && { attachment: path }) }, type));
     if (moved) { const problems = await this.leaves.changeProblems({ ...leave, ...values }, type); if (problems.length) refuse(problems.join('، ')); }
-    await this.prisma.db.leaves.update({ where: { id: leave.id }, data: {
-      ...values, ...(type.id === leave.leave_type_id ? {} : { is_paid: type.is_paid }), updated_at: this.hr.now(),
+    // The other side of a change may still show the old file.
+    const shared = leave.attachment && (await context().db.leaves.count({ where: { attachment: leave.attachment } })) > 1;
+    await this.attachments.with(body.attachment, FOLDER, (path) => this.prisma.db.leaves.update({ where: { id: leave.id }, data: {
+      ...values, ...(path && { attachment: path }), ...(type.id === leave.leave_type_id ? {} : { is_paid: type.is_paid }), updated_at: this.hr.now(),
       // A waiting request that changed goes back to the direct manager.
       ...(leave.status === PENDING ? { manager_approved_by: null, manager_approved_at: null } : {}),
-    } });
+    } }), shared ? null : leave.attachment);
     return this.web.redirect(this.path(leave.id), { success: 'Leave request updated successfully' });
   }
 
-  private async askChange(leave: Leave, values: Pick<Leave, 'leave_type_id' | 'start_date' | 'end_date' | 'total_days'> & { reason?: string | null }, type: Awaited<ReturnType<LeavesService['type']>>) {
+  private async askChange(leave: Leave, values: Pick<Leave, 'leave_type_id' | 'start_date' | 'end_date' | 'total_days'> & { reason?: string | null; attachment?: string }, type: Awaited<ReturnType<LeavesService['type']>>) {
     const now = this.hr.now();
     const answer = await this.hr.transaction(async (tx) => {
       await this.hr.hold(tx, 'leaves', leave.id);

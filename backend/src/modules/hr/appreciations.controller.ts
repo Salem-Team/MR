@@ -1,9 +1,16 @@
-import { Controller, Get, Param, Put, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { appreciations as Appreciation, Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
+import { Exports } from '../../common/exports.service';
+import { html } from '../../common/html';
+import { NotificationsService } from '../../common/notifications.service';
+import { PdfPrinter } from '../../common/pdf';
+import { PrintParts } from '../../common/print';
+import { PublicFiles } from '../../common/public-files';
+import { randomName } from '../../common/uploads';
 import { ValidationError } from '../../common/errors';
 import { amount, date, every, exists, flag, integer, nullable, parseDay, required, sometimes, string, text, validForm, wrongFields } from '../../common/fields';
 import { float, sum } from '../../common/numbers';
@@ -15,6 +22,7 @@ import { NotFound, Refused } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { all } from '../clients/client-scope';
 import { asked, askedId, flagged } from '../inventory/lookups';
+import { attachment, Attachments, endingOf } from './attachments.service';
 import { arabicFirst } from './hr-lists.service';
 import { HrService, upToToday } from './hr.service';
 import { monthPerformance } from './performance';
@@ -25,12 +33,18 @@ const [VIEW, CREATE, EDIT] = ['hr.appreciations.view', 'hr.appreciations.create'
 const RECIPIENTS = { status: 'active', deleted_at: null, role: { in: ['superadmin', 'admin', 'manager', 'employee', 'staff', 'accountant'] } };
 const part = (field: 'year' | 'month') => { const value = asked(field); return value ? sql`extract(${Prisma.raw(field)} from a.award_date) = ${/^\d{1,4}$/.test(value) ? Number(value) : -1}` : sql`true`; };
 
-/** Awards given to employees. Giving one makes its certificate file, so that stays in Laravel. */
+const FOLDER = 'hr/certificates';
+const certificate = attachment(5120, 'pdf', 'jpg', 'jpeg', 'png');
+
+/** Awards given to employees, each with its certificate: the file that came with it, or one made here. */
 @Controller('hr')
 @Screen('signed-in')
 @RequirePermission(VIEW)
 export class AppreciationsController {
-  constructor(private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService) {}
+  constructor(
+    private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly hr: HrService, private readonly attachments: Attachments, private readonly files: PublicFiles, private readonly printer: PdfPrinter, private readonly parts: PrintParts,
+    private readonly exports: Exports, private readonly notifications: NotificationsService,
+  ) {}
 
   private seesEveryone = () => currentUser().can('hr.employees.view');
   /** Laravel leaves the company of an award empty, so it is the company of the person who got it. */
@@ -118,6 +132,79 @@ export class AppreciationsController {
   }
   private full = async (row: Appreciation) => (await this.rows([row], true))[0]!;
 
+  /** When it cannot be drawn the award stays without one, as in Laravel. */
+  private async draw(row: Appreciation, recipient: string, giver: string, type: string): Promise<string | null> {
+    const { office, logo } = await this.parts.look();
+    const bytes = await this.printer.print(html`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>شهادة تقدير</title><style>${await this.parts.fonts()}
+      @page { size: A4 landscape; margin: 20mm; } body { margin: 0; font-family: 'CairoPdf', 'CairoPdfLatin', sans-serif; color: #0f172a; }
+      .certificate { border: 10px solid #1C75BC; border-radius: 14px; min-height: 150mm; padding: 24px 30px; position: relative; box-sizing: border-box; text-align: center; }
+      .corner { position: absolute; top: 10px; width: 80px; height: 80px; border: 4px solid #1C75BC; border-bottom: 0; opacity: .35; } .right { right: 10px; border-left: 0; } .left { left: 10px; border-right: 0; }
+      .logo { max-height: 70px; margin-bottom: 8px; } p { margin: 10px 0; font-size: 22px; } .title { font-size: 48px; font-weight: 700; color: #1C75BC; margin: 0; } .subtitle { font-size: 24px; margin: 2px 0 12px; color: #334155; }
+      .recipient { font-size: 40px; font-weight: 700; color: #0b3d91; margin: 12px 0 8px; } .achievement { font-size: 20px; margin: 14px auto; max-width: 90%; line-height: 1.8; overflow-wrap: anywhere; }
+      .footer { display: flex; margin-top: 24px; font-size: 18px; } .footer > div { flex: 1; } .muted { color: #475569; font-size: 16px; margin-top: 20px; }
+    </style></head><body><div class="certificate"><div class="corner right"></div><div class="corner left"></div>
+      ${logo ? html`<img src="${logo}" alt="Logo" class="logo">` : ''}<p class="title">شهادة تقدير</p><p class="subtitle">${office}</p>
+      <p>تُمنح هذه الشهادة إلى</p><p class="recipient">${recipient}</p><p>تقديراً لـ <strong>${row.award_name}</strong></p><p class="achievement">${row.achievement ?? row.description ?? ''}</p>
+      <div class="footer"><div><div>تاريخ المنح</div><strong>${dayText(row.award_date)}</strong></div><div><div>مقدم التقدير</div><strong>${giver}</strong></div></div><p class="muted">نوع التقدير: ${type}</p>
+    </div></body></html>`, { landscape: true });
+    if (!bytes) return null;
+    // The folder is open to whoever knows a file's name, so the name cannot be guessed.
+    const path = `${FOLDER}/certificate_${row.id}_${randomName(24)}.pdf`;
+    await this.files.put(path, bytes);
+    return path;
+  }
+  private async score(userId: bigint, day: Date) {
+    const person = await context().db.users.findUnique({ where: { id: userId } });
+    if (person) await monthPerformance(this.prisma, person, day.getUTCFullYear(), day.getUTCMonth() + 1, this.hr.now());
+  }
+
+  @Post('appreciations') @RequirePermission(VIEW, CREATE)
+  async store(@Res() _res: Response) {
+    const ids = (await this.types()).map((type) => String(type.id));
+    const body = await validForm({
+      user_id: required(integer, async (value, label) => ((await exists('users', { ...RECIPIENTS, ...this.hr.company() })(value, label)) ? 'الموظف غير صالح أو غير مفعّل أو لا يندرج ضمن قائمة الموظفين.' : null)),
+      award_type_id: required(integer, (value) => (ids.includes(text(value)) ? null : 'نوع التقدير غير صالح أو غير مفعّل.')), award_name: required(string(255)), description: required(string(1000)), value: nullable(amount(0, 999_999.99)),
+      award_date: required(every(date, upToToday(this.hr.today()))), achievement: required(string(500)), notes: nullable(string(1000)), certificate, is_public: nullable(flag),
+    });
+    const now = this.hr.now();
+    const type = (await this.types()).find((one) => String(one.id) === text(body.award_type_id))!;
+    const day = parseDay(body.award_date)!;
+    const userId = BigInt(text(body.user_id));
+    let saved = await this.attachments.with(body.certificate, FOLDER, (path) => context().db.appreciations.create({ data: {
+      user_id: userId, award_type_id: type.id, award_name: text(body.award_name), description: text(body.description), value: text(body.value) || type.default_amount, award_date: day, achievement: text(body.achievement), notes: text(body.notes) || null,
+      is_public: body.is_public === undefined || body.is_public === null || flagged(body.is_public), awarded_by: currentUser().id, certificate_path: path ?? null, tenant_id: currentUser().tenantId, created_at: now, updated_at: now,
+    } }));
+    const named = type.name_ar || type.name;
+    if (!saved.certificate_path) {
+      const person = await this.hr.people([userId, saved.awarded_by]);
+      const path = await this.draw(saved, person(userId)?.name ?? '-', person(saved.awarded_by)?.name ?? 'الإدارة', named);
+      if (path) saved = await context().db.appreciations.update({ where: { id: saved.id }, data: { certificate_path: path } });
+    }
+    await this.score(userId, day);
+    await this.notifications.send([userId], {
+      type: 'success', title: 'تم منحك تقديراً جديداً', message: `حصلت على ${named} بعنوان: ${saved.award_name}`, path: `/hr/appreciations/${saved.id}`, label: 'عرض الشهادة', meta: { appreciation_id: Number(saved.id), award_type: named }, icon: 'tabler-award',
+    });
+    if (web().inertia) return this.web.redirect(`/hr/appreciations/${saved.id}`, { success: 'تم حفظ التقدير بنجاح وإنشاء الشهادة.' });
+    return this.web.json({ message: 'تم إنشاء التقدير بنجاح', appreciation: await this.full(saved) }, 201);
+  }
+
+  @Get('appreciations/:id/download-certificate')
+  async download(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    if (!this.seesEveryone() && row.user_id !== currentUser().id) throw new Refused();
+    const person = await context().db.users.findUnique({ where: { id: row.user_id }, select: { employee_code: true } });
+    return this.attachments.download(row.certificate_path, await this.exports.named(`certificate_${person?.employee_code ?? ''}_${row.id}`, endingOf(row.certificate_path) || 'pdf'));
+  }
+
+  @Delete('appreciations/:id') @RequirePermission(VIEW, EDIT)
+  async destroy(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.find(id);
+    await context().db.appreciations.update({ where: { id: row.id }, data: { deleted_at: this.hr.now(), updated_at: this.hr.now() } });
+    await this.files.remove(row.certificate_path);
+    await this.score(row.user_id, row.award_date);
+    return this.web.json({ message: 'Appreciation deleted successfully' });
+  }
+
   @Get('appreciations/:id')
   async show(@Res() _res: Response, @Param('id') id: string) {
     const row = await this.find(id);
@@ -134,21 +221,24 @@ export class AppreciationsController {
   }
 
   @Put('appreciations/:id') @RequirePermission(VIEW, EDIT)
-  async update(@Res() _res: Response, @Param('id') id: string) {
+  update(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+  @Patch('appreciations/:id') @RequirePermission(VIEW, EDIT)
+  patch(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+
+  private async save(id: string) {
     const row = await this.find(id);
     const body = await validForm({
       award_name: required(string(255)), description: required(string(1000)), value: nullable(amount(0, 999_999.99)), award_date: required(every(date, upToToday(this.hr.today()))), achievement: required(string(500)), notes: nullable(string(1000)),
-      // A certificate comes as a file, and forms with files go to Laravel.
-      certificate: nullable((_, label) => `يرجى إرفاق ملف صالح في ${label}.`), is_public: sometimes(flag),
+      certificate, is_public: sometimes(flag),
     });
     const now = this.hr.now();
     const day = parseDay(body.award_date)!;
-    const saved = await context().db.appreciations.update({ where: { id: row.id }, data: {
+    const saved = await this.attachments.with(body.certificate, FOLDER, (path) => context().db.appreciations.update({ where: { id: row.id }, data: {
+      ...(path && { certificate_path: path }),
       award_name: text(body.award_name), description: text(body.description), award_date: day, achievement: text(body.achievement), ...(body.value !== undefined && { value: text(body.value) || 0 }), ...(body.notes !== undefined && { notes: text(body.notes) || null }),
       ...(body.is_public !== undefined && { is_public: flagged(body.is_public) }), updated_at: now,
-    } });
-    const person = await context().db.users.findUnique({ where: { id: row.user_id } });
-    if (person) await monthPerformance(this.prisma, person, day.getUTCFullYear(), day.getUTCMonth() + 1, now);
+    } }), row.certificate_path);
+    await this.score(row.user_id, day);
     return this.web.json({ message: 'Appreciation updated successfully', appreciation: await this.full(saved) });
   }
 }

@@ -49,7 +49,7 @@ export function visits({ hidden = [], other = [], tidy: always = () => undefined
     await same(people[who], 'GET', look, { allow, tidy: always(who) });
   });
   const paper = (t, who, path) => t.test(`${path} on paper as ${who}`, () => samePaper(people[who], path));
-  return { people, enter, view, step, paper };
+  return { people, enter, view, step, paper, allow };
 }
 
 export const sameRows = (rows) => test('both wrote the same rows', () => {

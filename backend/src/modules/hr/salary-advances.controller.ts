@@ -1,10 +1,10 @@
-import { Controller, Delete, Get, Param, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { Prisma, salary_advance_requests as Advance } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { nullable, plainForm, required, string, text, validForm } from '../../common/fields';
-import { sum } from '../../common/numbers';
+import { amount, between, date, every, integer, nullable, oneOf, parseDay, plainForm, required, string, text, validForm } from '../../common/fields';
+import { round, sum } from '../../common/numbers';
 import { filtersOf, pageOf, paginate, perPageOf } from '../../common/paginate';
 import { Screen } from '../../web/screen';
 import { NotFound, Refused } from '../../web/web-errors';
@@ -13,24 +13,26 @@ import { idOf } from '../clients/checks';
 import { ClientRecords, Work } from '../clients/records.service';
 import { LedgerService } from '../finance/ledger.service';
 import { asked, askedId } from '../inventory/lookups';
+import { attachment, Attachments } from './attachments.service';
 import { HrService, inRange, Person, refusalIn, refuse } from './hr.service';
 import { PayrollService } from './payroll.service';
 import { LOCKED, SalaryBooksService } from './salary-books.service';
-import { bankRule } from './salary-money';
+import { bankRule, method } from './salary-money';
 
 const HOME = '/hr/salary-advance-requests';
+const FOLDER = 'salary-advance-attachments';
 const APPROVE = 'hr.salary_advance.approve';
 const WAITS_HR = 'pending_hr_review';
 const WAITS_ADMIN = 'pending_admin_review';
 const LATE = 'لا يمكن اعتماد الطلب في هذه المرحلة';
 type Level = 'hr' | 'admin';
 
-/** Asking for an advance is sent as a file form, and deleting one deletes its file, so both stay in Laravel. It keeps no company on these rows, so the person's own is asked. */
+/** Laravel keeps no company on these rows, so the person's own is asked. */
 @Controller('hr/salary-advance-requests')
 @Screen('signed-in')
 @RequirePermission('hr.salary_advance.view')
 export class SalaryAdvancesController {
-  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly payroll: PayrollService, private readonly books: SalaryBooksService, private readonly records: ClientRecords, private readonly ledger: LedgerService) {}
+  constructor(private readonly web: WebService, private readonly hr: HrService, private readonly payroll: PayrollService, private readonly books: SalaryBooksService, private readonly records: ClientRecords, private readonly ledger: LedgerService, private readonly attachments: Attachments) {}
 
   private approves = () => currentUser().can(APPROVE);
   private seesAll = () => this.approves() || currentUser().can('hr.salary_advance.view_all');
@@ -79,6 +81,69 @@ export class SalaryAdvancesController {
     const row = await db.salary_advance_requests.findFirst({ where: { ...this.own(), id } });
     if (!row) throw new NotFound();
     return row;
+  }
+
+  private async form() {
+    const body = await validForm(async (sent) => {
+      const installments = text(sent.repayment_type) === 'installments';
+      const [needed, days] = [(is: boolean) => (is ? required : nullable), every(date, (value, label) => (parseDay(value)! > this.hr.today() ? null : `يجب أن يكون ${label} بعد التاريخ المرجعي.`))];
+      return {
+        amount: required(amount(1, 50_000)), reason: required(string(1000)), payment_method: method, bank_account_id: await bankRule(this.ledger, text(sent.payment_method)), repayment_type: required(oneOf('single', 'installments')),
+        installment_months: needed(installments)(every(integer, between(1, 12))), expected_repayment_date: needed(text(sent.repayment_type) === 'single')(days), attachment: attachment(2048, 'pdf', 'jpg', 'jpeg', 'png'),
+      };
+    }, { installment_months: 'installment months مطلوب في هذه الحالة.', expected_repayment_date: 'expected repayment date مطلوب في هذه الحالة.' });
+    const months = Number(text(body.installment_months)) || null;
+    return { file: body.attachment, values: {
+      amount: text(body.amount), reason: text(body.reason), repayment_type: text(body.repayment_type), ...(body.payment_method !== undefined && { payment_method: text(body.payment_method) || null }), ...(body.bank_account_id !== undefined && { bank_account_id: idOf(body.bank_account_id) }),
+      ...(body.installment_months !== undefined && { installment_months: months }), ...(body.expected_repayment_date !== undefined && { expected_repayment_date: parseDay(body.expected_repayment_date) }),
+      ...(body.repayment_type === 'installments' && months ? { monthly_deduction: round(Number(body.amount) / months) } : {}), updated_at: this.hr.now(),
+    } };
+  }
+
+  @Post()
+  async store(@Res() _res: Response) {
+    const { file, values } = await this.form();
+    await this.attachments.with(file, FOLDER, (path) => context().db.salary_advance_requests.create({ data: { ...values, attachment: path ?? null, user_id: currentUser().id, tenant_id: currentUser().tenantId, created_at: values.updated_at } }));
+    return this.web.redirect(HOME, { success: 'تم إرسال طلب السلفة لمراجعة الموارد البشرية' });
+  }
+
+  /** The caller's own, while nobody has answered it. */
+  private async open(id: string): Promise<Advance> {
+    const row = await this.find(BigInt(id));
+    if (row.user_id !== currentUser().id || row.status !== WAITS_HR) throw new Refused();
+    return row;
+  }
+
+  @Get(':id/edit')
+  async edit(@Res() _res: Response, @Param('id') id: string) {
+    const { user: _, hr_reviewer: __, admin_reviewer: ___, ...request } = this.row(await this.open(id), () => null);
+    return this.web.page('HR/SalaryAdvanceRequests/Edit', { request });
+  }
+
+  @Put(':id')
+  update(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+  @Patch(':id')
+  patch(@Res() _res: Response, @Param('id') id: string) { return this.save(id); }
+
+  private async save(id: string) {
+    const row = await this.open(id);
+    const { file, values } = await this.form();
+    await this.attachments.with(file, FOLDER, async (path) => {
+      const { count } = await context().db.salary_advance_requests.updateMany({ where: { id: row.id, status: WAITS_HR }, data: { ...values, ...(path && { attachment: path }) } });
+      if (!count) throw new Refused();
+    }, row.attachment);
+    return this.web.redirect(`${HOME}/${row.id}`, { success: 'Salary advance request updated successfully.' });
+  }
+
+  @Delete(':id')
+  async destroy(@Res() _res: Response, @Param('id') id: string) {
+    const row = await this.open(id);
+    const booked = await context().db.journal_entries.count({ where: { reference_id: row.id, reference_type: { in: ['salary_advance_request', 'salary_advance_repayment'] }, status: 'posted' } });
+    if (booked) return this.web.redirect(HOME, { error: 'لا يمكن حذف الطلب لأنه مرتبط بقيد يومية مرحّل. حفاظاً على سلامة الدفاتر يرجى عدم الحذف.' });
+    const { count } = await context().db.salary_advance_requests.updateMany({ where: { id: row.id, status: WAITS_HR }, data: { deleted_at: this.hr.now(), updated_at: this.hr.now() } });
+    if (!count) throw new Refused();
+    await this.attachments.remove(row.attachment);
+    return this.web.redirect(HOME, { success: 'تم حذف طلب السلفة' });
   }
 
   @Get(':id')
