@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the main branch on the live server. Run as root. Takes the place of the script that deployed Laravel on MySQL.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 umask 022
 APP=/var/www/mr; HOME_DIR=/srv/mr-nest; PGSOCK=(-h /var/run/postgresql -p 55433); export COMPOSER_ALLOW_SUPERUSER=1
 cd "$APP"
