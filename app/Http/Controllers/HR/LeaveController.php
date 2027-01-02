@@ -220,7 +220,7 @@ class LeaveController extends Controller
         $endDate = Carbon::parse($request->end_date);
 
         // Calculate total days
-        $totalDays = $startDate->diffInDays($endDate) + 1;
+        $totalDays = (int) round($startDate->diffInDays($endDate)) + 1;
 
         // Create leave instance for validation
         $leave = new Leave([
@@ -384,7 +384,7 @@ class LeaveController extends Controller
         if (isset($updateData['start_date']) || isset($updateData['end_date'])) {
             $startDate = Carbon::parse($updateData['start_date'] ?? $leave->start_date);
             $endDate = Carbon::parse($updateData['end_date'] ?? $leave->end_date);
-            $updateData['total_days'] = $startDate->diffInDays($endDate) + 1;
+            $updateData['total_days'] = (int) round($startDate->diffInDays($endDate)) + 1;
         }
 
         // تغيير المدة أو النوع في إجازة معتمدة طلب جديد، والأصلية تبقى كما هي حتى اعتماده
@@ -448,7 +448,7 @@ class LeaveController extends Controller
     /** يحسب أيام طلب التعديل ويتحقق منه بنفس قواعد الطلب الجديد. */
     private function changeErrors(Leave $change): array
     {
-        $change->total_days = $change->start_date->diffInDays($change->end_date) + 1;
+        $change->total_days = $change->calculateTotalDays();
         $change->unsetRelation('leaveType');
         $errors = [...$change->validateDates(), ...$change->leaveType->validateLeaveRequest($change->start_date, $change->end_date, $change->total_days)];
 

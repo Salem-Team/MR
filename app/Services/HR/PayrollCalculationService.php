@@ -507,7 +507,7 @@ class PayrollCalculationService
         foreach ($leaves as $leave) {
             $start = $leave->start_date->max($firstDay);
             $end = $leave->end_date->min($lastDay);
-            $unpaidDays += $start->diffInDays($end) + 1;
+            $unpaidDays += (int) round($start->diffInDays($end)) + 1;
         }
 
         if ($unpaidDays <= 0) {

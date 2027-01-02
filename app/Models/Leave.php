@@ -103,7 +103,8 @@ class Leave extends Model
             return 0;
         }
 
-        return $this->start_date->diffInDays($this->end_date) + 1;
+        // round: يوم بداية التوقيت الصيفي 23 ساعة، فالعدد كان يخرج بكسر ويُحفظ ناقصاً يوماً
+        return (int) round($this->start_date->diffInDays($this->end_date)) + 1;
     }
 
     /**

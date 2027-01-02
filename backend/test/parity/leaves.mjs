@@ -41,6 +41,10 @@ part('asking', async (t) => {
   ]) await change(who, id, body);
   await step(t, 'mona', 'POST', '/hr/leaves/610/cancel', undefined, { ...list, look: '/hr/leaves/601' });
   for (const body of [{ ...ask, start_date: '2027-01-12', end_date: '2027-01-14' }, { ...ask, start_date: '2027-01-12', end_date: '2027-02-10' }]) await change('mona', 601, body);
+  // From the day summer time starts, which has 23 hours.
+  const spring = { ...ask, leave_type_id: 101, start_date: '2027-04-30', end_date: '2027-05-02' };
+  await step(t, 'chief', 'POST', '/hr/leaves', { ...spring, user_id: 124 }, { referer: '/hr/leaves/create', look: '/hr/leaves' });
+  await change('mona', 602, spring); await change('mona', 601, { ...spring, end_date: '2027-05-03' });
 });
 
 part('answering', async (t) => {

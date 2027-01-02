@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\Leave;
+use App\Models\LeaveType;
 use App\Models\ModuleSetting;
 use App\Models\Permission;
 use App\Models\Role;
@@ -47,6 +48,31 @@ class HrAbsenceDeductionTest extends FinanceAuditTestCase
     private function absence(User $user, int $month = 6): float
     {
         return (float) app(PayrollCalculationService::class)->calculateForUser($user->id, 2026, $month)['deduction_absence'];
+    }
+
+    public function test_a_leave_from_the_short_day_when_summer_time_starts_counts_every_day(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('Africa/Cairo');
+        try {
+            Carbon::setTestNow('2026-04-10 12:00:00');
+            $user = $this->employee(slugs: ['hr.leaves.view', 'hr.leaves.create', 'hr.leaves.edit']);
+            $type = LeaveType::create(['name' => 'u', 'name_ar' => 'بدون أجر', 'max_days_per_year' => 30, 'is_paid' => false, 'is_active' => true]);
+            $ask = ['leave_type_id' => $type->id, 'start_date' => '2026-04-24', 'end_date' => '2026-04-26', 'reason' => 'x'];
+
+            $this->actingAs($user)->post(route('hr.leaves.store'), $ask)->assertSessionHasNoErrors();
+            $leave = Leave::where('user_id', $user->id)->sole();
+            $this->assertSame([3, 3], [$leave->total_days, $leave->calculateTotalDays()]);
+
+            $this->put(route('hr.leaves.update', $leave), ['end_date' => '2026-04-27'] + $ask)->assertSessionHasNoErrors();
+            $this->assertSame(4, $leave->refresh()->total_days);
+
+            $leave->forceFill(['status' => 'approved', 'is_paid' => false])->save();
+            // 4 أيام × 3000 × 0.0333
+            $this->assertSame(399.6, (float) app(PayrollCalculationService::class)->calculateForUser($user->id, 2026, 4)['deduction_leave']);
+        } finally {
+            date_default_timezone_set($zone);
+        }
     }
 
     public function test_off_by_default_deducts_nothing(): void
