@@ -13,7 +13,7 @@ server {
 
 server {
     listen 443 ssl;
-    server_name erp.example.com *.erp.example.com;
+    server_name erp.example.com;
     ssl_certificate /etc/letsencrypt/live/erp.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/erp.example.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
@@ -27,8 +27,8 @@ server {
 
     # Built files have their hash in their name.
     location /build/ { expires 1y; access_log off; add_header Cache-Control "public, immutable"; try_files $uri =404; }
-    # Files of companies are never read from disk here: NestJS knows whose they are.
-    location ^~ /storage/ { try_files /dev/null @nestjs; }
+    # The main company's files, which NestJS leaves to nginx. A site of another company must use `location ^~ /storage/ { try_files /dev/null @nestjs; }`.
+    location /storage/ { try_files $uri =404; }
     location = /index.php { return 404; }
     location / { try_files $uri @nestjs; }
 

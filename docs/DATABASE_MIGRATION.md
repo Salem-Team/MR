@@ -1,6 +1,6 @@
 # Moving the data to PostgreSQL
 
-State: the structure and the copy are ready and tested on trial data: four trial databases went to MySQL 8.4 and back with every row the same. **No production data has been moved.**
+State: the structure and the copy are ready and tested on trial data: four trial databases went to MySQL 8.4 and back with every row the same. **The production data was moved on 2 January 2027**: three databases, 19,396 rows, no cell different. The MySQL databases `rootk_mr*` still hold the data of that moment.
 
 ## Rules
 

@@ -7,7 +7,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 |---|---|---|
 | Audit | IMPLEMENTED | `MIGRATION_AUDIT.md` |
 | Schema on PostgreSQL 16 | TESTED | 387 migrations, 208 tables |
-| Production data on PostgreSQL | BLOCKED | Needs a copy of production data |
+| Production data on PostgreSQL | VERIFIED | Live since 2 January 2027. Every cell compared at the switch |
 | Prisma schema | IMPLEMENTED | Read from the database. CHECK constraints stay in the database only |
 | Gateway to Laravel | TESTED | Pages, assets, sign-in and four signed-in screens through NestJS |
 | Company by host | VERIFIED | `test/parity/companies.mjs`, 8 checks, screens included |
@@ -93,7 +93,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | API description | IMPLEMENTED | `backend/openapi.json`, made from the routes. What a body holds is not described |
 | Backup restored | TESTED | `deploy/restore-check.sh`, trial data only |
 | Service, nginx, CI job | IMPLEMENTED | `deploy/`, `.github/workflows/ci.yml`. nginx's file passes `nginx -t`; none of it ran on a server |
-| Production data | BLOCKED | Needs a copy |
+| Production data | VERIFIED | Live since 2 January 2027 |
 | Docker, real Redis, load of many people over time | NOT STARTED | |
 
 ## Hardening, 1 January 2027

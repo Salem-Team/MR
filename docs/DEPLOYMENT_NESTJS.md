@@ -1,8 +1,20 @@
 # Running NestJS in production
 
-State: **written and partly rehearsed on one Mac; never run on a server.** Rehearsed: the nginx file (`nginx -t`), the readiness check, a backup restored and checked. Not rehearsed: systemd, HTTPS, real Redis, the switch itself.
+State: **live since 2 January 2027** for mr.rootk-eg.com, elmady.rootk-eg.com and adminconstruction.rootk-eg.com. Laravel answers no request any more; it still owns the migrations and a few commands.
 
-Production today is Laravel behind nginx and PHP-FPM on MySQL, deployed by `deployment/deploy-atomic.sh` into `releases/<commit>` with `current` and `shared`. Nothing here changes those scripts. NestJS is added beside them.
+| On the server | Where |
+|---|---|
+| NestJS | `mr-nest.service`, 127.0.0.1:3101, releases in `/srv/mr-nest/<commit>`, `current` points at the one that runs |
+| PostgreSQL | a cluster of its own, `16/mr`, 127.0.0.1:55433 |
+| Settings | `/etc/mr-nest/production.env` (root only). `/var/www/mr/.env` points Laravel's commands at the same databases |
+| Laravel's commands | `mr-php artisan ...` as `www-data`. Plain `php` has no PostgreSQL module |
+| Sites | `/etc/nginx/snippets/mr-nest.conf`, from `deploy/nginx-mr-nest.conf` |
+| Each release | `bash /var/www/mr/deploy/nest-deploy.sh`. `/root/mr-deploy.sh` was for Laravel on MySQL: do not use it |
+| The way back | `/root/mr-switch/rollback.sh`: Laravel on MySQL with the data of the switch. **What was entered since is lost** |
+
+Laravel's cron and the supervisor program `mr-worker` are off: with them on, everything would be sent twice.
+
+The rest of this page was written before the switch. Where a path or a port differs, the table is right.
 
 ```
 browser ── HTTPS ── nginx ─┬─ built files of public/

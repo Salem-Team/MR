@@ -48,7 +48,7 @@ server {
   charset utf-8;
   client_max_body_size 64M;
 NGINX
-  if [[ -n "$APP_SNIPPET" ]]; then printf '  include %s;\n}\n' "$APP_SNIPPET"; return; fi
+  if [[ -n "$APP_SNIPPET" ]]; then printf '  # never from disk, which holds the main company'"'"'s files\n  location ^~ /storage/ { try_files /dev/null @nestjs; }\n  include %s;\n}\n' "$APP_SNIPPET"; return; fi
   cat <<NGINX
   index index.php;
   location /build/ { try_files \$uri =404; add_header Cache-Control "public, max-age=31536000, immutable"; }
