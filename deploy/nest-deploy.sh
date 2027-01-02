@@ -13,7 +13,8 @@ SAVE="/root/mr-before-$(date +%Y%m%d-%H%M%S)"
   done; ls "$SAVE"/*.dump )
 
 git update-index --no-skip-worktree typed-router.d.ts 2>/dev/null || true
-[[ -z "$(git status --porcelain)" ]] || git stash push --include-untracked -m "pre-deploy-$(date +%s)"
+# Only changed files of the repository: with --include-untracked git also removes the empty folders of storage/, and Laravel then does not start.
+git diff --quiet HEAD || git stash push -m "pre-deploy-$(date +%s)"
 git pull --ff-only origin main
 composer install --no-dev --optimize-autoloader --no-interaction
 npm ci && npm run build
