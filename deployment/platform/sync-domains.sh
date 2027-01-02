@@ -10,6 +10,8 @@ NGINX_DIR="${NGINX_DIR:-/etc/nginx/sites-enabled}"
 CERT_DIR="${CERT_DIR:-/etc/letsencrypt/live}"
 WEBROOT="${WEBROOT:-/var/www/certbot}"
 STATE_DIR="${STATE_DIR:-/var/lib/rootk-tenants}"
+# nginx snippet that answers the whole site, for NestJS (deploy/nginx-mr-nest.conf). Empty: PHP answers.
+APP_SNIPPET="${APP_SNIPPET:-}"
 SERVER_IP="${SERVER_IP:?set SERVER_IP to the public IPv4 of this server}"
 PREFIX="rootk-tenant-"
 
@@ -43,9 +45,12 @@ server {
   ssl_certificate $CERT_DIR/$host/fullchain.pem;
   ssl_certificate_key $CERT_DIR/$host/privkey.pem;
   root $APP_DIR/public;
-  index index.php;
   charset utf-8;
   client_max_body_size 64M;
+NGINX
+  if [[ -n "$APP_SNIPPET" ]]; then printf '  include %s;\n}\n' "$APP_SNIPPET"; return; fi
+  cat <<NGINX
+  index index.php;
   location /build/ { try_files \$uri =404; add_header Cache-Control "public, max-age=31536000, immutable"; }
   # public/storage holds the original company's files: a tenant's uploads must be answered by the app, never from disk.
   location ^~ /storage/ { rewrite ^ /index.php last; }

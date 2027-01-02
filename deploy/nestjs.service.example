@@ -3,14 +3,14 @@
 # Staging is a unit of its own (mr-nest-staging) with its own folder, user, settings file, database and port.
 [Unit]
 Description=MR ERP (NestJS)
-After=network-online.target postgresql.service redis-server.service
+After=network-online.target postgresql@16-mr.service
 Wants=network-online.target
 
 [Service]
 # The same user as PHP: both write Laravel's storage folder.
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/dar-elkhebra/current/backend
+WorkingDirectory=/srv/mr-nest/current
 # Outside the release and readable by root only: systemd reads it before it gives up its rights.
 EnvironmentFile=/etc/mr-nest/production.env
 Environment=NODE_ENV=production LOG_FORMAT=json
@@ -26,7 +26,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/www/dar-elkhebra/shared/storage
+ReadWritePaths=/var/www/mr/storage
 
 [Install]
 WantedBy=multi-user.target
