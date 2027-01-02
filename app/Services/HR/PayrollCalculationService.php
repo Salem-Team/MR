@@ -506,7 +506,7 @@ class PayrollCalculationService
         $unpaidDays = 0;
         foreach ($leaves as $leave) {
             $start = $leave->start_date->max($firstDay);
-            $end = $leave->end_date->min($lastDay);
+            $end = $leave->end_date->min($lastDay->copy()->startOfDay()); // endOfMonth آخر لحظة في اليوم، وكانت تُحسب يوماً زائداً
             $unpaidDays += (int) round($start->diffInDays($end)) + 1;
         }
 

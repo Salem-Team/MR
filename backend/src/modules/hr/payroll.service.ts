@@ -271,8 +271,7 @@ export class PayrollService {
 
   private async unpaidLeave(db: Tx, userId: bigint, first: Date, next: Date, dailyRate: number) {
     const rows = await db.leaves.findMany({ where: { user_id: userId, status: 'approved', is_paid: false, start_date: { lt: next }, end_date: { gte: first } }, select: { start_date: true, end_date: true } });
-    // Laravel counts a leave that runs past the month up to its last moment, one day too many. Salaries are still made there, so the preview must show the same amount.
-    const end = next.getTime() - 0.001;
+    const end = next.getTime() - day;
     return round(sum(rows.map((row) => (Math.min(row.end_date.getTime(), end) - Math.max(row.start_date.getTime(), first.getTime())) / day + 1)) * dailyRate);
   }
 

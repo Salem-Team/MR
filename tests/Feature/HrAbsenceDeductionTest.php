@@ -75,6 +75,19 @@ class HrAbsenceDeductionTest extends FinanceAuditTestCase
         }
     }
 
+    public function test_an_unpaid_leave_across_months_deducts_each_day_once(): void
+    {
+        $user = $this->employee();
+        $type = LeaveType::create(['name' => 'u', 'name_ar' => 'بدون أجر', 'max_days_per_year' => 90, 'is_paid' => false, 'is_active' => true]);
+        $days = fn (int $month) => (int) round((float) app(PayrollCalculationService::class)->calculateForUser($user->id, 2026, $month)['deduction_leave'] / 99.9);
+        // من 29 أبريل إلى 3 يونيو: 2 + 31 + 3 = 36 يوماً
+        $leave = Leave::create(['user_id' => $user->id, 'leave_type_id' => $type->id, 'start_date' => '2026-04-29', 'end_date' => '2026-06-03', 'total_days' => 36, 'reason' => 'x', 'status' => 'approved', 'is_paid' => false]);
+        $this->assertSame([0, 2, 31, 3, 0], array_map($days, [3, 4, 5, 6, 7]));
+
+        $leave->update(['end_date' => '2026-04-30']);
+        $this->assertSame([2, 0], array_map($days, [4, 5]));
+    }
+
     public function test_off_by_default_deducts_nothing(): void
     {
         ModuleSetting::query()->where('key', 'hr.deduct_absence')->first()->delete();

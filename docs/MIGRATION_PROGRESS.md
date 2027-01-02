@@ -354,9 +354,8 @@ Custodies:
 
 ## Laravel faults kept as they are
 
-Salaries are still made in Laravel, so the preview must show the same amount. Fix these there first, then here.
+Fix each in both, so that the comparison still holds.
 
-- An unpaid leave that runs past the end of the month deducts one day too many (`PayrollCalculationService`, leave days). Here: `PayrollService.unpaidLeave`.
 - Saving an employee's form removes permissions that were blocked for that person (`!slug`), so they get them back. Here: `EmployeeFormReader`.
 
 Stock:
