@@ -46,6 +46,7 @@ const props = defineProps<{
     payroll_custom_json?: Record<string, unknown> | null
     shift_id?: number | null
     shift_effective_from?: string | null
+    areas?: string[] | null
   }
   departments: Array<{ id: number; name: string }>
   designations: Array<{ id: number; name: string; name_ar: string | null }>
@@ -67,6 +68,7 @@ const props = defineProps<{
     end_time: string
     working_days?: string[] | null
   }>
+  areaOptions?: string[]
   // Inertia shared data (declared to avoid "extraneous non-props" warning)
   errors?: Record<string, string>
   auth?: { user?: unknown }
@@ -151,6 +153,7 @@ const form = useForm({
   medical_insurance_start_date: props.employee.medical_insurance_start_date ?? '',
   shift_id: props.employee.shift_id ?? null,
   shift_effective_from: props.employee.shift_effective_from ?? '',
+  areas: Array.isArray(props.employee.areas) ? [...props.employee.areas] : [] as string[],
 })
 
 // وردية جديدة تبدأ من اليوم حتى لا تمسح تاريخ الوردية السابقة
@@ -159,6 +162,8 @@ watch(() => form.shift_id, (id) => {
     ? props.employee.shift_effective_from ?? ''
     : new Date().toLocaleDateString('en-CA')
 })
+
+const areaSelectItems = computed(() => (props.areaOptions ?? []).map(name => ({ title: name, value: name })))
 
 const permissionOptions = computed(() => {
   if (!props.permissions?.length)
@@ -305,6 +310,25 @@ function submit() {
                     required
                     :error-messages="form.errors.role"
                     prepend-inner-icon="tabler-shield-lock"
+                  />
+                </VCol>
+                <VCol v-if="form.role === 'site_engineer'" cols="12" md="6">
+                  <VSelect
+                    v-model="form.areas"
+                    :items="areaSelectItems"
+                    item-title="title"
+                    item-value="value"
+                    label="مناطق المعاينة"
+                    variant="outlined"
+                    density="comfortable"
+                    multiple
+                    chips
+                    closable-chips
+                    clearable
+                    :error-messages="form.errors.areas"
+                    prepend-inner-icon="tabler-map-pin"
+                    hint="تظهر فقط لمهندس الموقع — من قائمة المناطق في إعدادات العملاء"
+                    persistent-hint
                   />
                 </VCol>
                 <VCol cols="12" md="6">

@@ -9,6 +9,7 @@ import { float } from '../../common/numbers';
 import { clean, labelOf } from '../../common/validation';
 import { TenantPrisma } from '../../prisma/databases';
 import { WebService } from '../../web/web.service';
+import { optionNames } from '../crm/people';
 import { customPayroll, PayrollService } from './payroll.service';
 
 type Body = Record<string, unknown>;
@@ -44,7 +45,7 @@ export class EmployeeFormReader {
     const user = currentUser();
     const rules = await this.rules(body, employee);
     const errors = await wrongFields(body, rules);
-    Object.assign(errors, await this.wrongItems(body, errors));
+    Object.assign(errors, await this.wrongItems(body, employee, errors));
     if (Object.keys(errors).length) throw new ValidationError(errors);
     if (employee?.id === user.id && !user.isSuperAdmin && body.manager_id !== undefined && id(body.manager_id) !== employee.manager_id) {
       throw new ValidationError({ manager_id: ['لا يمكنك تغيير مديرك المباشر'] });
@@ -52,6 +53,8 @@ export class EmployeeFormReader {
 
     const names = Object.keys(rules).filter((name) => body[name] !== undefined && !APART.includes(name) && (user.editsSalaries || !PAY.includes(name)));
     const columns = Object.fromEntries(names.map((name) => [name, name in AS ? AS[name]!(body[name]) : body[name]])) as EmployeeForm['columns'];
+    // Inspection areas belong to a site engineer only.
+    if (body.role !== 'site_engineer') columns.areas = [];
     if (user.editsSalaries) {
       columns.payroll_mode = body.payroll_mode === 'custom' ? 'custom' : 'schema';
       if (columns.payroll_mode === 'custom') columns.payroll_schema_id = null;
@@ -95,6 +98,7 @@ export class EmployeeFormReader {
       status: required(oneOf('active', 'inactive', 'suspended', 'on_leave', 'terminated')), address: nullable(string()),
       emergency_contact_name: nullable(string(255)), emergency_contact_phone: nullable(string(20)), permissions: nullable(list),
       payroll_mode: nullable(oneOf('schema', 'custom')), payroll_schema_id: nullable(exists('payroll_schema', company)), payroll_custom_json: nullable(list),
+      areas: sometimes(list),
       shift_id: hasShifts ? required(exists('shifts', company)) : nullable(exists('shifts', company)),
       shift_effective_from: { presence: 'nullable', checks: [date] },
     };
@@ -110,7 +114,7 @@ export class EmployeeFormReader {
     };
   }
 
-  private async wrongItems(body: Body, errors: Record<string, string[]>) {
+  private async wrongItems(body: Body, employee: Employee | null, errors: Record<string, string[]>) {
     const found: Record<string, string[]> = {};
     if (body.shift_id != null && body.shift_effective_from == null && !errors.shift_effective_from) {
       found.shift_effective_from = [`${labelOf('shift_effective_from')} مطلوب عند تعبئة ${labelOf('shift_id')}.`];
@@ -127,7 +131,17 @@ export class EmployeeFormReader {
     };
     await each('extra_work_site_ids', exists('work_sites', tenantId === null ? {} : { tenant_id: tenantId }));
     await each('permissions', exists('permissions', {}, 'slug'));
+    await this.wrongAreas(body, employee, errors, found);
     return found;
+  }
+
+  /** From the settings' list; what the employee already has stays accepted. */
+  private async wrongAreas(body: Body, employee: Employee | null, errors: Record<string, string[]>, found: Record<string, string[]>) {
+    if (errors.areas || body.role !== 'site_engineer' || !body.areas) return;
+    const areas = Object.values(body.areas);
+    const kept = Array.isArray(employee?.areas) ? employee.areas : [];
+    const allowed = new Set<unknown>([...(await optionNames(this.prisma, 'area')), ...kept]);
+    if (areas.some((area) => !allowed.has(area)) || new Set(areas).size !== areas.length) found.areas = ['المنطقة المختارة غير موجودة في قائمة المناطق'];
   }
 
   private freeEmail = (employee: Employee | null) => async (value: unknown, label: string) => {

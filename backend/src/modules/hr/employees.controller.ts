@@ -18,6 +18,7 @@ import { brief, RolesService, Tx } from '../roles/roles.service';
 import { DOCUMENT_TYPES } from './employee-documents.controller';
 import { contactOf } from './hr.service';
 import { EmployeeForm, EmployeeFormReader } from './employee-form';
+import { optionNames } from '../crm/people';
 import { clock, EmployeesService, timeText } from './employees.service';
 import { PayrollService } from './payroll.service';
 import { monthPerformance } from './performance';
@@ -110,6 +111,7 @@ export class EmployeesController {
       canEditSalary: user.editsSalaries,
       managers: () => context().db.users.findMany({ where: { tenant_id: tenant, status: 'active', deleted_at: null, ...(employee ? { id: { not: employee.id } } : {}) }, select: { ...idAndName, employee_code: true }, orderBy: byName }),
       costCenters: () => db.cost_centers.findMany({ where: { OR: [{ is_active: true }, { id: employee?.default_cost_center_id ?? -1n }] }, select: { ...idAndName, code: true, project_id: true }, orderBy: byName }),
+      areaOptions: () => optionNames(this.prisma, 'area'),
       workSites: () => db.work_sites.findMany({ select: idAndName, orderBy: byName }),
       medicalPlans: () => db.medical_insurance_plans.findMany({ select: idAndName, orderBy: byName }),
     };
@@ -315,7 +317,7 @@ export class EmployeesController {
           'pay_type', 'salary', 'payroll_mode', 'payroll_schema_id', 'payroll_custom_json', 'gender', 'marital_status', 'experience_years', 'social_insured', 'social_insurance_number', 'social_insurable_wage', 'social_insurance_start_date',
           'medical_insured', 'medical_card_number', 'medical_plan_id', 'medical_insurance_start_date',
         ], currentUser().seesSalaryOf(employee.id)),
-        date_of_birth: employee.date_of_birth && dayText(employee.date_of_birth), role,
+        date_of_birth: employee.date_of_birth && dayText(employee.date_of_birth), role, areas: employee.areas ?? [],
         // Laravel sends this one for display (2024/2/1 12:00 ص), then refuses that text when the form is saved unchanged.
         joining_date: employee.joining_date && dayText(employee.joining_date),
         permissions: (Array.isArray(employee.permissions) ? employee.permissions : []).filter((slug) => typeof slug === 'string' && slug !== '' && !slug.startsWith('!')),

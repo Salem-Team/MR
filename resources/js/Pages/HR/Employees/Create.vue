@@ -33,6 +33,7 @@ const props = defineProps<{
     end_time: string
     working_days?: string[] | null
   }>
+  areaOptions?: string[]
 }>()
 
 const { t } = useI18n()
@@ -83,7 +84,10 @@ const form = useForm({
   medical_insurance_start_date: '',
   shift_id: null as number | null,
   shift_effective_from: '',
+  areas: [] as string[],
 })
+
+const areaSelectItems = computed(() => (props.areaOptions ?? []).map(name => ({ title: name, value: name })))
 
 const permissionOptions = computed(() => {
   if (!props.permissions?.length)
@@ -365,6 +369,21 @@ function submit() {
                   required
                   :error-messages="form.errors.role"
                   prepend-inner-icon="tabler-shield-lock"
+                />
+              </VCol>
+              <VCol v-if="form.role === 'site_engineer'" cols="12">
+                <AppSelect
+                  v-model="form.areas"
+                  :items="areaSelectItems"
+                  label="مناطق المعاينة"
+                  multiple
+                  chips
+                  closable-chips
+                  clearable
+                  :error-messages="form.errors.areas"
+                  prepend-inner-icon="tabler-map-pin"
+                  hint="من قائمة المناطق في إعدادات العملاء"
+                  persistent-hint
                 />
               </VCol>
               <VCol cols="12">
