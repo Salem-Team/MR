@@ -9,7 +9,7 @@ cd "$APP"
 SAVE="/root/mr-before-$(date +%Y%m%d-%H%M%S)"
 ( umask 077; mkdir "$SAVE"
   for db in $(cd /; runuser -u postgres -- psql "${PGSOCK[@]}" -Atc "select datname from pg_database where datname like 'rootk\_mr%'"); do
-    (cd /; runuser -u postgres -- pg_dump "${PGSOCK[@]}" -Fc "$db") > "$SAVE/$db.dump"; pg_restore -l "$SAVE/$db.dump" | grep -q 'TABLE DATA'
+    (cd /; runuser -u postgres -- pg_dump "${PGSOCK[@]}" -Fc "$db") > "$SAVE/$db.dump"; pg_restore -l "$SAVE/$db.dump" | grep 'TABLE DATA' > /dev/null
   done; ls "$SAVE"/*.dump )
 
 git update-index --no-skip-worktree typed-router.d.ts 2>/dev/null || true
