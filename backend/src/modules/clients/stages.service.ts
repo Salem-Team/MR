@@ -5,6 +5,8 @@ import { DEPARTMENTS, defaultStages, isBaseStage, STAGE_DEPARTMENTS, STAGE_LABEL
 /** Set by hand: this stage follows no department, whatever the code says. */
 export const NO_DEPARTMENT = 'none';
 type Reader = Pick<ReturnType<typeof context>['db'], 'workflow_stages'>;
+// Named by the work: «موظف حصر الكميات» is not taken for the department, and two roles named «موظف» are told apart.
+const ROLE_TITLES: Record<string, string> = { technical_office: 'موظف حصر الكميات', staff: 'موظف إداري' };
 
 /** Reads the company's journey. A company that never changed it has no rows, and follows the code. */
 @Injectable()
@@ -30,7 +32,6 @@ export class StagesService {
   async roleChoices() {
     const roles = await context().db.roles.findMany({ where: { is_active: true, slug: { not: 'client' }, deleted_at: null }, orderBy: { id: 'asc' }, select: { slug: true, name: true, name_ar: true } });
     const department = (slug: string) => Object.keys(DEPARTMENTS).find((key) => DEPARTMENTS[key]!.roles.includes(slug)) ?? null;
-    // Named by the work, so that it is not taken for the department of the same name.
-    return roles.map(({ slug, name, name_ar }) => ({ value: slug, title: slug === 'technical_office' ? 'موظف حصر الكميات' : name_ar || name, department: department(slug) }));
+    return roles.map(({ slug, name, name_ar }) => ({ value: slug, title: ROLE_TITLES[slug] ?? (name_ar || name), department: department(slug) }));
   }
 }

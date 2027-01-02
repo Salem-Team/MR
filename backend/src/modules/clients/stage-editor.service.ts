@@ -75,7 +75,26 @@ export class StageEditor {
     await this.override(work, journey, 'state', { ...states, ...(!active || !journey.all[key]!.active ? { [key]: { active, merged_into: into } } : {}) });
   }
 
-  add = (client: clients) => this.forClient(client, ['add'], async (work, journey) => {
+  add = (client: clients) => this.forClient(client, ['add'], (work, journey) => this.addTo(work, journey));
+
+  /** One form, one stage of its own for each chosen client: all of them, or none. */
+  async addToEach(chosen: clients[]) {
+    if (!stageAbilities(currentUser()).add) throw new Refused();
+    await this.records.transaction(async (work) => {
+      await this.materialize(work.tx, chosen[0]!.tenant_id!);
+      // The same order every time, so that two of these do not wait on each other.
+      for (const client of [...chosen].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        const journey = await this.journeys.load(await this.records.lock(work, client.id), work.tx);
+        await this.addTo(work, journey).catch((error: unknown) => {
+          throw error instanceof ValidationError ? new ValidationError({ stage: [`${client.name}: ${error.message}`] }) : error;
+        });
+      }
+    });
+    await this.records.countsChanged();
+  }
+
+  private async addTo(work: Work, journey: Journey) {
+    const { client } = journey;
     const sent = formBody();
     const key = truthy(sent.key) ? text(sent.key) : this.removedBase(journey.stages, sent.name);
     if (key) {
@@ -87,7 +106,7 @@ export class StageEditor {
     // At the end of this client's journey, not after its place in the shared order.
     const order = this.part(journey, 'order');
     if (order?.length) await this.override(work, journey, 'order', [...order, made.key]);
-  });
+  }
 
   change = (client: clients, key: string) => this.forClient(client, ['edit'], async (work, journey) => {
     const row = await this.row(work.tx, client.tenant_id!, key, client);

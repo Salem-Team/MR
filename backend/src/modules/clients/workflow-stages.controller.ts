@@ -3,8 +3,8 @@ import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { OWN_RULE, RequirePermission } from '../../auth/auth.guard';
 import { context, currentUser, web } from '../../common/context';
-import { NOT_FOUND_MESSAGE } from '../../common/errors';
-import { text } from '../../common/fields';
+import { NOT_FOUND_MESSAGE, ValidationError } from '../../common/errors';
+import { formBody, text } from '../../common/fields';
 import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
@@ -54,7 +54,23 @@ export class WorkflowStagesController {
   private changed = () => this.web.back({ success: 'تم تحديث مراحل الرحلة' });
 
   @Post('system/settings/stage-fields')
-  async addShared(@Res() _res: Response) { await this.editor.addShared(this.editor.tenant('add')); return this.changed(); }
+  async addShared(@Res() _res: Response) {
+    const tenantId = this.editor.tenant('add');
+    const ids = [formBody().client_ids ?? []].flat().map(String);
+    if (!ids.length) {
+      await this.editor.addShared(tenantId);
+      return this.changed();
+    }
+    if (ids.length > 100 || ids.some((id) => !/^\d{1,18}$/.test(id))) throw new ValidationError({ client_ids: ['اختر حتى 100 عميل'] });
+    const chosen = [];
+    for (const id of new Set(ids)) {
+      const client = await this.owner(BigInt(id));
+      if (client.tenant_id !== tenantId) throw new NotFound(NOT_FOUND_MESSAGE);
+      chosen.push(client);
+    }
+    await this.editor.addToEach(chosen);
+    return this.web.back({ success: `تمت إضافة المرحلة إلى ${chosen.length} عميل` });
+  }
 
   @Put('system/settings/stage-fields/:key')
   async saveFields(@Res() _res: Response, @Param('key') key: string) {

@@ -40,6 +40,8 @@ const error = ref('')
 const busy = ref(false)
 const name = ref('')
 const department = ref<string | null>(null)
+// عملاء محددين للمرحلة الجديدة؛ فارغ = كل العملاء
+const chosen = ref<number[]>([])
 const index = computed(() => props.stages.findIndex(s => s.key === selected.value))
 
 function load() {
@@ -50,6 +52,7 @@ function load() {
   name.value = stage?.label ?? ''
   department.value = stage?.department ?? null
   role.value = stage?.role ?? null
+  chosen.value = []
   error.value = ''
 }
 // لا نعيد التحميل مع كل رد: خطأ الحفظ أو حفظ الاسم كان يمسح الحقول غير المحفوظة
@@ -58,7 +61,7 @@ load()
 const dirty = computed(() => {
   const stage = props.stages[index.value]
   if (!stage)
-    return creating.value && !!(name.value || department.value || role.value || fields.value.length)
+    return creating.value && !!(name.value || department.value || role.value || fields.value.length || chosen.value.length)
 
   return name.value !== stage.label || department.value !== stage.department || role.value !== stage.role
     || JSON.stringify(toFields(fields.value)) !== JSON.stringify(toFields(toRows(stage.fields)))
@@ -117,7 +120,7 @@ function moveStage(from: number, by: number) {
 function create() {
   const known = props.stages.map(s => s.key)
 
-  router.post(props.client ? `/leads/${props.client.id}/workflow/stages` : `${ROUTES.SYSTEM_SETTINGS}/stage-fields`, { name: name.value, role: role.value, department: department.value, icon: 'tabler-flag', fields: toFields(fields.value) }, {
+  router.post(props.client ? `/leads/${props.client.id}/workflow/stages` : `${ROUTES.SYSTEM_SETTINGS}/stage-fields`, { name: name.value, role: role.value, department: department.value, icon: 'tabler-flag', fields: toFields(fields.value), ...(chosen.value.length ? { client_ids: chosen.value } : {}) }, {
     ...options,
     onSuccess: () => {
       open(props.stages.find(s => !known.includes(s.key))?.key ?? props.stages[0]?.key ?? '')
@@ -191,7 +194,7 @@ function save() {
         {{ error }}
       </VAlert>
       <VAlert :type="client ? 'info' : 'warning'" variant="tonal" density="compact">
-        {{ client ? `هذه رحلة ${client.name}: تغيير الأسماء والترتيب والحذف والإضافة هنا يخصه وحده.` : 'التعديل هنا يسري على كل العملاء. لإضافة مرحلة لعميل واحد اختر العميل.' }}
+        {{ client ? `هذه رحلة ${client.name}: تغيير الأسماء والترتيب والحذف والإضافة هنا يخصه وحده.` : 'التعديل هنا يسري على كل العملاء. لإضافة مرحلة لعميل واحد اختر العميل، ولأكثر من عميل اضغط «إضافة مرحلة» وحددهم.' }}
       </VAlert>
 
       <VRow>
@@ -235,6 +238,7 @@ function save() {
 
             <VCardText v-show="tab === 'settings'" class="d-flex flex-column gap-4">
               <AppTextField v-if="creating" v-model="name" label="اسم المرحلة *" :maxlength="60" />
+              <AppAutocomplete v-if="creating && !client" v-model="chosen" :items="clients" item-title="name" item-value="id" label="تضاف لعملاء محددين" placeholder="كل العملاء" persistent-placeholder multiple chips closable-chips clearable />
               <div v-else class="d-flex flex-wrap align-end gap-2">
                 <AppTextField v-model="name" :label="client ? 'اسم المرحلة' : 'اسم المرحلة الافتراضي'" :maxlength="60" class="flex-grow-1" @keyup.enter="rename" />
                 <VBtn variant="tonal" :loading="busy" :disabled="!name.trim()" @click="rename">
@@ -273,7 +277,7 @@ function save() {
                 إلغاء
               </VBtn>
               <VBtn color="primary" variant="flat" :loading="busy" :disabled="(creating && !name.trim()) || (editsRole && !role)" @click="creating ? create() : save()">
-                {{ creating ? (client ? `إضافة المرحلة إلى ${client.name}` : 'إضافة المرحلة لكل العملاء') : 'حفظ' }}
+                {{ creating ? (client ? `إضافة المرحلة إلى ${client.name}` : chosen.length ? `إضافة المرحلة إلى ${chosen.length} عميل` : 'إضافة المرحلة لكل العملاء') : 'حفظ' }}
               </VBtn>
             </VCardActions>
           </VCard>

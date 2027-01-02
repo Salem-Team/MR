@@ -17,6 +17,8 @@ const props = defineProps<{
   items: (f: ClientFormField) => any[]
   /** سطور المراجعة لحقل خاص؛ undefined = العرض العام */
   rows?: (f: ClientFormField) => Array<[string, unknown]> | undefined
+  /** سطور مراجعة لحقول خارج التعريف، تظهر مع الخطوة الأولى */
+  extraRows?: Array<[string, unknown]>
   /** حقول الطلب التابعة لحقل واحد في الفورم: للرجوع لأول خطأ يرجعه السيرفر */
   companions?: Record<string, string[]>
   /** الحفظ من أي خطوة طالما الإجباري في الخطوات التالية مكتمل */
@@ -54,7 +56,7 @@ function reviewRows(f: ClientFormField): Array<[string, unknown]> {
   return [[f.label, f.type === 'select' ? props.items(f).find(i => i.value === value)?.title ?? value : value]]
 }
 
-const review = computed(() => steps.map((s, i) => ({ step: i, title: s.title, rows: s.fields.flatMap(reviewRows).filter(([, v]) => v) })))
+const review = computed(() => steps.map((s, i) => ({ step: i, title: s.title, rows: [...s.fields.flatMap(reviewRows), ...(i === 0 ? props.extraRows ?? [] : [])].filter(([, v]) => v) })))
 
 /** يرجع true لو كل الحقول الإجبارية في الخطوة الحالية مكتملة. */
 function checkStep() {

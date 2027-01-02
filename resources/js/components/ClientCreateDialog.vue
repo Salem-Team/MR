@@ -160,6 +160,15 @@ function titleOf(items: Array<{ title: string; value: unknown }>, value: unknown
   return items.find(i => i.value === value)?.title ?? value
 }
 
+// حقول «العميل معاه إيه؟» خارج تعريف الفورم، فتضاف للمراجعة يدوياً
+const journeyRows = computed<Array<[string, unknown]>>(() => {
+  const { journey_entry: entry, journey_cost_type: cost } = form as any
+
+  return entry
+    ? [['العميل معاه إيه؟', titleOf(entryItems, entry)], ['طريقة التسعير', entry === '2d3d' && cost ? titleOf(costTypeItems, cost) : '']]
+    : []
+})
+
 function reviewRows(f: ClientFormField): Array<[string, unknown]> | undefined {
   switch (f.key) {
     case 'lead_status_id': return [
@@ -190,6 +199,7 @@ function submit(onError: (errors: Record<string, string>) => void) {
     :submit-label="client ? 'حفظ التغييرات' : 'حفظ العميل'"
     :items="itemsOf"
     :rows="reviewRows"
+    :extra-rows="journeyRows"
     :companions="companions"
     @close="close"
     @submit="submit"
