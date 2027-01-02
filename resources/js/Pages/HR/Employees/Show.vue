@@ -407,7 +407,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                   <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60">{{ t('hr.employees.joiningDate') }}</span>
                   <div class="d-flex align-center gap-3 mt-1">
                     <VIcon icon="tabler-calendar-event" size="20" color="success" />
-                    <span class="text-h6">{{ employee.joining_date || '—' }}</span>
+                    <span class="text-h6">{{ employee.joining_date ? formatDate(employee.joining_date) : '—' }}</span>
                   </div>
                 </div>
               </VCol>
@@ -439,7 +439,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 </div>
                 <template v-if="employee.social_insured">
                   <div>الرقم التأميني: {{ employee.social_insurance_number || '—' }}</div>
-                  <div>تاريخ البدء: {{ employee.social_insurance_start_date || '—' }}</div>
+                  <div>تاريخ البدء: {{ employee.social_insurance_start_date ? formatDate(employee.social_insurance_start_date) : '—' }}</div>
                   <template v-if="insurance?.shares">
                     <div>أجر الاشتراك (الشريحة): {{ employee.social_insurable_wage }}</div>
                     <div>حصة الموظف: {{ insurance.shares.social_employee }} · حصة الشركة: {{ insurance.shares.social_employer }}</div>
@@ -453,7 +453,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 <template v-if="employee.medical_insured">
                   <div>رقم البطاقة: {{ employee.medical_card_number || '—' }}</div>
                   <div>الفئة: {{ insurance?.plan || '—' }}</div>
-                  <div>تاريخ البدء: {{ employee.medical_insurance_start_date || '—' }}</div>
+                  <div>تاريخ البدء: {{ employee.medical_insurance_start_date ? formatDate(employee.medical_insurance_start_date) : '—' }}</div>
                   <div v-if="insurance?.shares">
                     حصة الموظف: {{ insurance.shares.medical_employee }} · حصة الشركة: {{ insurance.shares.medical_employer }}
                   </div>
@@ -855,7 +855,7 @@ function documentDownloadUrl(doc: EmployeeDocumentRow): string {
                 <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis opacity-60 d-block mb-1">{{ t('hr.employees.birthDate') }}</span>
                 <div class="d-flex align-center gap-2">
                   <VIcon icon="tabler-cake" size="18" color="medium-emphasis" />
-                  <span class="text-body-1 font-weight-medium">{{ employee.date_of_birth?.slice(0, 10) || '—' }}<template v-if="ageFrom(employee.date_of_birth) !== null"> ({{ ageFrom(employee.date_of_birth) }} سنة)</template></span>
+                  <span class="text-body-1 font-weight-medium">{{ employee.date_of_birth ? formatDate(employee.date_of_birth) : '—' }}<template v-if="ageFrom(employee.date_of_birth) !== null"> ({{ ageFrom(employee.date_of_birth) }} سنة)</template></span>
                 </div>
               </div>
 

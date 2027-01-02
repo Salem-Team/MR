@@ -66,6 +66,7 @@ function submit() {
                 <AppSelect
                   v-model="form.priority"
                   :items="props.priorities"
+                  item-title="label"
                   label="الأولوية"
                   required
                   :error-messages="form.errors.priority"
@@ -78,7 +79,8 @@ function submit() {
               >
                 <AppSelect
                   v-model="form.type"
-                  :items="[{ title: 'اختر النوع', value: '' }, ...props.types]"
+                  :items="[{ label: 'اختر النوع', value: '' }, ...props.types]"
+                  item-title="label"
                   label="النوع"
                   :error-messages="form.errors.type"
                 />

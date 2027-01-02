@@ -1241,7 +1241,8 @@ a:focus-visible,
     border-radius: 0 !important;
   }
 }
-.v-dialog .v-card {
+// فورم الصفحة (page-form-overlay) فيه كروت كتير: لو كل كارت بطول الشاشة بيختفي الفورم تحت العنوان
+.v-dialog:not(.page-form-overlay) .v-card {
   @media (max-width: 599px) {
     border-radius: 0 !important;
     min-height: 100dvh;
@@ -1250,7 +1251,7 @@ a:focus-visible,
     flex-direction: column;
   }
 }
-.v-dialog .v-card .v-card-text {
+.v-dialog:not(.page-form-overlay) .v-card .v-card-text {
   @media (max-width: 599px) {
     flex: 1;
     overflow-y: auto;

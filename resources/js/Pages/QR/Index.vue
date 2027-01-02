@@ -649,12 +649,14 @@ function toggleStatus(qrId: number) {
   color: var(--stat-text, rgb(var(--v-theme-on-surface)));
 }
 
-/* Gradient color tokens */
-.primary-gradient { --stat-icon-bg: rgba(var(--v-theme-primary), 0.12); --stat-text: rgb(var(--v-theme-primary)); }
-.success-gradient { --stat-icon-bg: rgba(var(--v-theme-success), 0.12); --stat-text: rgb(var(--v-theme-success)); }
-.info-gradient    { --stat-icon-bg: rgba(var(--v-theme-info), 0.12); --stat-text: rgb(var(--v-theme-info)); }
-.warning-gradient { --stat-icon-bg: rgba(var(--v-theme-warning), 0.12); --stat-text: rgb(var(--v-theme-warning)); }
-.secondary-gradient { --stat-icon-bg: rgba(var(--v-theme-on-surface), 0.08); --stat-text: rgba(var(--v-theme-on-surface), 0.7); }
+/* الخلفية المتدرجة من _utilities.scss غامقة، فالكلام عليها أبيض */
+.qr-stat-card {
+  --stat-icon-bg: rgba(255, 255, 255, 0.18);
+  --stat-text: #fff;
+}
+.qr-stat-card .text-medium-emphasis {
+  color: #fff !important;
+}
 
 /* Table */
 .qr-table-scroll {
