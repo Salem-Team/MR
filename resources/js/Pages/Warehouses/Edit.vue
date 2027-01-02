@@ -29,6 +29,14 @@ const projectOptions = computed(() => (props.projects || [])
   .filter(p => !form.client_id || p.client_id === form.client_id)
   .map(p => ({ title: p.name, value: p.id })))
 
+// تغيير العميل يفك ربط المشروع: ننبه قبل الحفظ
+const unlinkedProject = computed(() => {
+  if (!props.warehouse.project_id || form.project_id || form.client_id === props.warehouse.client_id)
+    return null
+
+  return props.projects.find(p => p.id === props.warehouse.project_id)?.name ?? null
+})
+
 watch(() => form.project_id, id => {
   if (id)
     form.client_id = props.projects.find(p => p.id === id)?.client_id ?? form.client_id
@@ -62,6 +70,12 @@ watch(() => form.client_id, () => {
 
       <VCol cols="12" md="6">
         <AppSelect v-model="form.project_id" :items="projectOptions" label="المشروع (اختياري)" hint="اختيار المشروع يحدد العميل" persistent-hint clearable :error-messages="form.errors.project_id" />
+      </VCol>
+
+      <VCol v-if="unlinkedProject" cols="12">
+        <VAlert type="warning" variant="tonal" density="compact">
+          تغيير العميل سيفك ربط المخزن بالمشروع «{{ unlinkedProject }}» عند الحفظ. أعد العميل السابق أو اختر مشروعاً للعميل الجديد.
+        </VAlert>
       </VCol>
     </FormSection>
 

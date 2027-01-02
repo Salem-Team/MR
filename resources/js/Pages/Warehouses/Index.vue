@@ -58,6 +58,7 @@ const headers = [
   { title: 'اسم المخزن', key: 'name' },
   { title: 'النوع', key: 'type' },
   { title: 'الموقع', key: 'location' },
+  { title: 'المشروع', key: 'project' },
   { title: 'عدد الأصناف', key: 'inventory_items_count' },
   { title: 'إجمالي الرصيد', key: 'total_balance' },
   { title: 'الحالة', key: 'is_active' },
@@ -271,7 +272,11 @@ const filterChips = computed(() => [
                 </template>
 
                 <template #item.location="{ item }">
-                  <span class="text-body-2">{{ item.location || item.project?.name || item.client?.name || '—' }}</span>
+                  <div class="text-body-2">{{ item.location || item.client?.name || '—' }}</div>
+                </template>
+
+                <template #item.project="{ item }">
+                  <span class="text-body-2">{{ item.project?.name || '—' }}</span>
                 </template>
 
                 <template #item.inventory_items_count="{ item }">

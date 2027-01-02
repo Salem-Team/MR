@@ -77,6 +77,7 @@ const orderHeaders = [
   { title: 'عدد الأصناف', key: 'materials_count', width: '110px' },
   { title: 'المورد', key: 'supplier' },
   { title: 'العميل', key: 'client' },
+  { title: 'المشروع', key: 'project' },
   { title: 'الحالة', key: 'status', width: '140px' },
   { title: 'الإجراءات', key: 'actions', sortable: false, width: '90px', align: 'center' as const },
 ]
@@ -388,6 +389,10 @@ const supplierChips = computed(() => [
 
           <template #item.client="{ item }">
             <span class="text-body-2">{{ item.client || '—' }}</span>
+          </template>
+
+          <template #item.project="{ item }">
+            <span class="text-body-2">{{ item.project || '—' }}</span>
           </template>
 
           <template #item.status="{ item }">

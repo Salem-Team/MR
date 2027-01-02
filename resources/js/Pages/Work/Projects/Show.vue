@@ -102,6 +102,10 @@ const props = defineProps<{
   subcontractors?: ProjectSubcontractors
   incoming?: Array<{ id: number; item: string | null; unit: string | null; kind: string; quantity: number; date: string | null }>
   project_form?: any
+  warehouses?: Array<{ id: number; name: string; code: string | null; location: string | null }>
+  damages?: Array<{ id: number; item: string; warehouse: string | null; quantity: number; date: string | null }>
+  supplyOrders?: Array<{ id: number; number: string; status: string; date: string | null }>
+  shortages?: Array<{ id: number; name: string; unit: string; quantity: number; missing: number; order_number: string | null }>
   design: DesignStage[]
   designUsers: Array<{ id: number; name: string }>
 }>()
@@ -167,8 +171,10 @@ function submitAttachment() {
   })
 }
 
+const SUPPLY_STATUS: Record<string, string> = { requested: 'مطلوب', ordered: 'تم الطلب', received: 'تم الاستلام', cancelled: 'ملغي' }
+
 const requestedTab = new URLSearchParams(window.location.search).get('tab') ?? ''
-const availableTabs = ['overview', 'design', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : []), ...(props.costs ? ['costs'] : []), ...(props.subcontractors ? ['subcontractors'] : []), ...(props.materials ? ['materials'] : [])]
+const availableTabs = ['overview', 'design', 'work', ...(props.contract ? ['contract'] : []), ...(props.projectBoq ? ['boq'] : []), ...(props.costs ? ['costs'] : []), ...(props.subcontractors ? ['subcontractors'] : []), ...(props.materials ? ['materials'] : []), ...(props.warehouses || props.supplyOrders || props.shortages ? ['inventory'] : [])]
 const tab = ref(availableTabs.includes(requestedTab) ? requestedTab : 'overview')
 
 watch(tab, value => {
@@ -373,6 +379,7 @@ const facts = computed<Fact[]>(() => {
       <VTab v-if="costs" value="costs">التكاليف</VTab>
       <VTab v-if="subcontractors" value="subcontractors">مقاولي الباطن</VTab>
       <VTab v-if="materials" value="materials">الخامات المنصرفة</VTab>
+      <VTab v-if="warehouses || supplyOrders || shortages" value="inventory">المخازن والتوريد</VTab>
     </VTabs>
 
     <VWindow v-model="tab" :touch="false" class="flex-shrink-0">
@@ -840,6 +847,79 @@ const facts = computed<Fact[]>(() => {
               <td>{{ m.kind }}</td>
               <td>{{ m.quantity }}</td>
               <td>{{ m.date ? formatDate(m.date) : '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </VCard>
+    </VWindowItem>
+
+    <VWindowItem v-if="warehouses || supplyOrders || shortages" value="inventory">
+      <VCard v-if="warehouses" class="mb-4">
+        <VCardTitle>المخازن المرتبطة</VCardTitle>
+        <DsEmptyState v-if="!warehouses.length" title="لا توجد مخازن مربوطة بهذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr><th>المخزن</th><th>الكود</th><th>الموقع</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="w in warehouses" :key="w.id">
+              <td><Link :href="`/inventory/warehouses/${w.id}`">{{ w.name }}</Link></td>
+              <td>{{ w.code ?? '—' }}</td>
+              <td>{{ w.location ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </VCard>
+
+      <VCard v-if="supplyOrders" class="mb-4">
+        <VCardTitle>طلبات التوريد</VCardTitle>
+        <DsEmptyState v-if="!supplyOrders.length" title="لا توجد طلبات توريد لهذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr><th>رقم الطلب</th><th>الحالة</th><th>التاريخ</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in supplyOrders" :key="o.id">
+              <td><Link :href="`/inventory/supply?search=${encodeURIComponent(o.number)}`">{{ o.number }}</Link></td>
+              <td>{{ SUPPLY_STATUS[o.status] ?? o.status }}</td>
+              <td>{{ o.date ? formatDate(o.date) : '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </VCard>
+
+      <VCard v-if="shortages" class="mb-4">
+        <VCardTitle>النواقص</VCardTitle>
+        <DsEmptyState v-if="!shortages.length" title="لا توجد نواقص على هذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in shortages" :key="s.id">
+              <td><Link href="/inventory/shortages">{{ s.name }}</Link></td>
+              <td>{{ s.unit }}</td>
+              <td>{{ s.quantity }}</td>
+              <td>{{ s.missing }}</td>
+              <td>{{ s.order_number ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </VTable>
+      </VCard>
+
+      <VCard v-if="damages">
+        <VCardTitle>سجلات التوالف</VCardTitle>
+        <DsEmptyState v-if="!damages.length" title="لا توجد توالف مسجلة على هذا المشروع" />
+        <VTable v-else v-mobile-cards hover>
+          <thead>
+            <tr><th>الصنف</th><th>المخزن</th><th>الكمية</th><th>التاريخ</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in damages" :key="d.id">
+              <td><Link href="/inventory/warehouses/damage">{{ d.item }}</Link></td>
+              <td>{{ d.warehouse ?? '—' }}</td>
+              <td>{{ d.quantity }}</td>
+              <td>{{ d.date ? formatDate(d.date) : '—' }}</td>
             </tr>
           </tbody>
         </VTable>

@@ -157,12 +157,35 @@ export class ProjectFile {
       stages, contract: seesContracts() ? await this.contract(id) : null,
       ...(project.contracts_exists && user.canBoq() ? { projectBoq: await this.estimate(project) } : {}),
       ...(user.can('warehouses.movements.view') ? await this.costs.materials(id) : {}),
+      ...(staff ? await this.inventory(id) : {}),
       ...(seesActual() ? { costs: await this.charged(project) } : {}),
       ...(!user.isMoneyBlind && user.can('finance.progress_claims.view') ? { subcontractors: await this.costs.subcontractors(project) } : {}),
       design: await this.designs(row), designUsers: staff && user.can('work.projects.edit') ? await this.projects.roster() : [],
       taskStats: tasks.stats, tasks: user.can('work.tasks.view') ? tasks.list : null, taskAssignees: staff && user.can('work.tasks.create') ? this.projects.assignable(project).map(({ id: person, name }) => ({ id: person, name })) : null,
       project_form: staff && asked('edit') && user.can('work.projects.edit') ? await this.form(project) : null, attachmentsAnalysis: tasks.files,
       can: { edit: staff && user.can('work.projects.edit'), upload: user.can('work.projects.edit'), task_edit: staff && user.can('work.tasks.edit'), task_delete: staff && user.can('work.tasks.delete') },
+    };
+  }
+  /** What the inventory ties to the project; each list only for those who may open its own screen. */
+  private async inventory(id: bigint) {
+    const user = currentUser();
+    const { db } = context();
+    const main = user.can('warehouses.main.view');
+    const where = { project_id: id, ...(user.tenantId === null ? {} : { tenant_id: user.tenantId }) };
+    const newest = { id: 'desc' } as const;
+    return {
+      ...(main ? { warehouses: await db.warehouses.findMany({ where: { ...where, deleted_at: null }, orderBy: newest, select: { id: true, name: true, code: true, location: true } }) } : {}),
+      ...(main && user.can('warehouses.damage.view') ? {
+        damages: (await db.damage_records.findMany({ where, orderBy: newest, include: { inventory_items: { select: { name: true } }, warehouses: { select: { name: true } } } }))
+          .map((row) => ({ id: row.id, item: row.inventory_items.name, warehouse: row.warehouses?.name ?? null, quantity: row.quantity, date: day(row.created_at) })),
+      } : {}),
+      ...(user.can('warehouses.supply_orders.view') ? {
+        supplyOrders: (await db.supply_orders.findMany({ where, orderBy: newest })).map((row) => ({ id: row.id, number: row.number, status: row.status, date: day(row.requested_at) })),
+      } : {}),
+      ...(user.can('workflow.materials.manage') || user.can('workflow.materials.view') ? {
+        shortages: (await db.client_materials.findMany({ where: { ...where, availability: { not: 'available' } }, orderBy: newest, include: { supply_orders: { select: { number: true } } } }))
+          .map((row) => ({ id: row.id, name: row.name, unit: row.unit, quantity: Number(row.quantity), missing: Number(row.quantity.minus(row.available_qty)), order_number: row.supply_orders?.number ?? null })),
+      } : {}),
     };
   }
   private async charged(project: Loaded) {

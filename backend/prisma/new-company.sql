@@ -1253,6 +1253,7 @@ CREATE TABLE public.client_materials (
     warehouse_id bigint,
     ordered_qty numeric(12,2),
     delivered_qty integer DEFAULT 0 NOT NULL,
+    project_id bigint,
     CONSTRAINT client_materials_availability_check CHECK (((availability)::text = ANY ((ARRAY['available'::character varying, 'partial'::character varying, 'unavailable'::character varying])::text[])))
 );
 
@@ -6131,7 +6132,7 @@ COPY public.client_journey_stages (id, tenant_id, client_id, stage, completed_at
 COPY public.client_material_returns (id, tenant_id, client_id, client_material_id, name, unit, type, quantity, warehouse_id, user_id, note, request_qty, available_cut, unlinked_supply_order_id, created_at, updated_at, project_id) FROM stdin;
 \.
 
-COPY public.client_materials (id, tenant_id, client_id, name, spec, quantity, unit, availability, available_qty, supply_order_id, note, created_at, updated_at, reserved_qty, warehouse_id, ordered_qty, delivered_qty) FROM stdin;
+COPY public.client_materials (id, tenant_id, client_id, name, spec, quantity, unit, availability, available_qty, supply_order_id, note, created_at, updated_at, reserved_qty, warehouse_id, ordered_qty, delivered_qty, project_id) FROM stdin;
 \.
 
 COPY public.clients (id, name, company, activity_type, email, phone, address, website, tax_number, status, notes, created_at, updated_at, deleted_at, tenant_id, follow_up_at, sort_order, branch_id, lead_status_id, is_qualified, qualified_at, qualified_by, assigned_to, source, project_names, loss_reason, priority, lead_sub_status_id, whatsapp, facebook, instagram, unit_type, unit_location, unit_finishing, unit_area, visit_location, custom_fields, stage_overrides) FROM stdin;
@@ -6827,6 +6828,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 395	2026_12_31_200000_add_exchange_rate_to_finance_documents	1
 396	2026_12_31_210000_backfill_stock_movement_cost_centers	1
 397	2027_01_01_100000_guard_posted_entries_and_index_child_rows	1
+398	2027_01_02_100000_add_project_id_to_client_materials	1
 \.
 
 COPY public.module_settings (id, key, value, created_at, updated_at) FROM stdin;
@@ -9777,7 +9779,7 @@ SELECT pg_catalog.setval('public.liability_payments_id_seq', 1, false);
 
 SELECT pg_catalog.setval('public.medical_insurance_plans_id_seq', 1, false);
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 397, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 398, true);
 
 SELECT pg_catalog.setval('public.module_settings_id_seq', 1, false);
 
@@ -11088,6 +11090,8 @@ CREATE INDEX client_materials_client_id_child_index ON public.client_materials U
 
 CREATE INDEX client_materials_warehouse_id_index ON public.client_materials USING btree (warehouse_id);
 
+CREATE INDEX client_materials_project_id_index ON public.client_materials USING btree (project_id);
+
 CREATE INDEX clients_branch_id_sort_order_id_index ON public.clients USING btree (branch_id, sort_order, id);
 
 CREATE INDEX clients_created_at_index ON public.clients USING btree (created_at);
@@ -12235,6 +12239,9 @@ ALTER TABLE ONLY public.client_material_returns
 
 ALTER TABLE ONLY public.client_materials
     ADD CONSTRAINT client_materials_client_id_foreign FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.client_materials
+    ADD CONSTRAINT client_materials_project_id_foreign FOREIGN KEY (project_id) REFERENCES public.projects(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.client_materials
     ADD CONSTRAINT client_materials_supply_order_id_foreign FOREIGN KEY (supply_order_id) REFERENCES public.supply_orders(id) ON DELETE SET NULL;

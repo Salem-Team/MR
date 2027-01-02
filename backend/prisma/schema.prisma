@@ -1060,13 +1060,16 @@ model client_materials {
   warehouse_id            BigInt?
   ordered_qty             Decimal?                  @db.Decimal(12, 2)
   delivered_qty           Int                       @default(0)
+  project_id              BigInt?
   client_material_returns client_material_returns[]
+  projects                projects?                 @relation(fields: [project_id], references: [id], onUpdate: NoAction, map: "client_materials_project_id_foreign")
   clients                 clients                   @relation(fields: [client_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "client_materials_client_id_foreign")
   supply_orders           supply_orders?            @relation(fields: [supply_order_id], references: [id], onUpdate: NoAction, map: "client_materials_supply_order_id_foreign")
   tenants                 tenants?                  @relation(fields: [tenant_id], references: [id], onUpdate: NoAction, map: "client_materials_tenant_id_foreign")
 
   @@index([warehouse_id], map: "client_materials_warehouse_id_index")
   @@index([client_id], map: "client_materials_client_id_child_index")
+  @@index([project_id], map: "client_materials_project_id_index")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -3401,6 +3404,7 @@ model projects {
   roadmaps                                 roadmaps[]
   stock_movements                          stock_movements[]
   supply_orders                            supply_orders[]
+  client_materials                         client_materials[]
   tasks                                    tasks[]
   timesheets                               timesheets[]
   trips                                    trips[]

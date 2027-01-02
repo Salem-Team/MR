@@ -10,7 +10,7 @@ import { Screen } from '../../web/screen';
 import { NotFound } from '../../web/web-errors';
 import { WebService } from '../../web/web.service';
 import { idOf } from '../clients/checks';
-import { all } from '../clients/client-scope';
+import { all, any } from '../clients/client-scope';
 import { asked, contains, flagged, Lookups, WAREHOUSE_TYPES } from './lookups';
 import { StockService } from './stock.service';
 import { only, StockSheets, YES_NO } from './stock-sheets.service';
@@ -34,7 +34,8 @@ export class WarehousesController {
   private async list() {
     const { req } = web();
     const where = [this.live()];
-    if (asked('search')) where.push(contains(asked('search'), 'name', 'code', 'location'));
+    if (asked('search')) where.push(any(contains(asked('search'), 'name', 'code', 'location'),
+      sql`exists (select 1 from projects p where p.id = warehouses.project_id and p.deleted_at is null and ${this.lookups.own('p')} and ${contains(asked('search'), 'p.name', 'p.code')})`));
     if (Object.hasOwn(WAREHOUSE_TYPES, asked('type'))) where.push(sql`type = ${asked('type')}`);
     if (['0', '1'].includes(asked('active'))) where.push(sql`is_active = ${asked('active') === '1'}`);
     const perPage = perPageOf(req);
@@ -133,6 +134,7 @@ export class WarehousesController {
     const row = await this.find(id);
     const { db } = context();
     if (await db.inventory_items.count({ where: { warehouse_id: row.id, deleted_at: null, quantity: { gt: 0 } } })) throw new ValidationError({ error: ['لا يمكن حذف مخزن يحتوي على كميات. انقل أو صفِ الأصناف أولاً.'] });
+    if (await db.stock_movements.count({ where: { OR: [{ warehouse_id: row.id }, { from_warehouse_id: row.id }, { to_warehouse_id: row.id }] } })) throw new ValidationError({ error: ['لا يمكن حذف مخزن عليه حركات مخزنية سابقة. عطّله (غير نشط) بدلاً من حذفه.'] });
     const now = this.lookups.now();
     await db.warehouses.update({ where: { id: row.id }, data: { deleted_at: now, updated_at: now } });
     return this.web.redirect('/inventory/warehouses', { success: 'تم حذف المخزن بنجاح' });

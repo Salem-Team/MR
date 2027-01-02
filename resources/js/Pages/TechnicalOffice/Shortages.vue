@@ -16,12 +16,13 @@ const can = (a: string) => hasAnyPermission(['workflow.materials.manage', `workf
 const props = defineProps<{
   suppliers: Array<{ id: number; name: string }>
   canCost: boolean
-  shortages: Array<{ id: number; client_id: number; client: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
+  shortages: Array<{ id: number; client_id: number; client: string | null; project: string | null; name: string; unit: string; quantity: number; missing: number; order_number: string | null; order_status: string | null }>
   orders: Array<{ id: number; number: string; client_id: number; client: string | null; status: string; supplier: string | null; is_delayed: boolean; can_act: boolean; can_edit: boolean; materials_count: number; supplier_id: number | null; requested_at: string | null; received_at: string | null; notes: string | null; materials: Array<{ id: number; name: string; unit: string; qty: number }> }>
   tab: 'shortages' | 'orders'
   clients: Array<{ id: number; name: string }>
   stockItems: StockOption[]
-  warehouses: WarehouseOption[]
+  warehouses: Array<WarehouseOption & { project_id: number | null }>
+  projects: Array<{ id: number; name: string; client_id: number | null }>
 }>()
 
 const current = ref(props.tab)
@@ -89,13 +90,21 @@ const setStatus = (id: number, status: 'cancelled') =>
 // إضافة نقص: الحالة تُشتق من الكميات
 const shortDialog = ref(false)
 const errors = ref<Record<string, string>>({})
-const blank = () => ({ client_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '' })
+const blank = () => ({ client_id: null as number | null, project_id: null as number | null, name: '', warehouse_id: null as number | null, quantity: 1, unit: '' })
 const form = ref<Record<string, any>>(blank())
 const pickStock = (o: StockOption | null) => Object.assign(form.value, { name: o?.name ?? '', unit: o?.unit ?? '' })
 const fromStock = computed(() => form.value.name ? findStock(props.stockItems, form.value.name, form.value.unit, form.value.warehouse_id) : null)
 // عرض فقط: الخادم يحسب من المخزون، وغير الموجود = صفر
 const available = computed(() => Math.min(Number(form.value.quantity || 0), fromStock.value?.free ?? 0))
 const missing = computed(() => Math.max(0, Number(form.value.quantity || 0) - available.value))
+const clientProjects = computed(() => props.projects.filter(p => p.client_id === form.value.client_id))
+// المشروع: من المخزن المختار إن كان للعميل، وإلا مشروعه الوحيد
+watch(() => [form.value.client_id, form.value.warehouse_id], () => {
+  const mine = (id?: number | null) => clientProjects.value.some(p => p.id === id)
+  const linked = props.warehouses.find(w => w.id === form.value.warehouse_id)?.project_id
+  if (mine(linked)) form.value.project_id = linked
+  else if (!mine(form.value.project_id)) form.value.project_id = clientProjects.value.length === 1 ? clientProjects.value[0].id : null
+})
 const openShort = () => { form.value = blank(); errors.value = {}; shortDialog.value = true }
 const saveShort = () => once(done => router.post('/technical-office/shortages', form.value, { ...done, preserveScroll: true, onError: (e) => { errors.value = e }, onSuccess: () => { shortDialog.value = false } }))
 
@@ -183,16 +192,16 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
       <VDivider />
       <VTable v-mobile-cards>
         <thead>
-          <tr><th>العميل</th><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th><th>الحالة</th></tr>
+          <tr><th>العميل</th><th>المشروع</th><th>الخامة</th><th>الوحدة</th><th>المطلوب</th><th>الناقص</th><th>أمر التوريد</th><th>الحالة</th></tr>
         </thead>
         <tbody>
           <tr v-for="s in shortages" :key="s.id">
-            <td>{{ s.client }}</td><td>{{ s.name }}</td><td>{{ s.unit }}</td><td>{{ s.quantity }}</td>
+            <td>{{ s.client }}</td><td>{{ s.project || '—' }}</td><td>{{ s.name }}</td><td>{{ s.unit }}</td><td>{{ s.quantity }}</td>
             <td><VChip color="error" size="small">{{ s.missing }}</VChip></td>
             <td>{{ s.order_number || '—' }}</td>
             <td><VChip v-if="s.order_status" :color="STATUS[s.order_status]?.color" size="small">{{ STATUS[s.order_status]?.label }}</VChip><span v-else>بدون أمر</span></td>
           </tr>
-          <tr v-if="!shortages.length"><td colspan="7" class="text-center text-medium-emphasis pa-6">لا توجد نواقص</td></tr>
+          <tr v-if="!shortages.length"><td colspan="8" class="text-center text-medium-emphasis pa-6">لا توجد نواقص</td></tr>
         </tbody>
       </VTable>
     </VCard>
@@ -278,6 +287,7 @@ const saveEdit = () => once(done => router.put(`/technical-office/supply-orders/
       <VCard title="إضافة نقص">
         <VCardText class="d-flex flex-column gap-3">
           <VSelect v-model="form.client_id" label="العميل *" :items="clients" item-title="name" item-value="id" no-data-text="لا يوجد عملاء في مرحلة الخامات" :error-messages="errors.client_id" />
+          <VSelect v-model="form.project_id" label="المشروع" :items="clientProjects" item-title="name" item-value="id" no-data-text="لا توجد مشروعات لهذا العميل" clearable :error-messages="errors.project_id" />
           <MaterialPicker v-model:warehouse-id="form.warehouse_id" :options="stockItems" :warehouses="warehouses" :warehouse-error="errors.warehouse_id" :name="form.name" :unit="form.unit" :error="errors.name" @select="pickStock" />
           <VTextField v-model="form.unit" label="الوحدة *" :error-messages="errors.unit" />
           <div class="d-flex gap-3">

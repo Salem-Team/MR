@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import FormDialogShell from '@/components/FormDialogShell.vue'
 import FormSection from '@/components/FormSection.vue'
@@ -6,7 +7,7 @@ import FormSection from '@/components/FormSection.vue'
 const props = defineProps<{
   items: Array<{ id: number; name: string; category: string; quantity: number; warehouse_id: number | null; warehouse?: { name: string } | null }>
   projects: Array<{ id: number; name: string; client: string | null }>
-  warehouses: Array<{ id: number; name: string; code: string }>
+  warehouses: Array<{ id: number; name: string; code: string; project_id: number | null }>
   reasonLabels: Record<string, string>
   selectedItemId?: number
 }>()
@@ -21,6 +22,15 @@ const form = useForm({
   responsible: 'store',
   project_id: null as number | null,
 })
+
+// مشروع المخزن يملأ مشروع العميل ما لم يختر المستخدم غيره
+let filled: number | null = null
+watch(() => form.warehouse_id ?? props.items.find(i => i.id === form.item_id)?.warehouse_id, id => {
+  if (form.project_id && form.project_id !== filled)
+    return
+  const linked = props.warehouses.find(w => w.id === id)?.project_id
+  form.project_id = filled = props.projects.find(p => p.id === linked)?.id ?? null
+}, { immediate: true })
 
 const responsibleOptions = [{ title: 'المخزن (على الشركة)', value: 'store' }, { title: 'العميل (على مشروعه)', value: 'client' }]
 const projectOptions = (props.projects || []).map(p => ({ title: p.client ? `${p.name} — ${p.client}` : p.name, value: p.id }))

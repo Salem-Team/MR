@@ -58,7 +58,7 @@ export class StockService {
   }
   own = () => { const { tenantId } = currentUser(); return tenantId === null ? {} : { tenant_id: tenantId }; };
   /** Live warehouses in use, for the lists to choose from. Laravel keeps this list for five minutes; here it is always as it stands. */
-  activeWarehouses = () => context().db.warehouses.findMany({ where: { ...this.own(), deleted_at: null, is_active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } });
+  activeWarehouses = () => context().db.warehouses.findMany({ where: { ...this.own(), deleted_at: null, is_active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, code: true, project_id: true } });
 
   /** Projects the user manages or is on the team of, as a condition on `projects`. */
   ownProjects(): Sql {

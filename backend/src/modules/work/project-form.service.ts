@@ -159,7 +159,9 @@ export class ProjectForms {
       const center = await tx.cost_centers.findFirst({ where, select: { id: true } });
       const held = [
         ['عقود', await tx.contracts.count({ where })], ['مستخلصات', await tx.progress_claims.count({ where })], ['فواتير', await tx.invoices.count({ where })], ['مصروفات', await tx.expenses.count({ where })],
-        ['صرف خامات', await tx.stock_movements.count({ where: { project_id: project.id } })], ['قيود يومية', center ? await tx.journal_entry_lines.count({ where: { cost_center_id: center.id } }) : 0],
+        ['صرف خامات', await tx.stock_movements.count({ where: { project_id: project.id } })], ['مخازن مرتبطة', await tx.warehouses.count({ where })],
+        ['طلبات توريد', await tx.supply_orders.count({ where: { project_id: project.id } })], ['سجلات توالف', await tx.damage_records.count({ where: { project_id: project.id } })], ['خامات ونواقص', await tx.client_materials.count({ where: { project_id: project.id } })],
+        ['فواتير موردين', await tx.supplier_invoices.count({ where })], ['دفعات موردين', await tx.supplier_payments.count({ where: { project_id: project.id } })], ['قيود يومية', center ? await tx.journal_entry_lines.count({ where: { cost_center_id: center.id } }) : 0],
       ].filter(([, count]) => count).map(([name]) => name);
       if (held.length) throw new ValidationError({ error: [`لا يمكن حذف المشروع «${project.name}» لأن له ${held.join('، ')}. غيّر حالته إلى «ملغي» بدلاً من حذفه.`] });
       if (project.client_id) await this.records.log(work, project.client_id, { action: 'project_deleted', description: `تم حذف مشروع: ${project.name}`, old: project.name, subject: ['Project', project.id] });

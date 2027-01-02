@@ -43,7 +43,7 @@ export class TechnicalOfficeController {
     private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly records: ClientRecords, private readonly lookups: Lookups, private readonly completion: JourneyCompletion, private readonly sheets: StockSheets, private readonly file: Imports,
   ) {}
 
-  private warehouses = () => context().db.warehouses.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { id: 'asc' }, select: { id: true, name: true } });
+  private warehouses = () => context().db.warehouses.findMany({ where: { ...this.stock.own(), is_active: true, deleted_at: null }, orderBy: { id: 'asc' }, select: { id: true, name: true, project_id: true } });
   private rows = async (where: Prisma.Sql, order: Prisma.Sql) => context().db.$queryRaw<Row[]>`select clients.id, clients.name, clients.phone, clients.unit_type, clients.unit_area, a.assigned_at, a.stage,
       (select u.name from users u where u.id = a.user_id and u.deleted_at is null and ${this.scope.own('u')}) as person, (select count(*) from client_materials m where m.client_id = clients.id and ${this.scope.own('m')}) as materials,
       (select count(*) from client_materials m where m.client_id = clients.id and m.availability <> 'available' and ${this.scope.own('m')}) as short
@@ -105,14 +105,14 @@ export class TechnicalOfficeController {
     return this.web.page('TechnicalOffice/Shortages', {
       shortages: async () => {
         const rows = await db.client_materials.findMany({ where: { ...this.stock.own(), availability: { not: 'available' } }, orderBy: { id: 'desc' }, take: 500, include: { supply_orders: { select: { number: true, status: true } } } });
-        const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
+        const [client, project] = await Promise.all([this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('projects', rows.map((row) => row.project_id))]);
         return rows.map((m) => ({
-          id: m.id, client_id: m.client_id, client: client(m.client_id)?.name ?? null, name: m.name, unit: m.unit, quantity: Number(m.quantity), missing: float(m.quantity.minus(m.available_qty)), order_number: m.supply_orders?.number ?? null, order_status: m.supply_orders?.status ?? null,
+          id: m.id, client_id: m.client_id, client: client(m.client_id)?.name ?? null, project_id: m.project_id, project: project(m.project_id)?.name ?? null, name: m.name, unit: m.unit, quantity: Number(m.quantity), missing: float(m.quantity.minus(m.available_qty)), order_number: m.supply_orders?.number ?? null, order_status: m.supply_orders?.status ?? null,
         }));
       },
       orders: () => this.shortageOrders(), suppliers: () => this.lookups.list('suppliers'), canCost: !currentUser().isMoneyBlind,
       clients: async () => (await this.studies.openClients()).slice(0, 200), stockItems: () => this.stock.options(),
-      warehouses: () => this.warehouses(), tab: web().req.query.tab === 'orders' ? 'orders' : 'shortages',
+      warehouses: () => this.warehouses(), projects: () => this.stock.projects(), tab: web().req.query.tab === 'orders' ? 'orders' : 'shortages',
     });
   }
   /** Clients whose materials were approved, for those allowed to change them after that. */
@@ -155,8 +155,8 @@ export class TechnicalOfficeController {
   @Get('technical-office/shortages/export') @RequireAnyPermission(...TAKE)
   async exportShortages(@Res() _res: Response) {
     const rows = await context().db.client_materials.findMany({ where: { ...this.stock.own(), ...(await this.studies.own()), ...SHORT }, orderBy: { id: 'desc' }, include: { supply_orders: { select: { number: true, status: true } } } });
-    const client = await this.lookups.named('clients', rows.map((row) => row.client_id));
-    return this.sheets.export('shortages', 'النواقص', ['العميل', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح', 'الناقص', 'أمر التوريد', 'الحالة'], rows.map((m) => [client(m.client_id)?.name, m.name, m.unit, m.quantity, m.available_qty, this.missing(m), m.supply_orders?.number ?? '—', ORDER_STATES[m.supply_orders?.status ?? ''] ?? 'بدون أمر']));
+    const [client, project] = await Promise.all([this.lookups.named('clients', rows.map((row) => row.client_id)), this.lookups.named('projects', rows.map((row) => row.project_id))]);
+    return this.sheets.export('shortages', 'النواقص', ['العميل', 'المشروع', 'الخامة', 'الوحدة', 'المطلوب', 'المتاح', 'الناقص', 'أمر التوريد', 'الحالة'], rows.map((m) => [client(m.client_id)?.name, project(m.project_id)?.name ?? '—', m.name, m.unit, m.quantity, m.available_qty, this.missing(m), m.supply_orders?.number ?? '—', ORDER_STATES[m.supply_orders?.status ?? ''] ?? 'بدون أمر']));
   }
   @Get('technical-office/shortages/template') @RequireAnyPermission(...BRING)
   shortagesTemplate(@Res() _res: Response) { return this.sheets.export('shortages-template', 'نواقص', ['العميل', 'الخامة', 'الوحدة', 'المطلوب'], [['اسم العميل', 'جبس', 'م2', 100]]); }
@@ -250,9 +250,10 @@ export class TechnicalOfficeController {
       db.client_activities.findMany({ where: { client_id: client.id, OR: [{ action: { in: EVENTS } }, { action: 'stage_note', new_value: { in: held } }], ...(user.isMoneyBlind && { AND: ['offer', 'boq_pricing'].map((stage) => ({ description: { not: { contains: `«${STAGE_LABELS[stage]}»` } } })) }) }, orderBy: { id: 'desc' }, take: 50 }),
     ]);
     const warehouse = await this.lookups.named('warehouses', materials.map((m) => m.warehouse_id));
+    const project = await this.lookups.named('projects', materials.map((m) => m.project_id));
     const rows = materials.map((m) => ({
       id: m.id, name: m.name, spec: m.spec, quantity: Number(m.quantity), unit: m.unit, availability: m.availability, available_qty: Number(m.available_qty), missing: Math.max(0, float(m.quantity.minus(m.available_qty))), supply_order_id: m.supply_order_id, note: m.note, reserved_qty: m.reserved_qty,
-      warehouse_id: m.warehouse_id, warehouse: warehouse(m.warehouse_id)?.name ?? null,
+      warehouse_id: m.warehouse_id, warehouse: warehouse(m.warehouse_id)?.name ?? null, project_id: m.project_id, project: project(m.project_id)?.name ?? null,
     }));
     const count = (availability: string) => rows.filter((row) => row.availability === availability).length;
     // Once the client approved a 2D drawing, that one only.

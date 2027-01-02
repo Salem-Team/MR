@@ -10,6 +10,7 @@ import { all, ClientScope } from '../clients/client-scope';
 import { Journey, JourneyService } from '../clients/journey.service';
 import { ClientRecords, Tx, Work } from '../clients/records.service';
 import { metaOf } from '../clients/stages';
+import { Lookups } from '../inventory/lookups';
 import { StockService } from '../inventory/stock.service';
 import { assertWhole, SupplyOrders } from '../inventory/supply-orders.service';
 
@@ -20,7 +21,7 @@ export const SHORT = { availability: { not: 'available' } };
 /** Studies of clients' materials: who may change them, what the stock covers, and the orders for the rest. */
 @Injectable()
 export class Studies {
-  constructor(private readonly scope: ClientScope, private readonly journeys: JourneyService, private readonly records: ClientRecords, private readonly stock: StockService, private readonly supply: SupplyOrders) {}
+  constructor(private readonly scope: ClientScope, private readonly journeys: JourneyService, private readonly records: ClientRecords, private readonly stock: StockService, private readonly supply: SupplyOrders, private readonly lookups: Lookups) {}
 
   openStage = () => all(this.scope.own('a'), sql`a.stage = 'materials'`, sql`a.completed_at is null`);
   /** Clients at the materials stage whom the user may work on, the latest to arrive first. */
@@ -59,15 +60,18 @@ export class Studies {
   }
 
   /** Reads a material from the form. The stock alone says how much of it is available; without a warehouse, all of them count. */
-  private async read(work: Work, journey: Journey, delivered = 0) {
+  private async read(work: Work, journey: Journey, delivered = 0, linked: bigint | null = null) {
     const active = exists('warehouses', { ...this.stock.own(), is_active: true, deleted_at: null });
-    const body = await plainForm({ name: required(string(255)), spec: nullable(string(255)), quantity: required(every(amount(-Infinity, Infinity), positive)), unit: required(string(30)), note: nullable(string(1000)), warehouse_id: nullable(integer, active) });
+    const body = await plainForm({ name: required(string(255)), spec: nullable(string(255)), quantity: required(every(amount(-Infinity, Infinity), positive)), unit: required(string(30)), note: nullable(string(1000)), warehouse_id: nullable(integer, active), project_id: nullable(integer) });
     const [name, unit, quantity] = [String(body.name), String(body.unit), Number(body.quantity)];
     const warehouse = idOf(body.warehouse_id);
+    const project = idOf(body.project_id) || null;
+    // A link that stays as it is was checked when it was made.
+    if ('project_id' in body && project !== linked) await this.lookups.projectOfClient(journey.client.id, project);
     const measured = await this.supply.measure(work.tx, { name, unit, quantity, warehouse }, delivered);
     if (this.isApproved(journey)) await this.records.log(work, journey.client.id, { action: 'workflow_updated', description: `تعديل بعد اعتماد الدراسة: ${name} — ${String(body.quantity)} ${unit}` });
     const said: { spec?: string | null; note?: string | null } = Object.fromEntries(['spec', 'note'].filter((key) => key in body).map((key) => [key, body[key]]));
-    return { ...said, name, unit, quantity, ...('warehouse_id' in body && { warehouse_id: warehouse }), ...measured };
+    return { ...said, name, unit, quantity, ...('warehouse_id' in body && { warehouse_id: warehouse }), ...('project_id' in body && { project_id: project }), ...measured };
   }
   async add(work: Work, journey: Journey) {
     const columns = await this.read(work, journey);
@@ -84,7 +88,7 @@ export class Studies {
   /** Its own reservation goes first, so that it is not taken off what is available to it. */
   async change(work: Work, journey: Journey, old: client_materials) {
     await this.stock.releaseMaterial(work.tx, old);
-    const columns = await this.read(work, journey, old.delivered_qty);
+    const columns = await this.read(work, journey, old.delivered_qty, old.project_id);
     await this.stock.saveMaterial(work.tx, old, { ...columns, ...(columns.availability === 'available' && { supply_order_id: null }) });
   }
   private async same(work: Work, journey: Journey) {
@@ -108,7 +112,10 @@ export class Studies {
     if (!old) return this.add(work, journey);
     await this.stock.releaseMaterial(work.tx, old);
     if (old.supply_order_id) throw wrong('name', 'الخامة عليها أمر توريد بالفعل ولا يمكن تعديل كمياتها');
-    await this.stock.saveMaterial(work.tx, old, await this.read(work, journey, old.delivered_qty));
+    const columns = await this.read(work, journey, old.delivered_qty, old.project_id);
+    // Naming no project here keeps the one it has.
+    if (!columns.project_id) delete columns.project_id;
+    await this.stock.saveMaterial(work.tx, old, columns);
   }
 
   /** One order for what is missing and not ordered yet: the chosen materials, or all of them. */
@@ -123,7 +130,9 @@ export class Studies {
     if (!short.length) throw wrong('materials', 'لا توجد خامات ناقصة بدون أمر توريد');
     for (const m of short) assertWhole(m.name, Number(m.quantity.minus(m.available_qty)), 'materials');
     const now = this.records.now();
-    const order = await tx.supply_orders.create({ data: { tenant_id: client.tenant_id, client_id: client.id, status: 'requested', number: await this.nextNumber(tx, client.tenant_id), requested_by: currentUser().id, requested_at: now, created_at: now, updated_at: now } });
+    // The order takes the project only when every material on it names the same one.
+    const project = new Set(short.map((m) => m.project_id)).size === 1 ? short[0]!.project_id : null;
+    const order = await tx.supply_orders.create({ data: { tenant_id: client.tenant_id, client_id: client.id, project_id: project, status: 'requested', number: await this.nextNumber(tx, client.tenant_id), requested_by: currentUser().id, requested_at: now, created_at: now, updated_at: now } });
     await tx.$executeRaw`update client_materials set supply_order_id = ${order.id}, ordered_qty = quantity - available_qty, updated_at = ${now.toISOString().slice(0, 19)}::timestamp where id in (${Prisma.join(short.map((m) => m.id))})`;
     await this.records.log(work, client.id, { action: 'supply_order_created', description: `طلب أمر توريد ${order.number} لعدد ${short.length} خامة` });
     for (const id of await this.accountants(tx, client.tenant_id)) this.records.tell(work, id, 'أمر توريد جديد', `أمر التوريد ${order.number} للعميل ${client.name}`, '/technical-office/shortages?tab=orders');
