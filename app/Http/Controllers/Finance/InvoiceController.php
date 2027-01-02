@@ -323,7 +323,7 @@ class InvoiceController extends Controller
                 'created_at_formatted' => $invoice->created_at?->format('d/m/Y') ?? null,
                 'creator_name' => $invoice->creator?->name,
                 'is_overdue' => $isOverdue,
-                'overdue_days' => $isOverdue ? (int) $invoice->due_date->startOfDay()->diffInDays(now()->startOfDay()) : 0,
+                'overdue_days' => $isOverdue ? (int) round($invoice->due_date->startOfDay()->diffInDays(now()->startOfDay())) : 0,
                 'attachments' => $attachments,
             ],
             'can' => $can,

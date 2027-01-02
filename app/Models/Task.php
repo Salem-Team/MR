@@ -247,7 +247,8 @@ class Task extends Model
             return 0;
         }
 
-        return (int) $this->due_date->copy()->startOfDay()->diffInDays(now()->startOfDay());
+        // round: يوم بداية التوقيت الصيفي 23 ساعة، فالقص كان يُنقص يوماً
+        return (int) round($this->due_date->copy()->startOfDay()->diffInDays(now()->startOfDay()));
     }
 
     public function scopeByStatus($query, $status)

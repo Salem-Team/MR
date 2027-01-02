@@ -13,6 +13,11 @@ import { idOf } from '../clients/checks';
 import { contactOf, HrService } from './hr.service';
 
 const OPENED = ['hr.employees.edit'];
+/** In Laravel's words for a field called "date". A day written in another order is read too, as Laravel says both faults of it; what is no day at all has only the wrong form. */
+const notPast = (today: Date): Check => (value, label) => {
+  const day = parseDay(value) ?? parseDay(text(value).replace(/^(\d{1,2})-(\d{1,2})-(\d{4})$/, '$3-$2-$1'));
+  return day && day < today ? `قيمة ${label} ليست تاريخًا صحيحًا.` : null;
+};
 const inRange = (min: number, max: number): Check => (value, label) => (Number(text(value)) >= min && Number(text(value)) <= max ? null : `يجب أن تكون قيمة ${label} بين ${min} و ${max}.`);
 
 /** Laravel's HR_EMPLOYEES_ROSTER_ROLES. */
@@ -77,8 +82,7 @@ export class WorkSitesController {
     const known: Check = async (value) => ((await context().db.users.count({ where: { ...this.sites.staff(), id: idOf(value)! } })) ? null : 'الموظف غير موجود');
     const body = await validForm({
       user_id: required(integer, known), work_site_id: required(integer, exists('work_sites', { ...this.hr.company(), deleted_at: null })),
-      // A day that passed gets Laravel's words for a field called "date".
-      date: required((value, label) => { const day = /^\d{4}-\d\d-\d\d$/.test(text(value)) && parseDay(value); return !day ? `صيغة ${label} غير صحيحة.` : day < this.hr.today() ? `قيمة ${label} ليست تاريخًا صحيحًا.` : null; }),
+      date: required(every((value, label) => (/^\d{4}-\d\d-\d\d$/.test(text(value)) && parseDay(value) ? null : `صيغة ${label} غير صحيحة.`), notPast(this.hr.today()))),
     });
     const [user, day, now] = [idOf(body.user_id)!, parseDay(body.date)!, this.hr.now()];
     const data = { work_site_id: idOf(body.work_site_id)!, ...this.hr.company(), updated_at: now };

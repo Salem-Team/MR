@@ -214,6 +214,23 @@ class ContractingAndTreasuryTest extends TestCase
     }
 
     #[Test]
+    public function days_late_count_the_short_day_when_summer_time_starts(): void
+    {
+        $zone = date_default_timezone_get();
+        date_default_timezone_set('Africa/Cairo');
+        try {
+            $this->travelTo('2026-04-20 10:00:00');
+            $this->post(route('finance.supplier-invoices.store'), ['supplier_id' => $this->contractor->id, 'invoice_number' => 'DST', 'invoice_date' => '2026-04-20', 'due_date' => '2026-04-24',
+                'account_id' => $this->id('5200'), 'subtotal' => 100, 'tax_amount' => 0])->assertSessionHasNoErrors();
+            $this->travelTo('2026-04-26 10:00:00');
+            $this->assertSame(2, app(InventoryPostingService::class)->payableAging(now())['invoices'][0]['days_past_due']);
+            $this->assertSame(2, (new \App\Models\Task(['due_date' => '2026-04-24', 'status' => 'todo']))->overdue_days);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
+    #[Test]
     public function a_supplier_invoice_is_due_on_its_date_and_can_be_edited_and_deleted(): void
     {
         $data = ['supplier_id' => $this->contractor->id, 'invoice_number' => 'A1', 'invoice_date' => now()->subDays(40)->max(now()->startOfYear())->toDateString(), 'due_date' => now()->addDays(10)->toDateString(),

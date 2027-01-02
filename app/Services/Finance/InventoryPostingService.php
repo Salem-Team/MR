@@ -355,7 +355,8 @@ class InventoryPostingService extends AutoPostingService
                     continue;
                 }
                 $due = Carbon::parse($dueDates[$line->reference_type][$line->reference_id] ?? $line->entry_date);
-                $age = (int) $due->copy()->startOfDay()->diffInDays($date->copy()->startOfDay());
+                // round: يوم بداية التوقيت الصيفي 23 ساعة، فالقص كان يُنقص يوماً
+                $age = (int) round($due->copy()->startOfDay()->diffInDays($date->copy()->startOfDay()));
                 $bucket = $age > 90 ? 'over_90' : ($age > 60 ? '61_90' : ($age > 30 ? '31_60' : 'current'));
                 $rows[] = [
                     'invoice_number' => $line->entry_number, 'vendor_name' => $names[$supplierId] ?? 'بدون مورد',

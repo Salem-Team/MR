@@ -257,7 +257,7 @@ final class DashboardBoardsService
                 ->map(fn ($t) => [
                     'id' => $t->id, 'name' => $t->name, 'project' => $t->project?->name, 'assignee' => $t->assignedUser?->name,
                     'due_date' => $t->due_date->toDateString(),
-                    'overdue_days' => max(0, (int) $t->due_date->copy()->startOfDay()->diffInDays($day->copy()->startOfDay())),
+                    'overdue_days' => max(0, (int) round($t->due_date->copy()->startOfDay()->diffInDays($day->copy()->startOfDay()))),
                     'status' => null,
                 ])->all(),
         ];
