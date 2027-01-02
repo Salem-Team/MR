@@ -4,6 +4,9 @@ import { computed, ref } from 'vue'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import { paymentMethodLabel } from '@/constants/paymentMethods'
 import { useDialog } from '@/composables/useDialog'
+import { useCan } from '@/composables/useCan'
+
+const { can: allowed } = useCan()
 
 const props = defineProps<{
   vouchers: { data: any[]; current_page: number; last_page: number; total: number }
@@ -78,7 +81,27 @@ async function removeAttachment(id: number) {
     <AppPageHeader
       title="سندات القبض والصرف"
       icon="tabler-receipt"
-    />
+    >
+      <!-- السند يصدر تلقائياً من الحركة المالية، فالأزرار تفتح شاشة تسجيلها -->
+      <template #actions>
+        <VBtn
+          v-if="allowed('finance.payments.create')"
+          class="bg-white"
+          prepend-icon="tabler-plus"
+          @click="router.visit('/finance/payments/create')"
+        >
+          سند قبض (دفعة عميل)
+        </VBtn>
+        <VBtn
+          v-if="allowed('finance.expenses.create')"
+          class="bg-white"
+          prepend-icon="tabler-plus"
+          @click="router.visit('/finance/expenses/create')"
+        >
+          سند صرف (مصروف)
+        </VBtn>
+      </template>
+    </AppPageHeader>
 
     <DsTableCard title="قائمة السندات">
       <template #tools>
