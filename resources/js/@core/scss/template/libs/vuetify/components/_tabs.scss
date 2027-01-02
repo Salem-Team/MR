@@ -13,10 +13,19 @@
   }
 
   &.v-tabs--horizontal:not(.v-tabs-pill) {
+    // الشريط بارتفاع الزر (44px)، وإلا يُقص خط التبويب المختار
+    --v-tabs-height: 44px !important;
+
     border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 
     .v-tab__slider {
+      background: rgb(var(--v-theme-info));
       block-size: 3px;
+    }
+
+    // أهداف اللمس تحت 1024px
+    @media (max-width: 1023px) {
+      --v-tabs-height: 48px !important;
     }
   }
 
