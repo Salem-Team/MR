@@ -6,6 +6,7 @@ import { covers, dayFigures, distance } from '../src/modules/hr/attendance.servi
 import { amount, dayBefore, filled, nullable, parseDay, required, string, wrongFields } from '../src/common/fields';
 import { float, round, short, truthy } from '../src/common/numbers';
 import { isScreen } from '../src/legacy/gateway';
+import { keepBlocked } from '../src/modules/hr/employee-form';
 import { customPayroll, monthIndex, monthlyDeduction } from '../src/modules/hr/payroll.service';
 import { performanceScore } from '../src/modules/hr/performance';
 import { salaryTotals, schedule } from '../src/modules/hr/statement.controller';
@@ -23,6 +24,13 @@ test('money rounds as in PHP', () => {
   assert.deepEqual(['12.5x', null, true, 'x', '0.00'].map(float), [12.5, 0, 1, 0, 0]);
   assert.deepEqual(['0', '0.00', '', [], 'false'].map(truthy), [false, true, false, false, true]);
   assert.deepEqual([1234.5, 10, 0.25, 100].map(short), ['1,234.5', '10', '0.25', '100']);
+});
+
+test('saving an employee keeps what was blocked for them', () => {
+  assert.deepEqual(keepBlocked(['a', '!b'], ['a']), ['a', '!b']);
+  assert.deepEqual(keepBlocked(['a', '!b'], ['a', 'b']), ['a', 'b'], 'picked anew: the block is lifted');
+  assert.deepEqual(keepBlocked(['b', '!b'], ['b']), ['b', '!b'], 'shown as given all along: still blocked');
+  assert.deepEqual(keepBlocked(null, ['a']), ['a']);
 });
 
 test('advance instalments', () => {

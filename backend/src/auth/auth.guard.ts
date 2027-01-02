@@ -2,13 +2,16 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import { context, web } from '../common/context';
+import { ActivityService } from '../common/activity.service';
+import { context, runInContext, web } from '../common/context';
 import { wallClockNow } from '../common/dates';
 import { ApiError, NOT_FOUND_MESSAGE } from '../common/errors';
+import { shown } from '../common/log';
 import { ENV, Env } from '../config/env';
 import { PUBLIC } from '../health/health.controller';
 import { modulePathClosed } from '../tenancy/tenancy';
 import type { CurrentUser } from './current-user';
+import { changeAsked } from '../web/changes';
 import { Denied, NotFound, NotSignedIn, RedirectTo, Refused, TooManyRequests } from '../web/web-errors';
 import { Access, NO_CSRF, SCREEN, WebService } from '../web/web.service';
 import { RateLimiter } from './rate-limiter';
@@ -47,7 +50,7 @@ export const HR_SETTINGS = ['settings.system.view', 'settings.system.edit', 'hr.
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector, private readonly limiter: RateLimiter, private readonly users: UsersService,
-    private readonly web: WebService, private readonly signIn: SignInService, @Inject(ENV) private readonly env: Env,
+    private readonly web: WebService, private readonly signIn: SignInService, private readonly activity: ActivityService, @Inject(ENV) private readonly env: Env,
   ) {}
 
   async canActivate(execution: ExecutionContext): Promise<boolean> {
@@ -83,6 +86,7 @@ export class AuthGuard implements CanActivate {
     const { req, account, remembered, ip } = web();
     if (!access) throw new Error(`${req.method} ${req.path} is not marked with Screen()`);
 
+    if (account) this.logChange();
     if (!['GET', 'HEAD'].includes(req.method) && !this.reflector.get<boolean>(NO_CSRF, execution.getHandler())) this.web.checkCsrf();
     if (context().panel || access.startsWith('panel')) return this.panel(access);
     if (account && remembered) await this.signIn.enter(account);
@@ -110,6 +114,21 @@ export class AuthGuard implements CanActivate {
     // Laravel answers these two rules differently: the second sends a form back with a message.
     if (needs?.length && !(account && meets(account.user, needs))) throw needs.some((group) => group.length > 1) ? new Refused() : new Denied();
     return true;
+  }
+  /** The system log lists every change asked for through the website, refused ones too, once it is answered. */
+  private logChange() {
+    const { req, res } = web();
+    const asked = changeAsked(req.method, req.path, (req.route as { path: string }).path);
+    if (!asked) return;
+    const store = context();
+    res.once('close', () => {
+      const status = res.writableFinished ? res.statusCode : 499;
+      // A failure is in the log of errors.
+      if (status >= 500) return;
+      void runInContext(store, () => this.activity.audit({
+        type: 'web_request', id: 0, action: `http_${req.method.toLowerCase()}`, after: { http_method: req.method, path: shown(req.path), route: asked.route, status }, description: asked.description,
+      }));
+    });
   }
   /** The operator's panel. Its addresses open nowhere else, and nothing of a company opens there. */
   private async panel(access: Access): Promise<boolean> {

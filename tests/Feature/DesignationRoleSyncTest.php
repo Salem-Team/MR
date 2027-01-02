@@ -143,6 +143,17 @@ class DesignationRoleSyncTest extends TestCase
         $this->assertSame($title->id, $user->fresh()->designation_id);
     }
 
+    public function test_saving_an_employee_keeps_what_was_blocked_for_them(): void
+    {
+        $user = User::factory()->create(['email' => 'hire@example.test', 'role' => 'employee', 'permissions' => ['hr.employees.view', '!hr.employees.edit']]);
+        $save = fn (array $chosen) => $this->actingAs($this->actor('admin'))->put(route('hr.employees.update', $user), $this->payload(['permissions' => $chosen]))->assertSessionHasNoErrors();
+
+        $save(['hr.employees.view']);
+        $this->assertSame(['hr.employees.view', '!hr.employees.edit'], $user->fresh()->permissions);
+        $save(['hr.employees.view', 'hr.employees.edit']);
+        $this->assertSame(['hr.employees.view', 'hr.employees.edit'], $user->fresh()->permissions);
+    }
+
     public function test_command_links_existing_data_without_detaching(): void
     {
         $title = Designation::withoutEvents(fn () => Designation::create(['name' => 'Legacy', 'level' => 'junior']));

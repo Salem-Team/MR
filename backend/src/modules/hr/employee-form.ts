@@ -27,6 +27,12 @@ const AS: Record<string, (value: unknown) => unknown> = {
 /** Fields that are not columns of the employee's row, or need work of their own. */
 const APART = ['password', 'permissions', 'shift_id', 'shift_effective_from', 'extra_work_site_ids', 'payroll_mode', 'payroll_custom_json'];
 
+/** The form never shows what is blocked (`!slug`), so a save keeps it. Only newly picking a permission lifts its block. */
+export function keepBlocked(before: unknown, chosen: string[]): string[] {
+  const had = (Array.isArray(before) ? before : []).filter((slug): slug is string => typeof slug === 'string');
+  return [...chosen, ...had.filter((slug) => slug.startsWith('!') && (had.includes(slug.slice(1)) || !chosen.includes(slug.slice(1))))];
+}
+
 export interface EmployeeForm {
   columns: Prisma.usersUncheckedUpdateInput & { name: string; email: string; role: string; status: string };
   /** undefined when the form did not send them: they stay as they are. */

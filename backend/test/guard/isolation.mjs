@@ -94,6 +94,8 @@ test('no list or report of ours mentions their rows', async () => {
   // Their texts carry a mark that ours cannot have.
   const texts = copied.flatMap((table) => columns[table].filter((c) => /^(name|title|first_name|description|number|invoice_number|code|subject|notes)$/.test(c.name) && /char|text/.test(c.type)).map((c) => [table, c]));
   sql(`set session_replication_role = replica; ${texts.map(([table, c]) => `update ${table} set "${c.name}" = left('ZQX~' || coalesce("${c.name}", ''), ${c.size ?? 200}) where id = ${THEIRS};`).join('\n')}`);
+  // Our log holds the addresses we asked for above, their number in them. Only ours go: a row of theirs must still be found.
+  sql(`delete from audit_logs where model_type = 'web_request' and user_id = ${OURS + 10}`);
   us = await Browser.signIn(`guard${OURS + 10}@parity.test`);
   const lists = all.filter((r) => r.method === 'GET' && !r.path.includes(':') && !/^\/(ok|ping|health)/.test(r.path)); const wrong = []; let read = 0; const closed = [];
   await each(lists, 6, async (r) => { const { status, text } = await us.send('GET', r.path); if (status === 200) read++; else closed.push(`${status} ${r.path}`); const at = text.indexOf('ZQX~'); if (at >= 0 || text.includes(String(THEIRS))) wrong.push(`${r.path}: ${text.slice(Math.max(0, at - 80), at + 60)}`); });

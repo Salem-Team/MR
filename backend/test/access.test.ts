@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { changeAsked } from '../src/web/changes';
 import { Prisma } from '@prisma/client';
 import { shown } from '../src/common/log';
 import { round, sum } from '../src/common/numbers';
@@ -57,4 +58,14 @@ test('the log never holds what lets someone in', () => {
   assert.equal(shown('/reset-password/abc'), '/reset-password/***');
   assert.equal(shown('/exports/download/abc'), '/exports/download/***');
   assert.equal(shown('/finance/invoices/5'), '/finance/invoices/5');
+});
+
+test('the system log names every change asked for, but those with rows of their own', () => {
+  const route = (method: string, path: string, pattern = path) => changeAsked(method, path, pattern)?.route;
+  assert.equal(route('PUT', '/hr/employees/5', '/hr/employees/:id'), 'hr.employees.update');
+  assert.equal(route('POST', '/finance/invoices'), 'finance.invoices.store');
+  assert.equal(changeAsked('DELETE', '/hr/work-sites/daily/5', '/hr/work-sites/daily/:id')?.description, 'طلب ويب: DELETE /hr/work-sites/daily/5');
+  for (const [method, path] of [['GET', '/hr/employees'], ['POST', '/login'], ['POST', '/logout'], ['POST', '/roles'], ['POST', '/finance/journal-entries'], ['POST', '/broadcasting/auth']] as const) assert.equal(changeAsked(method, path, path), null, path);
+  assert.equal(changeAsked('PUT', '/user-access/5', '/user-access/:id'), null);
+  assert.equal(changeAsked('DELETE', '/finance/chart-of-accounts/5', '/finance/chart-of-accounts/:id'), null);
 });

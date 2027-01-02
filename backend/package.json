@@ -18,6 +18,7 @@
     "guard:alone": "node --test test/guard/alone.mjs",
     "guard:races": "node --test test/guard/races.mjs",
     "guard:speed": "node --test test/guard/speed.mjs",
+    "guard:load": "node --test test/guard/load.mjs",
     "test:parity": "node --test test/parity/branches.mjs test/parity/companies.mjs",
     "test:parity:web": "node --test test/parity/web.mjs",
     "test:parity:panel": "node --test test/parity/panel.mjs",

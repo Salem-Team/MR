@@ -48,6 +48,18 @@ export class ActivityService {
     });
   }
 
+  /** What decides what someone may do. */
+  async access(userId: bigint) {
+    const { db } = context();
+    const [user, roles] = await Promise.all([db.users.findUniqueOrThrow({ where: { id: userId }, select: { role: true, status: true, permissions: true } }), db.user_role.findMany({ where: { user_id: userId }, select: { role_id: true }, orderBy: { role_id: 'asc' } })]);
+    return { ...user, role_ids: roles.map((r) => Number(r.role_id)) };
+  }
+  /** A row for a changed role, state or permission of someone's own, with what it was. None when nothing changed. */
+  async accessChanged(user: { id: bigint; name: string }, before: Awaited<ReturnType<ActivityService['access']>>) {
+    const after = await this.access(user.id);
+    if (JSON.stringify(before) !== JSON.stringify(after)) await this.audit({ type: 'user', id: user.id, action: 'access_updated', before, after, description: `تغيير دور أو حالة أو صلاحيات المستخدم «${user.name}»` });
+  }
+
   security(type: 'login' | 'logout' | 'login_failed' | 'password_changed' | 'password_reset', userId: bigint | null, sessionId: string | null, meta: Json = null) {
     const { ip, agent } = web();
     const now = wallClockNow(this.env.timezone);

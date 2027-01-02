@@ -3,6 +3,7 @@ import type { Prisma, users as Employee } from '@prisma/client';
 import type { Response } from 'express';
 import { RequirePermission } from '../../auth/auth.guard';
 import { UsersService } from '../../auth/users.service';
+import { ActivityService } from '../../common/activity.service';
 import { context, currentUser, web } from '../../common/context';
 import { dayText } from '../../common/dates';
 import { NotificationsService } from '../../common/notifications.service';
@@ -17,7 +18,7 @@ import { countTitle, isJobRole, syncRoles, titleChanged, titleRole } from '../ro
 import { brief, RolesService, Tx } from '../roles/roles.service';
 import { DOCUMENT_TYPES } from './employee-documents.controller';
 import { contactOf } from './hr.service';
-import { EmployeeForm, EmployeeFormReader } from './employee-form';
+import { EmployeeForm, EmployeeFormReader, keepBlocked } from './employee-form';
 import { optionNames } from '../crm/people';
 import { clock, EmployeesService, timeText } from './employees.service';
 import { PayrollService } from './payroll.service';
@@ -43,7 +44,7 @@ const fileSize = (bytes: number) => {
 export class EmployeesController {
   constructor(
     private readonly web: WebService, private readonly prisma: TenantPrisma, private readonly users: UsersService, private readonly roles: RolesService,
-    private readonly employees: EmployeesService, private readonly payroll: PayrollService, private readonly form: EmployeeFormReader, private readonly notifications: NotificationsService,
+    private readonly employees: EmployeesService, private readonly payroll: PayrollService, private readonly form: EmployeeFormReader, private readonly notifications: NotificationsService, private readonly activity: ActivityService,
   ) {}
 
   @Get()
@@ -344,6 +345,7 @@ export class EmployeesController {
     const actor = currentUser();
     const now = this.roles.now();
     const { columns } = form;
+    const access = await this.activity.access(employee.id);
     const title = columns.designation_id === undefined ? employee.designation_id : (columns.designation_id as bigint | null);
     await context().db.$transaction(async (tx) => {
       await tx.users.update({ where: { id: employee.id }, data: { ...columns, updated_at: now } });
@@ -354,10 +356,11 @@ export class EmployeesController {
       }
       await this.saveSites(tx, employee.id, form);
       await this.saveRole(tx, employee.id, role, title !== employee.designation_id);
-      if (form.permissions) await tx.users.update({ where: { id: employee.id }, data: { permissions: form.permissions } });
+      if (form.permissions) await tx.users.update({ where: { id: employee.id }, data: { permissions: keepBlocked(employee.permissions, form.permissions) } });
       await this.saveShift(tx, employee.id, form);
     });
     await this.employees.changed(employee.id, employee.email, columns.email);
+    await this.activity.accessChanged(employee, access);
 
     const saved = await context().db.users.findUniqueOrThrow({ where: { id: employee.id }, select: { name: true, role: true, status: true } });
     if (saved.role !== employee.role || saved.status !== employee.status) {

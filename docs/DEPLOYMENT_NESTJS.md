@@ -91,6 +91,10 @@ npm run guard:races
 npm run guard:speed
 ```
 
+```bash
+PEOPLE=40 SECONDS=25 npm run guard:load
+```
+
 With a server started without `LEGACY_URL`:
 
 ```bash

@@ -707,7 +707,10 @@ class EmployeeController extends Controller
                 $this->syncEmployeeRole($employee, $role, $designationChanged);
             }
             if ($directPermissions !== null) {
-                $employee->forceFill(['permissions' => array_values($directPermissions)])->save();
+                // The form never shows what is blocked (!slug), so a save keeps it. Only newly picking a permission lifts its block.
+                $had = array_filter((array) $employee->permissions, 'is_string');
+                $blocked = array_filter($had, fn ($p) => str_starts_with($p, '!') && (\in_array(substr($p, 1), $had, true) || ! \in_array(substr($p, 1), $directPermissions, true)));
+                $employee->forceFill(['permissions' => [...array_values($directPermissions), ...array_values($blocked)]])->save();
                 $employee->clearPermissionSlugsCache();
             }
             if ($shiftId !== null) {

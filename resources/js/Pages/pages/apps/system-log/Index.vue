@@ -146,6 +146,7 @@ const auditActionLabels: Record<string, string> = {
   permission_granted: 'منح صلاحية',
   permission_revoked: 'إزالة صلاحية',
   permission_overrides_updated: 'تحديث صلاحيات مخصّصة',
+  access_updated: 'تغيير الدور أو الصلاحيات',
 }
 
 /** ترجمة نوع السجل (نص خام من قاعدة البيانات) للعرض بالعربية */

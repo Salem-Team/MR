@@ -165,7 +165,7 @@ test('both wrote the same rows', () => {
     titles: 'select id,employee_count from designations order by id',
     performance: 'select user_id,year,month,performance_score,total_appreciations,attendance_percentage,late_count,leave_days,tenant_id from employee_performance order by 1,2,3',
     notifications: "select type,notifiable_type,notifiable_id,regexp_replace(data::text,'127.0.0.1:[0-9]+','P','g')::jsonb,read_at is null from notifications order by 3,4::text",
-    audit: "select model_type,model_id,action,user_id,description,count(*) from audit_logs where action not in ('login','logout') and model_type<>'web_request' group by 1,2,3,4,5 order by 1,2,3,4,5",
+    audit: "select model_type,model_id,action,user_id,description,count(*) from audit_logs where action not in ('login','logout','access_updated') and model_type<>'web_request' group by 1,2,3,4,5 order by 1,2,3,4,5",
   };
   const found = Object.entries(rows).flatMap(([name, text]) => {
     const [laravel, nest] = [LARAVEL_DB, NEST_DB].map((db) => sql(db, text).split('\n').sort());

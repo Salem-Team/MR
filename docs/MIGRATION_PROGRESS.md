@@ -84,7 +84,7 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | The API from our own pages by session, old addresses with other verbs than GET | TESTED | Same test. Another site's page is refused |
 | Salaries of a month and balances of a year by hand | TESTED | `npm run test:parity:jobs`. `npm run job -- salaries --year=2026 --month=12 --dry-run`, `npm run job -- leave-balances --year=2027` |
 | NestJS without Laravel | TESTED | `npm run guard:alone`: every page without an id opens without a fault, unknown addresses are not found |
-| Companies kept apart | TESTED | `npm run guard:isolation` on six databases: 635 pairs of requests answered as for a row that does not exist, 286 lists without the other company's rows, about 1,375 forms that could not name them. About 65 of 160 tables are empty in the trial data, so their rows were not tried |
+| Companies kept apart | TESTED | `npm run guard:isolation`, last on 2 January 2027 with the HR and finance data in one database: 655 pairs of requests answered as for a row that does not exist, 321 lists without the other company's rows, 1,409 forms that could not name them, 110 tables with a row of each company. The other 52 are empty in the trial data, so their rows were not tried |
 | Many people at once | TESTED | `npm run guard:races`, 9 checks: numbers, payments, cash, stock, posting |
 | Money against exact decimals | TESTED | `backend/test/access.test.ts`; see "Money" in `ARCHITECTURE_NESTJS.md` |
 | Who may open each address | TESTED | `backend/test/access.test.ts`: an address without a permission has to be on `test/open-routes.json` |
@@ -92,9 +92,11 @@ VERIFIED here means: the same requests gave the same answers from Laravel and Ne
 | Log with request ids, readiness check | TESTED | `backend/src/common/log.ts`, `/nest/health/ready` |
 | API description | IMPLEMENTED | `backend/openapi.json`, made from the routes. What a body holds is not described |
 | Backup restored | TESTED | `deploy/restore-check.sh`, trial data only |
-| Service, nginx, CI job | IMPLEMENTED | `deploy/`, `.github/workflows/ci.yml`. nginx's file passes `nginx -t`; none of it ran on a server |
+| Service, nginx, CI job | IMPLEMENTED | `deploy/`, `.github/workflows/ci.yml`. The service and nginx run the live sites since 2 January 2027. The CI job was not seen running |
 | Production data | VERIFIED | Live since 2 January 2027 |
-| Docker, real Redis, load of many people over time | NOT STARTED | |
+| Many people over time | TESTED | `npm run guard:load`, 40 people, 25 seconds, on a Mac. See "Hardening, 2 January 2027" |
+| Website changes in the system log | TESTED | `backend/test/access.test.ts`, and real requests on a trial server |
+| Docker, real Redis | NOT STARTED | |
 
 ## Hardening, 1 January 2027
 
@@ -124,6 +126,24 @@ The comparison with Laravel was run again after these changes, 240 parts. 218 we
 Run apart from those 240, and equal as well: the operator's panel with new companies (203 tests), signing in with roles (320), the timed jobs (15), several companies behind one server (91). In one of three runs of the sign-in suite Laravel once sent a signed-in visitor to `/login`; NestJS answered properly, the cause in Laravel was not looked for, and the other two runs were equal throughout.
 
 After the last addresses moved, everything was compared again: 240 parts and the HR answers above, equal once rows that Laravel sends without a fixed order are matched by their id. Apart from those: sign-in 320, operator's panel 203, companies 91, timed jobs and hand-run commands 17, races 9. Keeping companies apart passed on two databases; on the HR data nothing leaked, but only 48 of its 161 addresses hold a row, under the 50 the check asks for, so it counts as not proven there.
+
+## Hardening, 2 January 2027 (release 1.8.46)
+
+- **The system log missed the changes made through the website.** Laravel writes a `web_request` row for each one; NestJS did so for sign-ins only. Every suite in `test/parity` leaves these rows out of its comparison, so none of them said so. The live log lacks them from the switch on 2 January until release 1.8.46; the service's own log still has the method, address, status and user of each request. Written now by `AuthGuard.logChange` with Laravel's own exceptions, refused requests included.
+- **Saving an employee's form gave back the permissions blocked for that person**, in both systems. Blocks are kept now, and lifted only when the permission is newly picked. Blocks lost by earlier saves do not come back: look over the people who should have some.
+- A changed role, state or own permission writes an `access_updated` row with what it was before, from the employee's form and from the access screen. NestJS only.
+- `guard:isolation` needs `RESILIENCE_WEB_THROTTLE_USER_PER_MINUTE` and `RESILIENCE_WEB_THROTTLE_PER_MINUTE` raised far up, or it is held back and proves nothing.
+
+Load, one NestJS process, 40 people with half a second between pages:
+
+| Data | Pages a second | Half under | 95% under |
+|---|---|---|---|
+| Trial rows, about the size of the company today | 69 | 52 ms | 241 ms |
+| `volume.sql`, years of work | 21, and 8 on a run while the computer was busier | 1.4 s | 3.0 s, and 9.1 s |
+
+With years of data and 10 people, 95% came under 1.0 s. What fills up first is the one processor NestJS runs on. Before the company grows to that, move the limits and page layout to Redis and run more than one process. One person alone on the same data: 259 pages, half under 26 ms, 95% under 377 ms, the slowest 1.6 s.
+
+The comparison with Laravel was not run again after these changes.
 
 ## Trial on the server with a copy of the company's data, 1 January 2027 (release 1.8.36)
 
@@ -356,8 +376,6 @@ Custodies:
 
 Fix each in both, so that the comparison still holds.
 
-- Saving an employee's form removes permissions that were blocked for that person (`!slug`), so they get them back. Here: `EmployeeFormReader`.
-
 Stock:
 
 - The transfers screen shows filters that do not filter.
@@ -417,8 +435,7 @@ Tickets and indicators:
 - Browser push notices are not sent for what is done on the moved screens. The notice inside the system is.
 
 - The rate limit counts per process and apart from Laravel's.
-- API requests signed in by browser session go to Laravel even on finished routes.
-- Sessions holding PHP objects go to Laravel, even on moved screens.
+- With `LEGACY_URL` set, sessions holding PHP objects go to Laravel, even on moved screens.
 - Without `APP_KEY`, NestJS leaves every screen to Laravel. With it, `APP_KEY`, the storage folder, session, cookie, cache, Redis and login limit settings must be the same as Laravel's (`backend/.env.example`), and both must run as the same system user to share the storage folder.
 - Role names and permissions are shared by everyone in one company database, as in Laravel. The roles and access screens show one company's people only.
 - NestJS refuses to start if adaptive security, sliding tokens or token fingerprinting is on, because it does not support them yet. Its environment must match Laravel's.

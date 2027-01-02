@@ -106,7 +106,7 @@ export class UserAccessController {
     await this.roles.assertMayGrant(actor, (await db.permissions.findMany({ where: { id: { in: granting }, deleted_at: null }, select: { slug: true } })).map((p) => p.slug));
 
     const now = this.roles.now();
-    const before = await this.overridesOf(user.id);
+    const [before, access] = [await this.overridesOf(user.id), await this.activity.access(user.id)];
     await db.$transaction(async (tx) => {
       const save = (data: Prisma.usersUpdateInput) => tx.users.update({ where: { id: user.id }, data: { ...data, updated_at: now } });
       if (form.reset_permissions) {
@@ -131,6 +131,7 @@ export class UserAccessController {
     await accessChanged([user.id]);
     await profileChanged(user.id);
     await signInChanged(user.email);
+    await this.activity.accessChanged(user, access);
     if (form.permission_overrides) {
       await this.activity.audit({
         type: 'user', id: user.id, action: 'permission_overrides_updated',
